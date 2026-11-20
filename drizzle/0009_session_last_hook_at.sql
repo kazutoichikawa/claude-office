@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "last_hook_at" timestamp with time zone;

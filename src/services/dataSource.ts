@@ -1,0 +1,205 @@
+import type { Department, Product, Scenario, Session } from '../domain/types';
+import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
+import { SCENARIOS } from '../domain/scenarios';
+import { DEPARTMENTS, SESSIONS } from '../domain/seedData';
+
+/**
+ * アプリが表示するデータの取得口。
+ * 通常は HttpDataSource（API サーバー → Postgres）、API が落ちていれば MockDataSource。
+ */
+export interface CompanyDataSource {
+  getDepartments(): Promise<Department[]>;
+  getSessions(): Promise<Session[]>;
+  getScenarios(): Promise<Scenario[]>;
+  getProducts(): Promise<Product[]>;
+  /** 部署を作る（位置・色・台本はサーバーが決める） */
+  createDepartment(name: string): Promise<Department>;
+  /** 部署を削除する（その部署のセッションも消える） */
+  deleteDepartment(departmentId: string): Promise<void>;
+  /** 部署名を変更して、変更後の部署を返す */
+  renameDepartment(id: string, name: string): Promise<Department>;
+  /** 部署にセッション（Claude）を1つ追加して返す。title は Claude の名前、色はサーバーがランダムに決める */
+  createSession(departmentId: string, title: string): Promise<Session>;
+  /** Claude の名前を変える */
+  renameSession(sessionId: string, title: string): Promise<Session>;
+  /** 部署に Claude プロジェクトを紐づける（https://claude.ai/… の URL）。紐づけ後の部署を返す */
+  linkClaudeProject(departmentId: string, url: string): Promise<Department>;
+  /** Claude（セッション）に Claude の chat/cowork セッションを紐づける（https://claude.ai/… の URL） */
+  linkSessionUrl(sessionId: string, url: string): Promise<Session>;
+  /** セッションを削除する（このアプリの記録だけ。Claude Desktop 側は消えない） */
+  deleteSession(sessionId: string): Promise<void>;
+}
+
+export class MockDataSource implements CompanyDataSource {
+  async getDepartments() { return DEPARTMENTS; }
+  async getSessions() { return SESSIONS; }
+  async getScenarios() { return SCENARIOS; }
+  async getProducts(): Promise<Product[]> { return []; }
+
+  /** モックでは部屋を減らせない（オフィスの組み直しに保存が必要なため） */
+  async deleteDepartment(): Promise<void> {
+    throw new Error('API に接続できないため、部署を削除できません');
+  }
+
+  /** モックでは部屋を増やせない（オフィスの組み直しに保存が必要なため） */
+  async createDepartment(): Promise<Department> {
+    throw new Error('API に接続できないため、部署を追加できません');
+  }
+
+  /** モックは保存しない（再読み込みで元に戻る） */
+  async renameDepartment(id: string, name: string): Promise<Department> {
+    const d = DEPARTMENTS.find((x) => x.id === id);
+    if (!d) throw new Error('部署が見つかりません');
+    return { ...d, name };
+  }
+
+  /** モックは保存しない（再読み込みで消える） */
+  async createSession(departmentId: string, title: string): Promise<Session> {
+    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle' };
+  }
+
+  /** モックは保存しない（再読み込みで元に戻る） */
+  async linkClaudeProject(departmentId: string, url: string): Promise<Department> {
+    const d = DEPARTMENTS.find((x) => x.id === departmentId);
+    if (!d) throw new Error('部署が見つかりません');
+    const check = parseClaudeUrl(url);
+    if (!check.ok) throw new Error(check.error);
+    return { ...d, claudeProjectUrl: check.url };
+  }
+
+  /** モックは保存しない（再読み込みで元に戻る） */
+  async linkSessionUrl(sessionId: string, url: string): Promise<Session> {
+    const check = parseClaudeUrl(url);
+    if (!check.ok) throw new Error(check.error);
+    const s = SESSIONS.find((x) => x.id === sessionId);
+    return { ...(s ?? { id: sessionId, title: 'Claude', color: randomClaudeColor(), departmentId: '', status: 'idle' }), url: check.url };
+  }
+
+  /** モックは保存しない（再読み込みで元に戻る） */
+  async deleteSession(): Promise<void> {}
+
+  /** モックは保存しない（再読み込みで元に戻る） */
+  async renameSession(sessionId: string, title: string): Promise<Session> {
+    const s = SESSIONS.find((x) => x.id === sessionId);
+    if (!s) throw new Error('セッションが見つかりません');
+    return { ...s, title };
+  }
+}
+
+/** API サーバー（server/）から取得する。開発時は Vite が /api をプロキシする */
+export class HttpDataSource implements CompanyDataSource {
+  constructor(private readonly baseUrl: string) {}
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${this.baseUrl}${path}`, init);
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `${res.status} ${res.statusText}: ${path}`);
+    }
+    return res.json() as Promise<T>;
+  }
+
+  private get<T>(path: string): Promise<T> {
+    return this.request<T>(path);
+  }
+
+  getDepartments() { return this.get<Department[]>('/departments'); }
+  getSessions() { return this.get<Session[]>('/sessions'); }
+  getScenarios() { return this.get<Scenario[]>('/scenarios'); }
+  getProducts() { return this.get<Product[]>('/products'); }
+
+  renameDepartment(id: string, name: string) {
+    return this.request<Department>(`/departments/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  createSession(departmentId: string, title: string) {
+    return this.request<Session>('/sessions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ departmentId, title }),
+    });
+  }
+
+  async deleteDepartment(departmentId: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/departments/${encodeURIComponent(departmentId)}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
+    }
+  }
+
+  createDepartment(name: string) {
+    return this.request<Department>('/departments', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  linkClaudeProject(departmentId: string, url: string) {
+    return this.request<Department>(`/departments/${encodeURIComponent(departmentId)}/claude-project`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+  }
+
+  renameSession(sessionId: string, title: string) {
+    return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+  }
+
+  async deleteSession(sessionId: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
+    }
+  }
+
+  linkSessionUrl(sessionId: string, url: string) {
+    return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}/claude-session`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+  }
+}
+
+export interface LoadedData {
+  departments: Department[];
+  sessions: Session[];
+  scenarios: Scenario[];
+  products: Product[];
+  /** 以降の更新（部署名の変更など）に使うデータ取得口 */
+  source: CompanyDataSource;
+  /** API に繋がらずモックで表示しているとき true */
+  fallback: boolean;
+}
+
+async function loadFrom(ds: CompanyDataSource) {
+  const [departments, sessions, scenarios, products] = await Promise.all([
+    ds.getDepartments(), ds.getSessions(), ds.getScenarios(), ds.getProducts(),
+  ]);
+  return { departments, sessions, scenarios, products };
+}
+
+/** API（= Postgres）から読み込む。失敗したらモックデータで表示を続ける */
+export async function loadData(): Promise<LoadedData> {
+  const base = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
+  const http = new HttpDataSource(base);
+  try {
+    return { ...(await loadFrom(http)), source: http, fallback: false };
+  } catch (e) {
+    console.warn('[claude-company] API に接続できないためモックデータを使います', e);
+    const mock = new MockDataSource();
+    return { ...(await loadFrom(mock)), source: mock, fallback: true };
+  }
+}

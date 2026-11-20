@@ -1,0 +1,169 @@
+# claude-company
+
+Claude の作業をドット絵の「会社」でビジュアライズするアプリ（Vite + TypeScript + Phaser 4）。
+
+## 起動
+
+ローカルの Postgres（`localhost:5432`、docker の `postgres` コンテナ）を使います。
+
+```bash
+npm install
+cp .env.example .env      # DATABASE_URL の <password> を書き換える
+npm run db:setup          # DB claude_company を作成 → マイグレーション適用 → 初期データ投入
+npm run dev               # API (8787) + 画面 (http://localhost:5173)
+```
+
+- DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
+- `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
+
+## API（`server/`、Hono + pg）
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| GET | `/api/health` | DB 接続確認 |
+| GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
+| PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
+| POST | `/api/departments` | 部署の作成 `{ name }`。位置（横2列の空いている区画）・色・台本はサーバーが自動で決める |
+| DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
+| PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
+| GET | `/api/sessions` | セッション一覧 |
+| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。部署が満席=10件なら 409 |
+| PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
+| PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
+| DELETE | `/api/sessions/:id` | セッション削除 |
+| POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
+| GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
+| GET | `/api/scenarios` | 台本 |
+| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId` 付き） |
+
+初期データは `src/domain/seedData.ts` と `src/domain/scenarios.ts`（フロントのモックと共通）。プロダクトの初期データはない。
+
+## Claude の状態（フック連携）
+
+各 Claude は、紐づいたセッションの状態に合わせて絵文字と仕草が変わる。状態は Claude Code のフックで更新し、画面にはリアルタイムに届く。
+
+| 状態 | 切り替えに使うイベント | 見た目 |
+| --- | --- | --- |
+| 処理中 | UserPromptSubmit、PreToolUse / PostToolUse | 部署の台本どおりに作業（調べる・書く・確認する…） |
+| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 手を挙げて振る |
+| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ ゆっくり考える |
+| 待機中 | Stop、SessionStart | ☕ じっとしている |
+| Claude Code 未連携 | （フックのイベントをまだ受け取っていない） | セッション未紐づけ（`url` なし）なら赤い ❗ で紐づけを促して静止。紐づけ済みなら吹き出しなしでずっとタイピング |
+
+- フックのイベントを一度でも受け取ったセッションは「連携済み」（`sessions.last_hook_at`）になり、以降は上の状態どおりに動く。
+- 部署カードの Claude の一覧にも状態を表示する（未連携は「セッション未紐づけ」または「Claude Code 未連携」）。
+- 直近に届いたフックは `GET /api/hooks/recent` で確認できる（デバッグ用）。
+- chat にはフックがなく、Cowork は `~/.claude/settings.json` を読まない（VM 内で動く）ため、状態を送れるのは Claude Code のセッションだけ。
+- フックの設定例は `hooks/claude-code-hooks.example.json`。Claude Code の設定（`~/.claude/settings.json` やプロジェクトの `.claude/settings.json`）の `hooks` に入れると、各イベントの JSON が `POST /api/hooks` に届く。
+- どの Claude の状態かは、フックの `session_id` を URL に含むセッションで決める。合わない場合は `http://localhost:8787/api/hooks?session=<このアプリのセッション ID>` のように明示する。
+- 試すとき: `curl -X POST 'localhost:8787/api/hooks?session=planning-1' -H 'content-type: application/json' -d '{"hook_event_name":"PermissionRequest"}'`
+
+## セッションの種類による見た目
+
+| 種類 | 判定 | 見た目 |
+| --- | --- | --- |
+| Claude Code | フックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
+| Claude（チャット） | `url` が claude.ai の URL（Cowork 以外） | 装飾なし。机はノートパソコン |
+| Cowork | `url` に `/cowork/` を含む | 作業着（紺に黄色の反射ライン） |
+| 未紐づけ | `url` なし | 装飾なし |
+
+Claude Code と URL の両方に当てはまるときは Claude Code を優先する。体の色は Claude ごとにランダム。
+
+## データモデル
+
+```
+departments（部署 = 画面の1部屋）
+   │  claude_project_url: 紐づく Claude（chat/cowork）プロジェクトの URL（https://claude.ai/…、UNIQUE、未紐づけなら NULL）
+   │ 1
+   │      sessions.department_id  NOT NULL / ON DELETE CASCADE
+   │ *
+sessions（セッション = 席に座る Claude 1体）
+      title: Claude の名前（1〜20文字）
+      color: Claude の体の色（作成時にランダム）
+      url: 紐づく Claude（chat/cowork）セッションの URL（UNIQUE、未紐づけなら NULL）
+      status: idle / processing / awaiting_approval / awaiting_input（フックで更新）
+      last_hook_at: フックを最後に受け取った時刻（NULL なら Claude Code と未連携）
+
+departments
+   │ 1
+   │      products.department_id  NOT NULL / ON DELETE CASCADE
+   │ *
+products（プロダクト = 部署の子）
+      name: 部署内で UNIQUE（department_id, name）
+      icon / description / sort_order
+```
+
+- 部署を削除すると、その部署のセッションとプロダクトも消える。
+- 画面右側のプロダクト一覧は、部署ごとに見出しを付けてオフィスの並び順で表示する。
+- 部署カードの ⋯ → 「部署の詳細をみる」で、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
+  - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
+  - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
+- 部署メニューの「セッションを増やす」で、名前を付けて Claude を追加する（体の色はランダム）。Claude のメニュー → 「名前を変更」で名前を変えられる。
+- Claude のメニュー → 「セッションを削除」で、確認のうえセッションを削除する（Claude と机も消える）。
+  - Claude Desktop 側（chat / Cowork）のセッションは自動では削除できない（削除用のリンクがなく、claude.ai の削除にはログイン情報が必要なため）。紐づいていれば削除後に Claude Desktop でそのセッションを開くので、そこで手動で削除する。
+- Claude（部屋のアバター、または部署カードの Claude の一覧）を押すとメニュー → 「作業を確認する」で、その Claude に紐づいた chat/cowork のセッションを Claude Desktop で開く。
+  - 未紐づけなら部署のプロジェクトを Claude Desktop で開き、アプリに URL の入力欄を出す。そこで始めたチャット（Cowork ならタスク）の URL を貼ると `sessions.url` に保存して開く。
+  - 部署のプロジェクトも未紐づけなら、先にプロジェクトの紐づけ（上と同じ）をしてから、続けてセッションの紐づけに進む。
+- 部署カードの ⋯ → 「セッションを増やす」で、空席に Claude が座ってすぐ働き始める（1部署10席まで）。
+- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。横2列で、空いている区画に下へ増えていく。
+- 部署カードの ⋯ → 「部署を削除」で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
+- オフィスの表示枠は最大で2×2部署分。それより大きいときは、マウスホイール／トラックパッドの2本指スワイプで表示位置を動かす（端まで来たらページがスクロール）。細いスクロールバーで今の位置がわかる。
+- 部署名は部署カードの ✎ から変更できる（Enter で保存、Esc で取り消し、外をクリックで保存）。
+
+## DB スキーマとマイグレーション（Drizzle）
+
+- テーブル定義: `server/db/schema.ts`
+- マイグレーション: `drizzle/`（`drizzle-kit` が生成。適用履歴は DB の `drizzle.__drizzle_migrations`）
+
+スキーマを変えるときの流れ:
+
+```bash
+# 1. server/db/schema.ts を編集（例: sessions に列を追加）
+npm run db:generate -- --name add_xxx   # 2. 差分から drizzle/000N_add_xxx.sql を生成
+#    → 生成された SQL を目で確認（列名の変更などは意図どおりか）
+npm run db:migrate                      # 3. 未適用のマイグレーションだけを順に適用
+```
+
+- `db:generate` と `drizzle/` はコミットする。適用済みのマイグレーションファイルは書き換えない。
+- データ移行など SQL を手で書きたいときは `npx drizzle-kit generate --custom --name xxx` で空のファイルを作る。
+- `npm run db:studio` でブラウザから DB の中身を見られる。
+
+## 構成
+
+```
+src/
+├─ main.ts                    起動・各モジュールの配線
+├─ core/
+│  ├─ EventBus.ts             Phaser ⇄ DOM UI 間の型付きイベント（agent:click / agent:added / agent:removed）
+│  └─ settings.ts             再生速度など共有設定
+├─ domain/
+│  ├─ types.ts                Department / Session / Scenario / Product の型
+│  ├─ seedData.ts             部署・セッション・プロダクトの初期データ
+│  └─ scenarios.ts            デモ用の台本（部署ごとの仕事）
+├─ services/
+│  ├─ dataSource.ts           データ取得口。API（/api）→ 失敗時はモック
+│  └─ Director.ts             全 Claude を部署のシナリオで動かし続ける
+├─ game/                      Phaser 側（キャンバス描画）
+│  ├─ createGame.ts           Phaser.Game 生成
+│  ├─ scenes/OfficeScene.ts   オフィス全体のシーン。addAgent / removeAgent で席に着く Claude を増減
+│  ├─ objects/Agent.ts        机の奥で手前を向いて座る Claude
+│  └─ world/
+│     ├─ officeLayout.ts      部署の col/row からオフィスの大きさ・部屋位置を計算。席・家具の座標
+│     ├─ RoomRenderer.ts      廊下と各部屋のドット絵描画、ハイライト・点線
+│     └─ sprites.ts           Claude のドット配列
+└─ ui/                        DOM 側（文字・パネル類）
+   ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト
+   └─ Panels.ts               部署カード（最後に「部署を追加」）/ プロダクト一覧
+```
+
+## 今後の拡張ポイント
+
+| やりたいこと | 触る場所 |
+| --- | --- |
+| 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` で配置）。オフィスの大きさは自動計算 |
+| セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。空席（各部屋10席）に座り、名札・カード件数も自動更新 |
+| クリックでセッションへジャンプ | `Session.url` を入れると `main.ts` の `agent:click` ハンドラで開く |
+| API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
+| 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
+
+開発時は `window.__claudeCompany.scene` からシーンを触れます。

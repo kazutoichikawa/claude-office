@@ -1,0 +1,75 @@
+import type { AgentState, SessionStatus } from './types';
+
+/** Claude Code のフックから届く JSON（使う項目だけ） */
+export interface HookInput {
+  hook_event_name?: unknown;
+  session_id?: unknown;
+  notification_type?: unknown;
+}
+
+/**
+ * フックのイベント → セッションの状態。状態を変えないイベントは null。
+ *
+ * | 状態     | イベント |
+ * | 処理中   | UserPromptSubmit（依頼を受けた時）、PreToolUse / PostToolUse（ツールを使うたび） |
+ * | 承認待ち | PermissionRequest、Notification の permission_prompt |
+ * | 回答待ち | Notification の elicitation_dialog / agent_needs_input |
+ * | 待機中   | Stop（応答が終わった時）、SessionStart |
+ */
+export function stateFromHook(h: HookInput): SessionStatus | null {
+  switch (h.hook_event_name) {
+    case 'UserPromptSubmit':
+    case 'PreToolUse':
+    case 'PostToolUse':
+      return 'processing';
+    case 'PermissionRequest':
+      return 'awaiting_approval';
+    case 'Notification':
+      if (h.notification_type === 'permission_prompt') return 'awaiting_approval';
+      if (h.notification_type === 'elicitation_dialog' || h.notification_type === 'agent_needs_input') return 'awaiting_input';
+      return null;
+    case 'Stop':
+    case 'SessionStart':
+      return 'idle';
+    default:
+      return null;
+  }
+}
+
+/** 状態ごとの見た目（絵文字・ラベル・色） */
+export const STATE_LOOK: Record<AgentState, { label: string; emoji: string; color: string }> = {
+  processing: { label: '処理中', emoji: '⌨️', color: '#3ddc84' },
+  awaiting_approval: { label: '承認待ち', emoji: '🙋', color: '#f2b84b' },
+  awaiting_input: { label: '回答待ち', emoji: '❓', color: '#4aa3df' },
+  idle: { label: '待機中', emoji: '☕', color: '#9aa3d0' },
+  unlinked: { label: 'セッション未紐づけ', emoji: '❗', color: '#e0705a' },
+  offline: { label: 'Claude Code 未連携', emoji: '', color: '#9aa3d0' },
+};
+
+/** Claude Code と未連携の状態（ずっとタイピング。セッション未紐づけなら ❗ で紐づけを促す） */
+export const isOffline = (s: AgentState) => s === 'unlinked' || s === 'offline';
+
+/** Claude の状態：Claude Code と連携済みならセッションの状態、未連携なら unlinked / offline */
+export function agentStateOf(
+  session: { url?: string; status: SessionStatus; claudeCodeConnected?: boolean } | undefined,
+): AgentState {
+  if (!session?.claudeCodeConnected) return session?.url ? 'offline' : 'unlinked';
+  // 知らない値（古いデータなど）は待機中として扱う
+  return session.status in STATE_LOOK ? session.status : 'idle';
+}
+
+/** 紐づいているセッションの種類（見た目を変える） */
+export type SessionKind = 'code' | 'chat' | 'cowork' | 'none';
+
+/**
+ * セッションの種類。
+ * - Claude Code と連携済み（フックが届いたことがある）→ code
+ * - URL に /cowork/ を含む → cowork
+ * - それ以外の claude.ai の URL → chat
+ * - 未紐づけ → none
+ */
+export function sessionKindOf(session: { url?: string; claudeCodeConnected?: boolean } | undefined): SessionKind {
+  if (session?.claudeCodeConnected) return 'code';
+  if (!session?.url) return 'none';
+  return /\/cowork\//.test(new URL(session.url).pathname) ? 'cowork' : 'chat';
+}
