@@ -196,3 +196,12 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .fpath{font-family:ui-monospace,Menlo,monospace;color:var(--sub);overflow-wrap:anywhere;user-select:all}
 .ferr{color:#ff9a8a;white-space:pre-wrap}
 .pflow{margin-top:6px}
+.fmode{margin-left:8px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;vertical-align:middle}
+.fmode.auto{background:#24483a;color:#8fe3b0}
+.fmode.approval{background:#4a3d22;color:#f2c86b}
+.fhook{font-size:12px}
+.fhook summary{cursor:pointer;color:var(--sub)}
+.fhook[open]{display:grid;gap:6px}
+.fcopy{font-size:12px;padding:5px 10px}
+.flink{color:#a99dff;font-size:12px}
+.frun.waiting{box-shadow:inset 3px 0 0 #f2c86b}

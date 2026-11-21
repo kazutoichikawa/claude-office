@@ -6,12 +6,15 @@ import { EventEmitter } from 'node:events';
 import { pool, redactedUrl } from './db/client';
 import * as repo from './repository';
 import { FlowRunner } from './flow';
-import { detectSkillUse, startNodes, validateFlow, type FlowRun } from '../src/domain/flow';
+import { notifyNtfy, ntfyConfigured, publicBaseUrl } from './notify';
+import { approvalPage, messagePage } from './approvalPage';
+import { execFile } from 'node:child_process';
+import { detectSkillUse, startNodes, stepMode, validateFlow, type FlowRun } from '../src/domain/flow';
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { LedgerKind, NewSessionKind, ProductInput, Session, SessionStatus } from '../src/domain/types';
-import { claudeCodeOpenUrl, createLinkToken, findLinkToken, hookCandidates, stateFromHook, type HookInput, isDesktopSessionId } from '../src/domain/sessionState';
+import { claudeCodeOpenUrl, createLinkToken, desktopOpenUrl, findLinkToken, hookCandidates, stateFromHook, type HookInput, isDesktopSessionId } from '../src/domain/sessionState';
 import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName, validateDepartmentOrder, validateLedgerInput, validateProductInput } from '../src/domain/rules';
 
 const app = new Hono().basePath('/api');
@@ -86,22 +89,32 @@ app.put('/departments/order', async (c) => {
 
 // ---------- フロー（部署内のセッションをつなぎ、スキルを順に実行する） ----------
 
-/** その部署で Claude Code と連携済み（作業フォルダも分かっている）のセッション */
+/** その部署でフローに入れられるセッション（Code は自動、URL のあるセッションは承認で動かす） */
+const flowSessionsOf = async (departmentId: string) =>
+  (await repo.listSessions()).filter((s) => s.departmentId === departmentId && stepMode(s) !== null);
+/** その部署で Claude Code と連携済み（作業フォルダも分かっている）のセッション（スキルの候補に使う） */
 const codeSessionsOf = async (departmentId: string) =>
   (await repo.listSessions()).filter((s) => s.departmentId === departmentId && s.claudeCodeSessionId && s.claudeCodeCwd);
 
-/** 部署のフロー。eligible はフローに入れられる（Claude Code と連携済みで作業フォルダの分かる）セッション */
+/** 部署のフロー。eligible はフローに入れられるセッション、modes は自動（Code）か承認か、webhooks は各工程の Webhook の URL */
 app.get('/departments/:id/flow', async (c) => {
   const id = c.req.param('id');
-  const [flow, code] = await Promise.all([repo.getFlow(id), codeSessionsOf(id)]);
-  return c.json({ ...flow, eligible: code.map((s) => s.id) });
+  const [flow, eligible] = await Promise.all([repo.getFlow(id), flowSessionsOf(id)]);
+  return c.json({
+    ...flow,
+    eligible: eligible.map((s) => s.id),
+    // 自動（Code）と承認（それ以外）の別、各工程の Webhook の URL
+    modes: Object.fromEntries(eligible.map((s) => [s.id, stepMode(s)])),
+    webhooks: Object.fromEntries(flow.steps.map((st) => [st.sessionId, flows.webhookUrl(st.webhookToken!)])),
+    notify: ntfyConfigured(),
+  });
 });
 
 /** フローを保存 { steps: [{ sessionId, skill, args }], edges: [{ from, to }] } */
 app.put('/departments/:id/flow', async (c) => {
   const id = c.req.param('id');
   if (!(await repo.departmentExists(id))) return c.json({ error: '部署が見つかりません' }, 404);
-  const check = validateFlow(await c.req.json().catch(() => null), (await codeSessionsOf(id)).map((s) => s.id));
+  const check = validateFlow(await c.req.json().catch(() => null), (await flowSessionsOf(id)).map((s) => s.id));
   if (!check.ok) return c.json({ error: check.error }, 400);
   return c.json(await repo.saveFlow(id, check.value));
 });
@@ -111,7 +124,7 @@ app.post('/departments/:id/flow/run', async (c) => {
   const flow = await repo.getFlow(c.req.param('id'));
   const starts = startNodes(flow.steps.map((s) => s.sessionId), flow.edges);
   if (!starts.length) return c.json({ error: 'スキルを決めたセッションがありません' }, 400);
-  for (const sessionId of starts) flows.runStep({ sessionId, trigger: 'manual', parentRunId: null });
+  for (const sessionId of starts) void flows.dispatch({ sessionId, trigger: 'manual', parentRunId: null });
   return c.json({ started: starts }, 202);
 });
 
@@ -220,7 +233,75 @@ hub.setMaxListeners(0);
 const publish = (e: LiveEvent) => hub.emit('event', e);
 
 /** フローの工程を動かす（裏実行と、手で使い終えたときの検知） */
-const flows = new FlowRunner((run) => publish({ type: 'flow-run', run }));
+const flows = new FlowRunner({
+  publish: (run) => publish({ type: 'flow-run', run }),
+  baseUrl: () => publicBaseUrl(Number(process.env.API_PORT ?? 8787)),
+  notify: (n) => notifyNtfy(n),
+});
+
+// ---------- Webhook と承認ページ（同じ Wi-Fi のスマホ・セッションから叩く。推測できないトークン付きの URL だけ） ----------
+
+/** 工程の完了を知らせる Webhook。本文（text、または JSON の { result }）を結果として次の工程へ渡す */
+app.post('/flow/hook/:token', async (c) => {
+  const type = c.req.header('content-type') ?? '';
+  const raw = await c.req.text().catch(() => '');
+  let result = raw;
+  if (type.includes('application/json')) {
+    try {
+      const j = JSON.parse(raw) as { result?: unknown };
+      result = typeof j.result === 'string' ? j.result : raw;
+    } catch {
+      // そのまま文字として受け取る
+    }
+  }
+  const res = await flows.completeFromWebhook(c.req.param('token'), result.slice(0, 20000));
+  if (res === 'not-found') return c.json({ error: 'この Webhook の工程が見つかりません' }, 404);
+  if (res === 'busy') return c.json({ error: 'この工程はアプリが実行中です' }, 409);
+  return c.json({ ok: true });
+});
+
+/** 承認ページ（スマホ向けの HTML） */
+app.get('/flow/approve/:token', async (c) => {
+  const token = c.req.param('token');
+  const run = await repo.findRunByApprovalToken(token);
+  if (!run) return c.html(messagePage('見つかりません', 'この承認ページは無効です。'), 404);
+  const session = await repo.getSession(run.sessionId);
+  const dept = (await repo.listDepartments()).find((d) => d.id === run.departmentId);
+  return c.html(approvalPage({ run, session, department: dept?.name ?? '', token }));
+});
+
+/** 承認ページの操作：start=開いた / open-mac=Mac の Desktop で開く / complete=完了にする / cancel=取り消す */
+app.post('/flow/approve/:token/:action', async (c) => {
+  const token = c.req.param('token');
+  const run = await repo.findRunByApprovalToken(token);
+  if (!run) return c.json({ error: '見つかりません' }, 404);
+  const back = `/api/flow/approve/${encodeURIComponent(token)}`;
+  const open = run.status === 'waiting' || run.status === 'running';
+  switch (c.req.param('action')) {
+    case 'start':
+      if (open) await flows.markStarted(run);
+      return c.json({ ok: true });
+    case 'open-mac': {
+      const session = await repo.getSession(run.sessionId);
+      if (!session?.url || process.platform !== 'darwin') return c.json({ error: '開けません' }, 400);
+      if (open) await flows.markStarted(run);
+      execFile('open', [desktopOpenUrl(session.url)]);
+      return c.json({ ok: true });
+    }
+    case 'complete': {
+      if (!open) return c.redirect(back);
+      const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+      const result = typeof form.result === 'string' ? form.result.slice(0, 20000) : '';
+      await flows.complete(run, result);
+      return c.html(messagePage('完了にしました', '次の工程へ進みます。このページは閉じてかまいません。'));
+    }
+    case 'cancel':
+      if (open) await flows.cancel(run);
+      return c.html(messagePage('取り消しました', 'この工程で止めました。'));
+    default:
+      return c.json({ error: 'Not Found' }, 404);
+  }
+});
 /** フックで使われたのを見たスキル（フロー編集の候補に出す） */
 const seenSkills = new Set<string>();
 

@@ -26,10 +26,13 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。位置（縦2段の空いている区画。左の列から上・下の順で、増えると右へ伸びる）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
-| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible }`（eligible＝フローに入れられるセッション） |
-| PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。Claude Code と連携していないセッション・輪になるつなぎ方は 400 |
+| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible, modes, webhooks, notify }`（フローに入れられるセッション・自動か承認か・各工程の Webhook の URL・通知の設定の有無） |
+| PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。フローに入れられないセッション・輪になるつなぎ方は 400。同じセッションの工程は Webhook の URL を引き継ぐ |
 | POST | `/api/departments/:id/flow/run` | フローを実行（入ってくる矢印の無い工程をすべて始める） |
 | GET | `/api/departments/:id/flow/runs` | 工程の実行記録（新しい順） |
+| POST | `/api/flow/hook/:token` | 工程の Webhook。本文（text または `{ result }`）を結果としてその工程を完了にし、次の工程へ進む |
+| GET | `/api/flow/approve/:token` | 承認ページ（スマホ向けの HTML） |
+| POST | `/api/flow/approve/:token/:action` | 承認ページの操作（`start`=開いた / `open-mac`=Mac の Desktop で開く / `complete`=完了にする / `cancel`=取り消す） |
 | GET | `/api/departments/:id/skills` | フローで選べるスキルの候補 |
 | PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。左の列から上・下の区画へ置き直し、部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
@@ -106,18 +109,28 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 
 ## フロー（部署内のセッションをつないでスキルを順に実行）
 
-部署カードの「⛓ フロー」で、部署の Claude Code のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
-フロアには、つながりを机の手前に点線の矢印で描く（実行中は黄色）。
+部署カードの「⛓ フロー」で、部署のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
+フロアには、つながりを机の手前に点線の矢印で描く（実行中・承認待ちは黄色）。
 
-- **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、または Desktop でそのセッションが手でそのスキルを使い終えたとき
+| 工程の動かし方 | 対象のセッション | 動き |
+| --- | --- | --- |
+| 自動（Code） | Claude Code と連携し、一度フックが届いた（作業フォルダが分かる）セッション | サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行する。終わったら次へ |
+| スマホで承認 | それ以外で `sessions.url` を紐づけたセッション（チャット・Cowork など） | プロンプト（`/スキル 追加の指示`＋前の結果＋その工程の Webhook を叩く一文）を作り、承認待ちにして ntfy でスマホに通知する。承認ページからそのセッション（`sessions.url`）を開いて貼り付け・送信してもらう |
+
+- **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、工程の Webhook が叩かれたとき、Code のセッションが Desktop で手でそのスキルを使い終えたとき
   （フックの PreToolUse の Skill ツール、または `/スキル名` で始まるプロンプトのあとの Stop で検知）。
-- **次の工程の実行**：サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル 追加の指示 …"` を、そのセッションの作業フォルダ（フックの `cwd`、`sessions.claude_code_cwd`）で裏実行する。
-  Desktop の画面にはその場では出ないが、開き直すと履歴に入っている。実行中もフックが届くのでアバターは連動する。
-- **承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
-- **受け渡し**：前の工程の最後の返答を「前の工程の結果：…」として次のプロンプトに添える。
-- **結果のファイル**：工程ごとに `outputs/<部署名>/<セッション名>_<YYYYMMDD-HHmmss>/` に `prompt.md`・`result.md`・`run.json`（記録・断った操作）・`log.jsonl`（裏実行の出力）を残す（`outputs/` は Git の対象外）。
-- 合流（矢印が2本入る）は、どちらかの前の工程が終わるたびに実行する。1工程は 30 分で打ち切る。同じセッションに工程が重なったら順番待ち。
-- フローに入れられるのは Claude Code と連携し、一度フックが届いた（作業フォルダが分かる）セッションだけ。チャット・Cowork はフックが無く外から動かせないため入れられない。
+- **Webhook**：工程ごとに `<PUBLIC_BASE_URL>/api/flow/hook/<token>` を発行する（ダイアログの「この工程の Webhook」でコピー）。本文（text、または JSON の `{ result }`）を結果として、その工程を完了にして次へ進む。
+  承認で動かす工程は、プロンプトの最後に「終わったらこの URL に結果を POST して」という一文が入るので、セッション自身が叩く。
+- **承認ページ**（`/api/flow/approve/<token>`、スマホ向け）：プロンプトのコピー、「スマホでセッションを開く」（`sessions.url`）、「Mac の Claude Desktop で開く」、
+  「完了にして次へ進む」（Webhook を叩けないとき。結果を貼る）、「取り消してフローを止める」。開くと記録は「実行中」になる。
+- **通知（ntfy）**：`.env` の `NTFY_TOPIC`（必須。未設定なら通知せず、ダイアログに表示）、`NTFY_SERVER`（既定 https://ntfy.sh）。
+  通知に載せるのは「どのセッションがどのスキルを待っているか」と承認ページのリンクだけ（プロンプトや結果は承認ページにだけ出す）。スマホの ntfy アプリで同じトピックを購読する。
+- **届く範囲**：Webhook と承認ページは同じ Wi-Fi の中から開く。URL の土台は `.env` の `PUBLIC_BASE_URL`、無ければ Mac の LAN の IPv4（Wi-Fi を優先）とポート。推測できないトークン付きの URL だけ受け付ける。
+- **自動の工程の承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
+- **受け渡し**：前の工程の最後の返答（承認で動かす工程は Webhook・承認ページで受け取った結果）を「前の工程の結果：…」として次のプロンプトに添える。
+- **結果のファイル**：工程ごとに `outputs/<部署名>/<セッション名>_<YYYYMMDD-HHmmss>/` に `prompt.md`・`result.md`・`run.json`（記録・断った操作）・`log.jsonl`（自動の工程の出力）を残す（`outputs/` は Git の対象外）。
+- 合流（矢印が2本入る）は、どちらかの前の工程が終わるたびに実行する。自動の工程は 30 分で打ち切る。同じセッションに自動の工程が重なったら順番待ち。
+  サーバーを再起動すると、自動の工程の実行中は失敗になる（承認で動かす工程はそのまま続けられる）。
 - 裏実行に使う CLI は `CLAUDE_BIN` → PATH 上の `claude` → `~/.local/bin/claude` の順に探す。**CLI は Desktop とは別にログインが必要**（ターミナルで `claude` を起動して `/login`。`claude auth status` の `loggedIn` が true になっていること）。未ログインだと工程は「Not logged in」で失敗する。
 
 ## セッションの種類による見た目
@@ -210,6 +223,7 @@ src/
 │  └─ settings.ts             再生速度など共有設定
 ├─ domain/
 │  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
+│  ├─ flow.ts                 フローの決まり（輪の検出・工程の動かし方・プロンプト・出力フォルダ名）。flow.test.ts がテスト
 │  ├─ rules.ts                画面・API で共通の決まり（入力チェック・上限・金額の表示）。rules.test.ts がテスト
 │  ├─ seedData.ts             部署・セッション・プロダクトの初期データ
 │  └─ scenarios.ts            デモ用の台本（部署ごとの仕事）
@@ -233,6 +247,7 @@ src/
    │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
    │  └─ ProductCard.ts       プロダクト1件（部署カードの中に並ぶ。押すと詳細）
    ├─ ProductDialogs.ts       プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル
+   ├─ FlowDialogs.ts          部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
    ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・トースト
    ├─ scrollControls.ts       ホイール・トラックパッドの入力
    └─ dom.ts                  DOM 要素を作るヘルパー

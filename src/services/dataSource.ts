@@ -1,6 +1,14 @@
 import type { HookCandidate } from '../domain/sessionState';
 import type { NewSessionKind } from '../domain/types';
-import type { DepartmentFlow, FlowRun } from '../domain/flow';
+import type { DepartmentFlow, FlowRun, StepMode } from '../domain/flow';
+
+/** 部署のフローと、編集に要る情報（フローに入れられるセッション・動かし方・Webhook の URL・通知の設定） */
+export type FlowInfo = DepartmentFlow & {
+  eligible: string[];
+  modes: Record<string, StepMode>;
+  webhooks: Record<string, string>;
+  notify: boolean;
+};
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '../domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
 import { SCENARIOS } from '../domain/scenarios';
@@ -18,7 +26,7 @@ export interface CompanyDataSource {
   /** 部署を作る（位置・色・台本はサーバーが決める） */
   createDepartment(name: string): Promise<Department>;
   /** 部署のフロー。eligible はフローに入れられるセッション（Claude Code と連携済み） */
-  getFlow(departmentId: string): Promise<DepartmentFlow & { eligible: string[] }>;
+  getFlow(departmentId: string): Promise<FlowInfo>;
   /** 部署のフローを保存する */
   saveFlow(departmentId: string, flow: DepartmentFlow): Promise<DepartmentFlow>;
   /** フローを実行する（開始点の工程を始める） */
@@ -79,7 +87,7 @@ export class MockDataSource implements CompanyDataSource {
 
   /** モックでは部屋を増やせない（オフィスの組み直しに保存が必要なため） */
   /** モックではフローを使えない（Claude Code を裏で動かすのはサーバーのため） */
-  async getFlow() { return { steps: [], edges: [], eligible: [] }; }
+  async getFlow(): Promise<FlowInfo> { return { steps: [], edges: [], eligible: [], modes: {}, webhooks: {}, notify: false }; }
   async saveFlow(): Promise<DepartmentFlow> { throw new Error('API に接続できないため、フローを使えません'); }
   async runFlow(): Promise<void> { throw new Error('API に接続できないため、フローを使えません'); }
   async getFlowRuns(): Promise<FlowRun[]> { return []; }
@@ -202,7 +210,7 @@ export class HttpDataSource implements CompanyDataSource {
   }
 
   getFlow(departmentId: string) {
-    return this.get<DepartmentFlow & { eligible: string[] }>(`/departments/${encodeURIComponent(departmentId)}/flow`);
+    return this.get<FlowInfo>(`/departments/${encodeURIComponent(departmentId)}/flow`);
   }
 
   saveFlow(departmentId: string, flow: DepartmentFlow) {

@@ -146,7 +146,10 @@ async function main(): Promise<void> {
   /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
   const onFlowRun = (run: FlowRun) => {
     const name = sessions.find((s) => s.id === run.sessionId)?.title ?? 'Claude';
-    if (run.status === 'running') {
+    if (run.status === 'waiting') {
+      runningSessions.add(run.sessionId);
+      overlay.toast(`「${name}」の /${run.skill} が承認待ちです（スマホに通知しました）`);
+    } else if (run.status === 'running') {
       runningSessions.add(run.sessionId);
       overlay.toast(`「${name}」が /${run.skill} を始めました`);
     } else {

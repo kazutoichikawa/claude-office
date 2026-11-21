@@ -1,9 +1,9 @@
-import { and, asc, count, desc, eq, ilike, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, max, or, sql } from 'drizzle-orm';
 import { cellOf } from '../src/domain/rules';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
 import { departments, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from './db/schema';
-import type { DepartmentFlow, FlowRun, FlowTrigger } from '../src/domain/flow';
+import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '../src/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
 
@@ -325,20 +325,34 @@ export async function getFlow(departmentId: string): Promise<DepartmentFlow> {
   const steps = await db.select().from(flowSteps).where(inArray(flowSteps.sessionId, ids));
   const edges = await db.select().from(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
   return {
-    steps: steps.map((s) => ({ sessionId: s.sessionId, skill: s.skill, args: s.args })),
+    steps: steps.map((s) => ({ sessionId: s.sessionId, skill: s.skill, args: s.args, webhookToken: s.webhookToken })),
     edges: edges.map((e) => ({ from: e.fromSessionId, to: e.toSessionId })),
   };
 }
 
-/** 部署のフローをまとめて置き換える（検証は呼び出し側） */
+/** 部署のフローをまとめて置き換える（検証は呼び出し側）。同じセッションの工程は Webhook の URL を引き継ぐ */
 export async function saveFlow(departmentId: string, flow: DepartmentFlow): Promise<DepartmentFlow> {
   const ids = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.departmentId, departmentId))).map((r) => r.id);
+  const tokens = new Map(
+    ids.length
+      ? (await db.select().from(flowSteps).where(inArray(flowSteps.sessionId, ids))).map((s) => [s.sessionId, s.webhookToken])
+      : [],
+  );
   await db.transaction(async (tx) => {
     if (ids.length) {
       await tx.delete(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
       await tx.delete(flowSteps).where(inArray(flowSteps.sessionId, ids));
     }
-    if (flow.steps.length) await tx.insert(flowSteps).values(flow.steps);
+    if (flow.steps.length) {
+      await tx.insert(flowSteps).values(
+        flow.steps.map((s) => ({
+          sessionId: s.sessionId,
+          skill: s.skill,
+          args: s.args,
+          ...(tokens.has(s.sessionId) ? { webhookToken: tokens.get(s.sessionId)! } : {}),
+        })),
+      );
+    }
     if (flow.edges.length) {
       await tx.insert(flowEdges).values(flow.edges.map((e) => ({ fromSessionId: e.from, toSessionId: e.to })));
     }
@@ -347,9 +361,37 @@ export async function saveFlow(departmentId: string, flow: DepartmentFlow): Prom
 }
 
 /** セッションの工程（無ければ null） */
-export async function getFlowStep(sessionId: string): Promise<{ skill: string; args: string } | null> {
+export async function getFlowStep(sessionId: string): Promise<{ skill: string; args: string; webhookToken: string } | null> {
   const [row] = await db.select().from(flowSteps).where(eq(flowSteps.sessionId, sessionId));
-  return row ? { skill: row.skill, args: row.args } : null;
+  return row ? { skill: row.skill, args: row.args, webhookToken: row.webhookToken } : null;
+}
+
+/** Webhook のトークンから工程のセッション */
+export async function findStepByWebhookToken(token: string): Promise<{ sessionId: string; skill: string } | null> {
+  const [row] = await db.select().from(flowSteps).where(eq(flowSteps.webhookToken, token));
+  return row ? { sessionId: row.sessionId, skill: row.skill } : null;
+}
+
+/** 承認ページのトークンから実行記録 */
+export async function findRunByApprovalToken(token: string): Promise<FlowRun | null> {
+  const [row] = await db.select().from(flowRuns).where(eq(flowRuns.approvalToken, token));
+  return row ? toFlowRun(row) : null;
+}
+
+/** そのセッションの、終わっていない（承認待ち・実行中の）最新の記録 */
+export async function latestOpenRun(sessionId: string): Promise<FlowRun | null> {
+  const [row] = await db
+    .select()
+    .from(flowRuns)
+    .where(and(eq(flowRuns.sessionId, sessionId), or(eq(flowRuns.status, 'waiting'), eq(flowRuns.status, 'running'))))
+    .orderBy(desc(flowRuns.startedAt))
+    .limit(1);
+  return row ? toFlowRun(row) : null;
+}
+
+export async function setFlowRunStatus(id: string, status: FlowRunStatus): Promise<FlowRun | null> {
+  const [row] = await db.update(flowRuns).set({ status }).where(eq(flowRuns.id, id)).returning();
+  return row ? toFlowRun(row) : null;
 }
 
 /** セッションから出る矢印の先 */
@@ -369,6 +411,8 @@ const toFlowRun = (r: typeof flowRuns.$inferSelect): FlowRun => ({
   outputDir: r.outputDir,
   resultText: r.resultText,
   error: r.error,
+  prompt: r.prompt,
+  approvalToken: r.approvalToken,
   deniedCount: r.permissionDenials.length,
   startedAt: r.startedAt.toISOString(),
   finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
@@ -376,6 +420,7 @@ const toFlowRun = (r: typeof flowRuns.$inferSelect): FlowRun => ({
 
 export async function createFlowRun(input: {
   departmentId: string; sessionId: string; skill: string; trigger: FlowTrigger; parentRunId: string | null; outputDir: string;
+  status?: FlowRunStatus; prompt?: string; approvalToken?: string;
 }): Promise<FlowRun> {
   const [row] = await db.insert(flowRuns).values(input).returning();
   return toFlowRun(row);
@@ -415,5 +460,6 @@ export async function failStaleFlowRuns(): Promise<void> {
   await db
     .update(flowRuns)
     .set({ status: 'failed', error: 'サーバーが再起動したため中断しました', finishedAt: new Date() })
-    .where(eq(flowRuns.status, 'running'));
+    // アプリが裏で動かしていた工程だけ。承認で動かす工程（approval_token あり）は外で続いているので残す
+    .where(and(eq(flowRuns.status, 'running'), isNull(flowRuns.approvalToken)));
 }

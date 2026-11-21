@@ -10,6 +10,8 @@ export interface FlowStep {
   skill: string;
   /** スキルに添える追加の指示（任意） */
   args: string;
+  /** この工程の Webhook のトークン（サーバーが発行。保存時は送らなくてよい） */
+  webhookToken?: string;
 }
 
 /** 矢印：from が終わったら to を実行する */
@@ -23,9 +25,32 @@ export interface DepartmentFlow {
   edges: FlowEdge[];
 }
 
-/** 工程の実行のきっかけ：manual=アプリの「フローを実行」/ detected=Desktop で手で使い終えた / flow=前の工程から */
-export type FlowTrigger = 'manual' | 'detected' | 'flow';
-export type FlowRunStatus = 'running' | 'succeeded' | 'failed';
+/**
+ * 工程の実行のきっかけ：manual=アプリの「フローを実行」/ detected=Desktop で手で使い終えた（Code のフック）/
+ * flow=前の工程から / webhook=工程の Webhook が叩かれた
+ */
+export type FlowTrigger = 'manual' | 'detected' | 'flow' | 'webhook';
+/** waiting=承認待ち（スマホに通知済み）/ running=実行中 / succeeded=完了 / failed=失敗・取り消し */
+export type FlowRunStatus = 'waiting' | 'running' | 'succeeded' | 'failed';
+
+/**
+ * 工程の動かし方：auto=Claude Code と連携済みで作業フォルダが分かる → 裏で自動実行 /
+ * approval=それ以外で URL のあるセッション → スマホに通知して承認、そのセッションの中でスキルを実行してもらう / null=フローに入れられない
+ */
+export type StepMode = 'auto' | 'approval';
+
+export function stepMode(s: { claudeCodeSessionId?: string; claudeCodeCwd?: string; url?: string }): StepMode | null {
+  if (s.claudeCodeSessionId && s.claudeCodeCwd) return 'auto';
+  return s.url ? 'approval' : null;
+}
+
+/** セッション自身に Webhook を叩いてもらう一文（工程のプロンプトの最後に入れる） */
+export function webhookInstruction(url: string): string {
+  return [
+    '作業がすべて終わったら、最後に次のコマンドで結果を知らせてください（<結果の要約> を書き換えて実行）。',
+    `curl -X POST '${url}' -H 'content-type: text/plain' --data-binary '<結果の要約>'`,
+  ].join('\n');
+}
 
 /** 工程の実行記録 */
 export interface FlowRun {
@@ -40,6 +65,10 @@ export interface FlowRun {
   outputDir: string | null;
   resultText: string | null;
   error: string | null;
+  /** 工程で送る（送った）プロンプト */
+  prompt: string | null;
+  /** 承認ページのトークン（承認で動かす工程だけ）。/api/flow/approve/<token> */
+  approvalToken: string | null;
   /** 許可されておらず断った操作の数 */
   deniedCount: number;
   startedAt: string;
@@ -90,10 +119,13 @@ export function detectSkillUse(hook: { hook_event_name?: unknown; tool_name?: un
   return null;
 }
 
-/** 工程で送るプロンプト：/スキル 追加の指示（＋前の工程の結果） */
-export function buildStepPrompt(skill: string, args: string, prevResult: string | undefined): string {
+/** 工程で送るプロンプト：/スキル 追加の指示（＋前の工程の結果）（＋Webhook を叩く一文） */
+export function buildStepPrompt(skill: string, args: string, prevResult: string | undefined, webhookUrl?: string): string {
   const head = args.trim() ? `/${skill} ${args.trim()}` : `/${skill}`;
-  return prevResult?.trim() ? `${head}\n\n前の工程の結果：\n${prevResult.trim()}` : head;
+  const parts = [head];
+  if (prevResult?.trim()) parts.push(`前の工程の結果：\n${prevResult.trim()}`);
+  if (webhookUrl) parts.push(webhookInstruction(webhookUrl));
+  return parts.join('\n\n');
 }
 
 /** フォルダ名に使えない文字を _ にする（. だけの名前も _ にする） */
@@ -117,18 +149,18 @@ export const FLOW_ARGS_MAX = 2000;
 type FlowCheck = { ok: true; value: DepartmentFlow } | { ok: false; error: string };
 
 /**
- * 保存するフローを検証する。codeSessionIds は、その部署で Claude Code と連携済みのセッション。
+ * 保存するフローを検証する。eligibleIds は、その部署でフローに入れられるセッション（stepMode が null でないもの）。
  * 工程は連携済みのセッションだけ・1セッション1工程・スキル名の形。矢印は工程どうしで、輪にならないこと（同じ矢印はまとめる）
  */
-export function validateFlow(raw: unknown, codeSessionIds: string[]): FlowCheck {
+export function validateFlow(raw: unknown, eligibleIds: string[]): FlowCheck {
   if (typeof raw !== 'object' || raw === null) return { ok: false, error: 'フローの形が正しくありません' };
   const r = raw as { steps?: unknown; edges?: unknown };
   if (!Array.isArray(r.steps) || !Array.isArray(r.edges)) return { ok: false, error: 'フローの形が正しくありません' };
-  const code = new Set(codeSessionIds);
+  const code = new Set(eligibleIds);
   const steps: FlowStep[] = [];
   for (const s of r.steps as { sessionId?: unknown; skill?: unknown; args?: unknown }[]) {
     if (typeof s?.sessionId !== 'string' || !code.has(s.sessionId)) {
-      return { ok: false, error: 'フローに入れられるのは、この部署で Claude Code と連携したセッションだけです' };
+      return { ok: false, error: 'フローに入れられるのは、Claude Code と連携したか、URL を紐づけたセッションだけです' };
     }
     if (steps.some((x) => x.sessionId === s.sessionId)) return { ok: false, error: '同じセッションの工程が2つあります' };
     const skill = typeof s.skill === 'string' ? s.skill.trim() : '';

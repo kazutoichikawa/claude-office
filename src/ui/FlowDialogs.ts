@@ -1,6 +1,7 @@
 import type { Session } from '../domain/types';
 import type { ZoneLayout } from '../game/world/officeLayout';
 import { FLOW_ARGS_MAX, validateFlow, type DepartmentFlow, type FlowRun } from '../domain/flow';
+import type { FlowInfo } from '../services/dataSource';
 import { el } from './dom';
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -9,15 +10,16 @@ export interface FlowDialogDeps {
   zone(zoneId: string): ZoneLayout | undefined;
   /** 部署のセッション（席の順） */
   sessions(zoneId: string): Session[];
-  load(zoneId: string): Promise<DepartmentFlow & { eligible: string[] }>;
+  load(zoneId: string): Promise<FlowInfo>;
   skills(zoneId: string): Promise<string[]>;
   runs(zoneId: string): Promise<FlowRun[]>;
   save(zoneId: string, flow: DepartmentFlow): Promise<Result>;
   run(zoneId: string): Promise<Result>;
 }
 
-const TRIGGER_LABEL: Record<FlowRun['trigger'], string> = { manual: 'アプリから', detected: '手で実行', flow: '前の工程から' };
+const TRIGGER_LABEL: Record<FlowRun['trigger'], string> = { manual: 'アプリから', detected: '手で実行', flow: '前の工程から', webhook: 'Webhook' };
 const STATUS_LOOK: Record<FlowRun['status'], { icon: string; label: string }> = {
+  waiting: { icon: '📱', label: '承認待ち' },
   running: { icon: '⏳', label: '実行中' },
   succeeded: { icon: '✅', label: '完了' },
   failed: { icon: '⚠️', label: '失敗' },
@@ -64,7 +66,7 @@ export class FlowDialogs {
     if (opener) this.returnFocus = opener;
     this.zoneId = zoneId;
     this.show([this.header(zone), el('p', 'dnote', '読み込んでいます…')], null);
-    let flow: DepartmentFlow & { eligible: string[] };
+    let flow: FlowInfo;
     let skills: string[];
     try {
       [flow, skills] = await Promise.all([this.deps.load(zoneId), this.deps.skills(zoneId)]);
@@ -81,7 +83,7 @@ export class FlowDialogs {
     if (this.zoneId === run.departmentId) void this.refreshRuns(run.departmentId);
   }
 
-  private render(zone: ZoneLayout, flow: DepartmentFlow & { eligible: string[] }, skills: string[], error?: string): void {
+  private render(zone: ZoneLayout, flow: FlowInfo, skills: string[], error?: string): void {
     const sessions = this.deps.sessions(zone.dept.id);
     const eligible = new Set(flow.eligible);
     const code = sessions.filter((s) => eligible.has(s.id));
@@ -95,10 +97,12 @@ export class FlowDialogs {
     for (const s of sessions) {
       const row = el('section', 'frow');
       const title = el('h3', 'fname', s.title);
+      const mode = flow.modes[s.id];
+      if (mode) title.append(el('span', `fmode ${mode}`, mode === 'auto' ? '自動（Code）' : 'スマホで承認'));
       row.append(title);
       if (!eligible.has(s.id)) {
         row.classList.add('fdisabled');
-        row.append(el('p', 'fnote', 'フローに入れられません（Claude Code と連携し、一度動かしたセッションだけ使えます）'));
+        row.append(el('p', 'fnote', 'フローに入れられません（Claude Code と連携するか、セッションの URL を紐づけてください）'));
         rows.append(row);
         continue;
       }
@@ -135,6 +139,8 @@ export class FlowDialogs {
       }
       if (!next.size) nextBox.append(el('span', 'fnote', 'つなげるほかのセッションがありません'));
       row.append(skillRow, args, nextBox);
+      const hook = flow.webhooks[s.id];
+      if (hook) row.append(this.webhookBox(s.title, hook));
       rows.append(row);
       inputs.set(s.id, { skill, args, next });
     }
@@ -188,13 +194,16 @@ export class FlowDialogs {
     const lead = el(
       'p',
       'dlead',
-      'セッションごとに実行するスキルを決め、終わったら次に動くセッションを選びます。前のセッションがそのスキルを使い終えると（アプリから実行したときも、Desktop で手で使ったときも）、次のセッションが裏でスキルを実行します。',
+      'セッションごとに実行するスキルを決め、終わったら次に動くセッションを選びます。前のセッションの作業が終わる（Webhook が叩かれる・Code が使い終える）と、次のセッションが動きます。次が Code なら裏で自動実行、それ以外はスマホに通知して、承認ページからそのセッションで実行してもらいます。',
     );
     const note = el(
       'p',
       'dnote',
-      '裏での実行は、そのセッションで許可済みの操作だけ行います（承認が要る操作は断って続けます）。前の工程の最後の返答を次に渡し、各工程の結果は outputs/ のフォルダに残します。',
+      '自動（Code）の工程は裏で実行し、そのセッションで許可済みの操作だけ行います。スマホで承認の工程は、プロンプトを作ってスマホ（ntfy）に通知し、承認ページからそのセッションを開いて実行してもらいます。各工程の Webhook が叩かれると完了になり、次へ進みます。前の工程の結果は次に渡し、outputs/ のフォルダにも残します。',
     );
+    if (!flow.notify) {
+      note.append(el('br'), el('strong', undefined, 'NTFY_TOPIC が未設定のため、スマホには通知されません（承認ページは実行の記録から開けます）。'));
+    }
     this.runsBox = el('section', 'fruns');
     this.runsBox.append(el('h3', 'zprodh', '実行の記録'));
     this.show([this.header(zone), lead, rows, datalist, err, foot, note, this.runsBox], rows.querySelector('input'));
@@ -225,12 +234,49 @@ export class FlowDialogs {
       );
       li.append(head);
       if (r.outputDir) li.append(el('div', 'fpath', r.outputDir));
+      if (r.approvalToken && (r.status === 'waiting' || r.status === 'running')) {
+        const a = el('a', 'flink', '承認ページを開く');
+        a.href = `/api/flow/approve/${encodeURIComponent(r.approvalToken)}`;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        li.append(a);
+      }
       if (r.deniedCount) li.append(el('div', 'fmeta', `許可されていない操作を ${r.deniedCount} 件断りました`));
       if (r.error) li.append(el('div', 'ferr', r.error));
       list.append(li);
     }
     box.querySelector('.frunlist')?.remove();
     box.append(list);
+  }
+
+  /** 工程の Webhook の URL（コピー）と、セッションのスキルに書いておく一文（コピー） */
+  private webhookBox(name: string, url: string): HTMLElement {
+    const box = el('details', 'fhook');
+    box.append(el('summary', undefined, 'この工程の Webhook'));
+    const code = el('code', 'fpath', url);
+    const copy = (label: string, text: string) => {
+      const b = el('button', 'dbtn fcopy', label);
+      b.type = 'button';
+      b.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          b.textContent = 'コピーしました';
+        } catch {
+          b.textContent = 'コピーできませんでした';
+        }
+        setTimeout(() => (b.textContent = label), 1500);
+      };
+      return b;
+    };
+    const line = `作業がすべて終わったら、最後に次のコマンドで結果を知らせてください。\ncurl -X POST '${url}' -H 'content-type: text/plain' --data-binary '<結果の要約>'`;
+    const btns = el('div', 'factions');
+    btns.append(copy('URL をコピー', url), copy('スキルに書く一文をコピー', line));
+    box.append(
+      el('p', 'fnote', `「${name}」の作業が終わったときにこの URL に POST すると、次の工程へ進みます（本文が結果として次に渡ります）。同じ Wi-Fi の中から届きます。`),
+      code,
+      btns,
+    );
+    return box;
   }
 
   private show(children: HTMLElement[], focus: HTMLElement | null): void {

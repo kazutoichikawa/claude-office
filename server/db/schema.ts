@@ -141,8 +141,11 @@ export const flowSteps = pgTable(
     sessionId: text('session_id').primaryKey(),
     skill: text('skill').notNull(),
     args: text('args').notNull().default(''),
+    /** この工程の Webhook（/api/flow/hook/<token>）。叩かれたら工程の完了として次へ進む */
+    webhookToken: text('webhook_token').notNull().$defaultFn(() => crypto.randomUUID().replaceAll('-', '')),
   },
   (t) => [
+    unique('flow_steps_webhook_token_key').on(t.webhookToken),
     foreignKey({ name: 'flow_steps_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
   ],
 );
@@ -180,6 +183,10 @@ export const flowRuns = pgTable(
     outputDir: text('output_dir'),
     resultText: text('result_text'),
     error: text('error'),
+    /** 工程で送る（送った）プロンプト */
+    prompt: text('prompt'),
+    /** 承認ページ（/api/flow/approve/<token>）。承認で動かす工程だけ */
+    approvalToken: text('approval_token'),
     /** 許可されておらず断った操作（Claude Code の permission_denials） */
     permissionDenials: jsonb('permission_denials').$type<unknown[]>().notNull().default([]),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
@@ -189,7 +196,8 @@ export const flowRuns = pgTable(
     foreignKey({ name: 'flow_runs_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] }).onDelete('cascade'),
     foreignKey({ name: 'flow_runs_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
     index('flow_runs_department_id_started_at_idx').on(t.departmentId, t.startedAt),
-    check('flow_runs_trigger_check', sql`${t.trigger} IN ('manual', 'detected', 'flow')`),
-    check('flow_runs_status_check', sql`${t.status} IN ('running', 'succeeded', 'failed')`),
+    unique('flow_runs_approval_token_key').on(t.approvalToken),
+    check('flow_runs_trigger_check', sql`${t.trigger} IN ('manual', 'detected', 'flow', 'webhook')`),
+    check('flow_runs_status_check', sql`${t.status} IN ('waiting', 'running', 'succeeded', 'failed')`),
   ],
 );
