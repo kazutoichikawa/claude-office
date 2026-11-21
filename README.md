@@ -15,6 +15,7 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
+- `npm test` で入力チェック（`src/domain/rules.ts`）のテスト（Node の組み込みテストランナー + tsx）。
 
 ## API（`server/`、Hono + pg）
 
@@ -34,7 +35,13 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
-| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId` 付き） |
+| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
+| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)。部署内で同名なら 409 |
+| PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
+| DELETE | `/api/products/:id` | プロダクトの削除（費用・売上実績も消える） |
+| POST | `/api/products/:id/costs`・`/sales` | 費用・売上実績の行を追加 `{ item, amount }`（項目は1〜40文字、金額は0以上の整数） |
+| PATCH | `/api/products/:id/costs/:rowId`・`/sales/:rowId` | 行の編集 `{ item, amount }` |
+| DELETE | `/api/products/:id/costs/:rowId`・`/sales/:rowId` | 行の削除 |
 
 初期データは `src/domain/seedData.ts` と `src/domain/scenarios.ts`（フロントのモックと共通）。プロダクトの初期データはない。
 
@@ -89,12 +96,21 @@ departments
    │      products.department_id  NOT NULL / ON DELETE CASCADE
    │ *
 products（プロダクト = 部署の子）
-      name: 部署内で UNIQUE（department_id, name）
-      icon / description / sort_order
+      name: 部署内で UNIQUE（department_id, name）、1〜40文字
+      description: 詳細（長文、5000文字以内） / target_revenue: 目標売上（円） / url
+      icon（既定 📦） / sort_order
+   │ 1
+   │      product_costs.product_id / product_sales.product_id  NOT NULL / ON DELETE CASCADE
+   │ *
+product_costs（費用）・product_sales（売上実績）
+      item: 費用項目 / 売上項目（1〜40文字） / amount: 金額（円、0以上）
 ```
 
 - 部署を削除すると、その部署のセッションとプロダクトも消える。
 - プロダクトは、その部署の部署カードの中（Claude の一覧の上）に表示する。
+  - 「＋ プロダクトを追加」で作成、プロダクトを押すと詳細（詳細・URL・目標売上・費用合計・売上合計、編集・削除）。
+  - 費用合計・売上合計を押すと内訳。行は1行ずつ追加・編集・削除し、操作のたびに保存する。
+  - DB に繋がらない（モック表示の）ときは保存できない。
 - 部署カードの ⋯ → 「部署の詳細をみる」で、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
@@ -137,7 +153,8 @@ src/
 │  ├─ EventBus.ts             Phaser ⇄ DOM UI 間の型付きイベント（agent:click / agent:added / agent:removed）
 │  └─ settings.ts             再生速度など共有設定
 ├─ domain/
-│  ├─ types.ts                Department / Session / Scenario / Product の型
+│  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
+│  ├─ rules.ts                画面・API で共通の決まり（入力チェック・上限・金額の表示）。rules.test.ts がテスト
 │  ├─ seedData.ts             部署・セッション・プロダクトの初期データ
 │  └─ scenarios.ts            デモ用の台本（部署ごとの仕事）
 ├─ services/
@@ -158,7 +175,8 @@ src/
    │  ├─ Area.ts              フロアの表示枠：キャンバス＋Overlay、ホイール／ピンチでの移動・拡大縮小
    │  ├─ DepartmentCardList.ts 部署カードの一覧（最後に「部署を追加」）
    │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
-   │  └─ ProductCard.ts       プロダクト1件（部署カードの中に並ぶ）
+   │  └─ ProductCard.ts       プロダクト1件（部署カードの中に並ぶ。押すと詳細）
+   ├─ ProductDialogs.ts       プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル
    ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト
    ├─ scrollControls.ts       ホイール・トラックパッドの入力
    └─ dom.ts                  DOM 要素を作るヘルパー
