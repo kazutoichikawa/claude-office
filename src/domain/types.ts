@@ -57,11 +57,32 @@ export interface Session {
   claudeCodeConnected?: boolean;
 }
 
-/** プロダクト。部署の子（部署1つに複数） */
-export interface Product {
+/** プロダクトの費用・売上実績の1行 */
+export interface LedgerRow {
+  id: string;
+  item: string;
+  /** 金額（円） */
+  amount: number;
+}
+
+/** 費用（costs）か売上実績（sales）か */
+export type LedgerKind = 'costs' | 'sales';
+
+/** プロダクトの作成・編集で送る項目 */
+export interface ProductInput {
+  name: string;
+  /** 詳細（長文） */
+  description: string;
+  /** 目標売上（円） */
+  targetRevenue: number;
+  url: string | null;
+}
+
+/** プロダクト。部署の子（部署1つに複数）。費用・売上実績を子に持つ */
+export interface Product extends ProductInput {
   id: string;
   departmentId: string;
   icon: string;
-  name: string;
-  description: string;
+  costs: LedgerRow[];
+  sales: LedgerRow[];
 }
