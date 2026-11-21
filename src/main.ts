@@ -4,7 +4,6 @@ import { loadData } from './services/dataSource';
 import { Director } from './services/Director';
 import { Area } from './ui/components/Area';
 import { DepartmentCardList } from './ui/components/DepartmentCardList';
-import { ProductList } from './ui/components/ProductList';
 import { OfficeDialogs } from './ui/OfficeDialogs';
 import type { Department, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
@@ -20,14 +19,9 @@ async function main(): Promise<void> {
 
   let world = computeWorld(departments);
 
-  const productList = new ProductList();
-  document.getElementById('side')!.append(productList.el);
-  productList.render(products, world.zones);
-
   const office = document.getElementById('office')!;
   const area = await Area.mount(office, world);
   const { scene, overlay } = area;
-  if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene } });
   if (fallback) overlay.toast('DBに接続できないため、モックデータで表示しています');
 
   const activeCount = document.getElementById('activeCount')!;
@@ -45,7 +39,6 @@ async function main(): Promise<void> {
           const zone = scene.zone(zoneId);
           if (zone) zone.dept.name = updated.name;
           overlay.setZoneName(zoneId, updated.name);
-          productList.render(products, world.zones);
           overlay.toast(fallback ? 'DB未接続のため、この変更は保存されません' : `部署名を「${updated.name}」に変更しました`);
           return { ok: true, name: updated.name };
         } catch (e) {
@@ -58,7 +51,9 @@ async function main(): Promise<void> {
     },
     (opener) => dialogs.openCreateDepartment(opener),
   );
+  cards.setProducts(products);
   office.append(cards.el);
+  if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, cards } });
 
   const sessionOf = (sessionId?: string) => sessions.find((s) => s.id === sessionId);
 
@@ -79,7 +74,6 @@ async function main(): Promise<void> {
     world = computeWorld(departments);
     area.setWorld(world); // 無くなった部署の Claude はここで退席する
     cards.render(world.zones);
-    productList.render(products, world.zones);
     world.zones.forEach((z) => refreshZone(z.dept.id));
   };
 
@@ -154,6 +148,7 @@ async function main(): Promise<void> {
         // サーバーでは部署のセッションも消えているので、画面のデータからも外す
         sessions = sessions.filter((s) => s.departmentId !== zoneId);
         products = products.filter((p) => p.departmentId !== zoneId);
+        cards.setProducts(products);
         relayout(departments.filter((d) => d.id !== zoneId));
         overlay.toast(`部署「${name}」を削除しました`);
         return { ok: true };

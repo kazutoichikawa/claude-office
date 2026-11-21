@@ -94,7 +94,7 @@ products（プロダクト = 部署の子）
 ```
 
 - 部署を削除すると、その部署のセッションとプロダクトも消える。
-- 画面右側のプロダクト一覧は、部署ごとに見出しを付けてオフィスの並び順で表示する。
+- プロダクトは、その部署の部署カードの中（Claude の一覧の上）に表示する。
 - 部署カードの ⋯ → 「部署の詳細をみる」で、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
@@ -157,9 +157,8 @@ src/
    ├─ components/
    │  ├─ Area.ts              フロアの表示枠：キャンバス＋Overlay、ホイール／ピンチでの移動・拡大縮小
    │  ├─ DepartmentCardList.ts 部署カードの一覧（最後に「部署を追加」）
-   │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧
-   │  ├─ ProductList.ts       プロダクト一覧（部署ごとの見出し付き）
-   │  └─ ProductCard.ts       プロダクト1件
+   │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
+   │  └─ ProductCard.ts       プロダクト1件（部署カードの中に並ぶ）
    ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト
    ├─ scrollControls.ts       ホイール・トラックパッドの入力
    └─ dom.ts                  DOM 要素を作るヘルパー
@@ -175,4 +174,4 @@ src/
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
-開発時は `window.__claudeCompany.scene` からシーンを触れます。
+開発時は `window.__claudeCompany.scene`（シーン）と `window.__claudeCompany.cards`（部署カードの一覧）を触れます。

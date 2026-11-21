@@ -1,3 +1,4 @@
+import type { Product } from '../../domain/types';
 import type { ZoneLayout } from '../../game/world/officeLayout';
 import { el } from '../dom';
 import { DepartmentCard, type CardAgent, type DepartmentCardHandlers } from './DepartmentCard';
@@ -8,6 +9,8 @@ export class DepartmentCardList {
   private cards = new Map<string, DepartmentCard>();
   /** 部署ごとの依頼文（並べ直しても消えないように覚えておく） */
   private requests = new Map<string, string>();
+  /** 全部署のプロダクト（並べ直したときに各カードへ配り直す） */
+  private products: Product[] = [];
   /** 一覧の最後の「部署を追加」。並べ直しても同じボタンを使い、フォーカスを失わないようにする */
   private readonly addButton: HTMLButtonElement;
 
@@ -37,10 +40,21 @@ export class DepartmentCardList {
       const card = new DepartmentCard(z, this.handlers);
       const text = this.requests.get(z.dept.id);
       if (text !== undefined) card.setRequest(text);
+      card.setProducts(this.productsOf(z.dept.id));
       this.cards.set(z.dept.id, card);
     }
     // 「部署を追加」は外さずに、その前にカードを入れる（押した直後のフォーカスを保つ）
     this.addButton.before(...[...this.cards.values()].map((c) => c.el));
+  }
+
+  /** プロダクトを部署ごとに分けて、各カードに表示する */
+  setProducts(products: Product[]): void {
+    this.products = products;
+    this.cards.forEach((c, zoneId) => c.setProducts(this.productsOf(zoneId)));
+  }
+
+  private productsOf(zoneId: string): Product[] {
+    return this.products.filter((p) => p.departmentId === zoneId);
   }
 
   setName(zoneId: string, name: string): void {

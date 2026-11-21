@@ -1,8 +1,9 @@
 import type { ZoneLayout } from '../../game/world/officeLayout';
 import { DEPARTMENT_NAME_MAX, validateDepartmentName } from '../../domain/rules';
 import { STATE_LOOK } from '../../domain/sessionState';
-import type { AgentState } from '../../domain/types';
+import type { AgentState, Product } from '../../domain/types';
 import { el } from '../dom';
+import { ProductCard } from './ProductCard';
 
 /** 部署名の保存処理。成功なら保存後の名前、失敗ならエラーメッセージを返す */
 export type RenameHandler = (zoneId: string, name: string) => Promise<{ ok: true; name: string } | { ok: false; error: string }>;
@@ -21,7 +22,7 @@ export interface CardAgent {
   state: AgentState;
 }
 
-/** 部署カード1枚。部署名は ✎ からその場で変更、⋯ でメニュー、下に依頼文と Claude の一覧 */
+/** 部署カード1枚。部署名は ✎ からその場で変更、⋯ でメニュー、下に依頼文・部署のプロダクト・Claude（セッション）の一覧 */
 export class DepartmentCard {
   readonly el: HTMLDivElement;
   readonly zoneId: string;
@@ -31,6 +32,8 @@ export class DepartmentCard {
   private readonly count: HTMLSpanElement;
   private readonly req: HTMLDivElement;
   private readonly agents: HTMLUListElement;
+  private readonly productCount: HTMLSpanElement;
+  private readonly products: HTMLUListElement;
 
   constructor(zone: ZoneLayout, private readonly handlers: DepartmentCardHandlers) {
     const { dept } = zone;
@@ -57,8 +60,19 @@ export class DepartmentCard {
     this.req = el('div', 'zr');
     this.agents = el('ul', 'zagents');
     this.agents.setAttribute('aria-label', `${dept.name}の Claude`);
-    this.el.append(head, this.req, this.agents);
+
+    // 部署のプロダクト
+    const prod = el('section', 'zprod');
+    const prodHead = el('h3', 'zprodh', 'プロダクト');
+    this.productCount = el('span', 'pcount');
+    prodHead.append(this.productCount);
+    this.products = el('ul', 'pitems');
+    this.products.setAttribute('aria-label', `${dept.name}のプロダクト`);
+    prod.append(prodHead, this.products);
+
+    this.el.append(head, this.req, prod, this.agents);
     this.setName(dept.name);
+    this.setProducts([]);
   }
 
   setName(name: string): void {
@@ -73,6 +87,16 @@ export class DepartmentCard {
 
   setRequest(text: string): void {
     this.req.textContent = `依頼:「${text}」`;
+  }
+
+  /** この部署のプロダクト */
+  setProducts(products: Product[]): void {
+    this.productCount.textContent = String(products.length);
+    if (!products.length) {
+      this.products.replaceChildren(el('li', 'pempty', 'プロダクトはありません'));
+      return;
+    }
+    this.products.replaceChildren(...products.map((p) => new ProductCard(p).el));
   }
 
   /** 部署の Claude の一覧（状態つき）。押すと Claude のメニュー（作業を確認する）を開く */
