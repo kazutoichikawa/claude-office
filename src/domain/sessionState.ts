@@ -62,14 +62,25 @@ export function agentStateOf(
 export type SessionKind = 'code' | 'chat' | 'cowork' | 'none';
 
 /**
- * セッションの種類。
- * - Claude Code と連携済み（フックが届いたことがある）→ code
- * - URL に /cowork/ を含む → cowork
- * - それ以外の claude.ai の URL → chat
+ * セッションの種類。主に sessions.url のパスの先頭で決める。
+ * - https://claude.ai/code/…、または Claude Code と連携済み（フックが届いたことがある）→ code
+ * - https://claude.ai/cowork/… → cowork
+ * - それ以外の claude.ai の URL（/chat/… など）→ chat
  * - 未紐づけ → none
  */
 export function sessionKindOf(session: { url?: string; claudeCodeConnected?: boolean } | undefined): SessionKind {
-  if (session?.claudeCodeConnected) return 'code';
-  if (!session?.url) return 'none';
-  return /\/cowork\//.test(new URL(session.url).pathname) ? 'cowork' : 'chat';
+  const first = urlSegment(session?.url);
+  if (first === 'code' || session?.claudeCodeConnected) return 'code';
+  if (first === 'cowork') return 'cowork';
+  return first === null ? 'none' : 'chat';
+}
+
+/** URL のパスの先頭（'code' / 'cowork' / 'chat' …）。URL が無い・読めないときは null */
+function urlSegment(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).pathname.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
+  } catch {
+    return null;
+  }
 }

@@ -62,9 +62,9 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 | 種類 | 判定 | 見た目 |
 | --- | --- | --- |
-| Claude Code | フックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
-| Claude（チャット） | `url` が claude.ai の URL（Cowork 以外） | 装飾なし。机はノートパソコン |
-| Cowork | `url` に `/cowork/` を含む | 作業着（紺に黄色の反射ライン） |
+| Claude Code | `url` が `https://claude.ai/code/…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
+| Claude（チャット） | `url` が上記以外の claude.ai の URL（`/chat/…` など） | 装飾なし。机はノートパソコン |
+| Cowork | `url` が `https://claude.ai/cowork/…` | 作業着（紺に黄色の反射ライン） |
 | 未紐づけ | `url` なし | 装飾なし |
 
 Claude Code と URL の両方に当てはまるときは Claude Code を優先する。体の色は Claude ごとにランダム。
