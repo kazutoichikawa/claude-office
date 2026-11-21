@@ -14,11 +14,6 @@ export async function listDepartments(): Promise<Department[]> {
   return rows.map(toDepartment);
 }
 
-export async function getDepartment(id: string): Promise<Department | null> {
-  const [row] = await db.select().from(departments).where(eq(departments.id, id));
-  return row ? toDepartment(row) : null;
-}
-
 /** Claude プロジェクトの紐づけ（null で解除）。部署が無ければ null */
 export async function linkClaudeProject(id: string, claudeProjectUrl: string | null): Promise<Department | null> {
   const [row] = await db.update(departments).set({ claudeProjectUrl }).where(eq(departments.id, id)).returning();

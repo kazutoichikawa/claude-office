@@ -1,6 +1,3 @@
-/** 向き（スプライトは right を左右反転して left を作る） */
-export type Dir = 'up' | 'down' | 'left' | 'right';
-
 /** インタラクトできる家具 */
 export type FurnitureKey = 'shelf' | 'cab' | 'board' | 'desk';
 

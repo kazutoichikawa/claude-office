@@ -41,10 +41,6 @@ export class Director {
     private readonly view: DirectorView,
   ) {}
 
-  stateOf(agentId: string): AgentState {
-    return this.states.get(agentId) ?? 'unlinked';
-  }
-
   /** Claude の状態を変える（同じ状態なら何もしない。force で最初からやり直す） */
   setState(a: Agent, state: AgentState, force = false): void {
     if (!force && this.states.get(a.id) === state) return;

@@ -3,14 +3,8 @@ export const K = '#141824';
 
 const BODY = ['...kPPPPk...', '..kPPPPPPk..', '..kPPPPPPk..', '..kPPPPPPk..'];
 
-export type Facing = 'down' | 'up' | 'right';
-export const FACINGS: Facing[] = ['down', 'up', 'right'];
-
-const HEAD: Record<Facing, string[]> = {
-  down: ['...kkkkkk...', '..kppppppk..', '.kppppppppk.', '.kpwwppwwpk.', '.kpwkppwkpk.', '.kppppppppk.', '..kppppppk..'],
-  up: ['...kkkkkk...', '..kppppppk..', '.kppppppppk.', '.kppppppppk.', '.kppppppppk.', '.kppppppppk.', '..kppppppk..'],
-  right: ['...kkkkkk...', '..kppppppk..', '.kppppppppk.', '.kpppppwwpk.', '.kpppppwkpk.', '.kppppppppk.', '..kppppppk..'],
-};
+/** 正面を向いた頭（Claude は机で手前を向いて座る） */
+const HEAD = ['...kkkkkk...', '..kppppppk..', '.kppppppppk.', '.kpwwppwwpk.', '.kpwkppwkpk.', '.kppppppppk.', '..kppppppk..'];
 
 /** 色を暗くする（胴体・腕の影色に使う） */
 export function shade(hex: string, f = 0.65): string {
@@ -30,12 +24,11 @@ export const SPRITE_W = 12;
 
 /**
  * 服装。plain=そのまま / code=サングラス＋ヘッドホン（Claude Code）/ work=作業着（Cowork）
- * 正面（down）向きだけ装飾を描く（Claude は机で正面を向いて座る）
  */
 export type Outfit = 'plain' | 'code' | 'work';
 
 /** サングラス＋ヘッドホンの頭（正面）。e=ヘッドバンド c=イヤーカップ g=レンズ */
-const HEAD_CODE_DOWN = [
+const HEAD_CODE = [
   '..eeeeeeee..',
   '.ekppppppke.',
   'ceppppppppec',
@@ -53,9 +46,9 @@ const OUTFIT_PAL: Record<string, string> = { e: '#2b3040', c: '#ff6b6b', g: K, u
 /** 作業着の腕の色 */
 export const WORK_ARM = 0x3d5a80;
 
-export const botRows = (facing: Facing, outfit: Outfit = 'plain'): string[] =>
-  (outfit === 'code' && facing === 'down' ? HEAD_CODE_DOWN : HEAD[facing]).concat(outfit === 'work' ? BODY_WORK : BODY);
-export const botTexKey = (facing: Facing, color: string, outfit: Outfit = 'plain') => `bot:${facing}:${color}:${outfit}`;
+export const botRows = (outfit: Outfit = 'plain'): string[] =>
+  (outfit === 'code' ? HEAD_CODE : HEAD).concat(outfit === 'work' ? BODY_WORK : BODY);
+export const botTexKey = (color: string, outfit: Outfit = 'plain') => `bot:${color}:${outfit}`;
 
 export function paintRows(
   g: CanvasRenderingContext2D,

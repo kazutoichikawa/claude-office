@@ -4,9 +4,9 @@ import { createAgentFx, type AgentFx } from '../world/officeLayout';
 
 /**
  * 仕草。typing=キーボードを叩く / raise=手を挙げて振る（承認待ち）/ ponder=ゆっくり首をかしげる（回答待ち）
- * / hop=ぴょんと跳ねる（セッション未作成で呼んでいる）/ still=じっとしている（待機中）
+ * / still=じっとしている（待機中）
  */
-export type Pose = 'still' | 'typing' | 'raise' | 'ponder' | 'hop';
+export type Pose = 'still' | 'typing' | 'raise' | 'ponder';
 
 export interface AgentOptions {
   id: string;
@@ -62,7 +62,7 @@ export class Agent {
     this.x = opts.x;
     this.y = opts.y;
 
-    this.body = scene.add.image(0, 0, botTexKey('down', this.color)).setOrigin(0, 0);
+    this.body = scene.add.image(0, 0, botTexKey(this.color)).setOrigin(0, 0);
     this.armL = scene.add.rectangle(0, 0, 1, 4, armColor(this.color)).setOrigin(0, 0);
     this.armR = scene.add.rectangle(0, 0, 1, 4, armColor(this.color)).setOrigin(0, 0);
     this.handL = scene.add.rectangle(0, 0, 2, 2, handColor(this.color)).setOrigin(0, 0);
@@ -74,7 +74,7 @@ export class Agent {
   setLook(outfit: Outfit, device: 'desktop' | 'laptop'): void {
     this.outfit = outfit;
     this.device = device;
-    this.body.setTexture(botTexKey('down', this.color, outfit));
+    this.body.setTexture(botTexKey(this.color, outfit));
     const arm = outfit === 'work' ? WORK_ARM : armColor(this.color);
     this.armL.setFillStyle(arm);
     this.armR.setFillStyle(arm);
@@ -116,10 +116,6 @@ export class Agent {
         // ゆっくり上下（考え中）。右手はあごに
         bodyDy = Math.floor(now / 600) % 2;
         rh = [x0 + 3, y0 - 2];
-        break;
-      case 'hop':
-        // 1.2 秒ごとに小さく跳ねる
-        bodyDy = now % 1200 < 160 ? -2 : 0;
         break;
       case 'still':
         break;

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Agent } from '../objects/Agent';
 import { RoomRenderer } from '../world/RoomRenderer';
 import { MAX_SEATS, SEAT_OFFSET_X, SEAT_Y, SEATS, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
-import { botPalette, botRows, botTexKey, FACINGS, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
+import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
 import type { SessionKind } from '../../domain/sessionState';
 import { bus } from '../../core/EventBus';
 
@@ -139,15 +139,13 @@ export class OfficeScene extends Phaser.Scene {
 
   /** Claude の色・服装のドット絵テクスチャを（まだ無ければ）作る */
   private ensureBotTextures(color: string, outfit: Outfit = 'plain'): void {
-    for (const f of FACINGS) {
-      const key = botTexKey(f, color, outfit);
-      if (this.textures.exists(key)) continue;
-      const rows = botRows(f, outfit);
-      const tex = this.textures.createCanvas(key, SPRITE_W, rows.length);
-      if (!tex) continue;
-      paintRows(tex.getContext(), rows, 0, 0, botPalette(color));
-      tex.refresh();
-    }
+    const key = botTexKey(color, outfit);
+    if (this.textures.exists(key)) return;
+    const rows = botRows(outfit);
+    const tex = this.textures.createCanvas(key, SPRITE_W, rows.length);
+    if (!tex) return;
+    paintRows(tex.getContext(), rows, 0, 0, botPalette(color));
+    tex.refresh();
   }
 
   /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、チャット=ノートパソコン、Cowork=作業着 */
