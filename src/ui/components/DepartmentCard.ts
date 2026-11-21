@@ -75,6 +75,7 @@ export class DepartmentCard {
     const addProduct = el('button', 'padd');
     addProduct.type = 'button';
     addProduct.setAttribute('aria-haspopup', 'dialog');
+    addProduct.dataset.zoneId = this.zoneId;
     addProduct.textContent = '＋ プロダクトを追加';
     addProduct.onclick = () => handlers.onAddProduct(this.zoneId, addProduct);
     prod.append(prodHead, this.products, addProduct);

@@ -41,7 +41,11 @@ const sum = (rows: { amount: number }[]) => rows.reduce((t, r) => t + r.amount, 
 export class ProductDialogs {
   private dlg: HTMLDialogElement;
   private body: HTMLDivElement;
-  private returnFocus: HTMLElement | null = null;
+  /**
+   * 閉じたときにフォーカスを戻す先（プロダクトのボタン、無ければ部署の「＋ プロダクトを追加」）。
+   * 保存のたびに部署カードが描き直されてボタンが作り直されるので、要素ではなく ID で覚えて閉じるときに探す。
+   */
+  private returnTo: { zoneId: string; productId?: string } | null = null;
 
   constructor(private readonly deps: ProductDialogDeps) {
     this.dlg = el('dialog', 'dlg pdlg');
@@ -51,8 +55,8 @@ export class ProductDialogs {
     document.body.append(this.dlg);
     this.dlg.addEventListener('click', (e) => { if (e.target === this.dlg) this.close(); });
     this.dlg.addEventListener('close', () => {
-      this.returnFocus?.focus();
-      this.returnFocus = null;
+      this.focusReturnTarget();
+      this.returnTo = null;
     });
   }
 
@@ -66,7 +70,7 @@ export class ProductDialogs {
     const p = this.deps.product(productId);
     const zone = p && this.deps.zone(p.departmentId);
     if (!p || !zone) return this.close();
-    if (opener) this.returnFocus = opener;
+    if (opener || this.returnTo) this.returnTo = { zoneId: zone.dept.id, productId: p.id };
 
     const head = this.header(zone, 'プロダクトの詳細');
     const title = el('div', 'pdtitle');
@@ -128,7 +132,7 @@ export class ProductDialogs {
 
   /** 部署にプロダクトを作る */
   openCreate(zoneId: string, opener?: HTMLElement): void {
-    if (opener) this.returnFocus = opener;
+    if (opener) this.returnTo = { zoneId };
     this.openForm(zoneId);
   }
 
@@ -330,6 +334,14 @@ export class ProductDialogs {
   }
 
   // ---------- 部品 ----------
+
+  private focusReturnTarget(): void {
+    const t = this.returnTo;
+    if (!t) return;
+    const byProduct = t.productId && document.querySelector<HTMLElement>(`.pbtn[data-product-id="${CSS.escape(t.productId)}"]`);
+    const byZone = document.querySelector<HTMLElement>(`.padd[data-zone-id="${CSS.escape(t.zoneId)}"]`);
+    (byProduct || byZone)?.focus();
+  }
 
   private show(children: HTMLElement[], focus: HTMLElement | null): void {
     this.body.replaceChildren(...children);

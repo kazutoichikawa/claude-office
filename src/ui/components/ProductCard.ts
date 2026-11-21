@@ -10,6 +10,7 @@ export class ProductCard {
     const b = el('button', 'pbtn');
     b.type = 'button';
     b.setAttribute('aria-haspopup', 'dialog');
+    b.dataset.productId = product.id;
     const box = el('div');
     box.append(el('div', 'pn', product.name));
     if (product.description) box.append(el('div', 'pd', product.description));
