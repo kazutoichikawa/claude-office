@@ -233,7 +233,7 @@ src/
    │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
    │  └─ ProductCard.ts       プロダクト1件（部署カードの中に並ぶ。押すと詳細）
    ├─ ProductDialogs.ts       プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル
-   ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト
+   ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・トースト
    ├─ scrollControls.ts       ホイール・トラックパッドの入力
    └─ dom.ts                  DOM 要素を作るヘルパー
 ```

@@ -43,13 +43,6 @@ const FURNITURE_RECT: Record<Exclude<FurnitureKey, 'desk'>, Rect> = {
   cab: [154, 12, 24, 28],
 };
 
-const PROMPT: Record<FurnitureKey, { label: string; x: number; y: number }> = {
-  shelf: { label: '本を調べる', x: 28, y: 24 },
-  board: { label: '確認する', x: 127, y: 23 },
-  cab: { label: '書類を開く', x: 164, y: 26 },
-  desk: { label: 'PCを使う', x: 0, y: 52 }, // x は席ごと
-};
-
 /** 行動 → 使う家具 */
 export const ACT_FURNITURE: Partial<Record<ActKind, FurnitureKey>> = {
   read: 'shelf', file: 'cab', type: 'desk', error: 'desk', check: 'board',
@@ -59,13 +52,6 @@ export const ACT_FURNITURE: Partial<Record<ActKind, FurnitureKey>> = {
 export function furnitureRect(key: FurnitureKey, seat: number): Rect {
   const st = SEATS[seat];
   return key === 'desk' ? [st.x - 20, 52 + st.dy, 40, 30] : FURNITURE_RECT[key];
-}
-
-/** 「X ○○する」プロンプト（部屋内座標） */
-export function furniturePrompt(key: FurnitureKey, seat: number) {
-  const p = PROMPT[key];
-  const st = SEATS[seat];
-  return key === 'desk' ? { label: p.label, x: st.x, y: p.y + st.dy } : { label: p.label, x: p.x, y: p.y };
 }
 
 export interface ZoneLayout {

@@ -1,20 +1,14 @@
 import type { Agent } from '../game/objects/Agent';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
-import { furniturePrompt } from '../game/world/officeLayout';
-import type { FurnitureKey } from '../domain/types';
 
 interface AgentUI {
   root: HTMLDivElement;
   emote: HTMLDivElement;
-  prompt: HTMLDivElement;
-  promptLabel: HTMLSpanElement;
   name: HTMLSpanElement;
-  /** プロンプトのオフィス内の位置（非表示なら null） */
-  promptAt: { x: number; y: number } | null;
 }
 
 /**
- * キャンバスの上に重ねる DOM（部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト）。
+ * キャンバスの上に重ねる DOM（部署の看板・名札・絵文字吹き出し・トースト）。
  * 文字はドット絵の解像度に縛られないよう DOM で描き、--u（1ドットあたりの px）で拡縮する。
  */
 export class Overlay {
@@ -129,15 +123,8 @@ export class Overlay {
     tag.append(dot, name);
     root.append(emote, tag);
 
-    const prompt = document.createElement('div');
-    prompt.className = 'prompt';
-    const kbd = document.createElement('kbd');
-    kbd.textContent = 'X';
-    const promptLabel = document.createElement('span');
-    prompt.append(kbd, promptLabel);
-
-    this.root.append(root, prompt);
-    ui = { root, emote, prompt, promptLabel, name, promptAt: null };
+    this.root.append(root);
+    ui = { root, emote, name };
     this.items.set(agent.id, ui);
     return ui;
   }
@@ -147,14 +134,12 @@ export class Overlay {
     for (const [id, ui] of this.items) {
       if (!this.scene.agents.has(id)) {
         ui.root.remove();
-        ui.prompt.remove();
         this.items.delete(id);
       }
     }
     this.scene.agents.forEach((a) => {
       const ui = this.ensure(a);
       Object.assign(ui.root.style, this.pct(a.x, a.y - 12));
-      if (ui.promptAt) Object.assign(ui.prompt.style, this.pct(ui.promptAt.x, ui.promptAt.y));
     });
     for (const l of this.zoneLabels) Object.assign(l.el.style, this.pct(l.x, l.y));
     this.syncScrollbars();
@@ -196,21 +181,6 @@ export class Overlay {
     e.classList.remove('pop');
     void e.offsetWidth;
     e.classList.add('pop');
-  }
-
-  prompt(agent: Agent, key: FurnitureKey | null): void {
-    const ui = this.ensure(agent);
-    const z = this.scene.zone(agent.zoneId);
-    if (!key || !z) {
-      ui.prompt.style.display = 'none';
-      ui.promptAt = null;
-      return;
-    }
-    const p = furniturePrompt(key, agent.seat);
-    ui.promptLabel.textContent = p.label;
-    ui.promptAt = { x: z.ox + p.x, y: z.oy + p.y };
-    Object.assign(ui.prompt.style, this.pct(ui.promptAt.x, ui.promptAt.y));
-    ui.prompt.style.display = 'flex';
   }
 
   toast(text: string): void {

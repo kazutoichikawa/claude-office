@@ -293,7 +293,6 @@ async function main(): Promise<void> {
 
   const director = new Director(scene, scenarioById, {
     emote: (a, e, variant) => overlay.emote(a, e, variant),
-    prompt: (a, k) => overlay.prompt(a, k),
     request: (zoneId, t) => cards.setRequest(zoneId, t),
   });
 

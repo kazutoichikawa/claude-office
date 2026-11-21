@@ -24,8 +24,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .em:hover{box-shadow:0 0 0 2px var(--acc)}
 .em:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
-.prompt{position:absolute;transform:translate(-50%,-100%);display:none;align-items:center;gap:5px;background:rgba(255,255,255,.96);color:#1a1d3a;font-size:max(9px,calc(5.2px*var(--u,2)));font-weight:600;line-height:1;padding:3px 6px;border-radius:5px;white-space:nowrap}
-.prompt kbd{background:#1a1d3a;color:#fff;border-radius:3px;padding:2px 4px;font:inherit;font-size:.9em}
 .zlabel{position:absolute;display:inline-flex;align-items:center;gap:6px;background:rgba(18,21,46,.92);color:#fff;font-size:max(9px,calc(5.6px*var(--u,2)));font-weight:600;line-height:1;padding:3px 8px 3px 6px;border-radius:4px;border-left:3px solid var(--zc);white-space:nowrap}
 .zlabel i{font-style:normal;color:var(--sub);font-weight:400}
 .sbar{position:absolute;background:rgba(18,21,46,.35);border-radius:999px;pointer-events:none}

@@ -1,4 +1,4 @@
-import type { AgentState, FurnitureKey, Scenario } from '../domain/types';
+import type { AgentState, Scenario } from '../domain/types';
 import type { Agent, Pose } from '../game/objects/Agent';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
 import { ACT_FURNITURE } from '../game/world/officeLayout';
@@ -9,7 +9,6 @@ import { settings } from '../core/settings';
 export interface DirectorView {
   /** 絵文字の吹き出し。alert=注意をひく見た目（セッション未作成の ❗） */
   emote(agent: Agent, emoji: string | null, variant?: 'alert'): void;
-  prompt(agent: Agent, key: FurnitureKey | null): void;
   request(zoneId: string, text: string): void;
 }
 
@@ -51,7 +50,6 @@ export class Director {
 
     a.resetFx();
     a.pose = POSE[state];
-    this.view.prompt(a, null);
     // 吹き出し：Claude Code 連携済みは 💻（承認待ち 🙋・回答待ち ❓ のときだけ状態の絵文字）、
     // チャット / Cowork のセッションに紐づけ済みは 💬、未紐づけは赤い ❗
     if (state === 'unlinked') {
@@ -89,7 +87,6 @@ export class Director {
 
       fx.act = s.act;
       fx.highlight = ACT_FURNITURE[s.act] ?? null;
-      this.view.prompt(a, fx.highlight);
       a.typing = s.act === 'type' || s.act === 'error';
       fx.screen = a.typing;
       fx.err = s.act === 'error';
@@ -106,7 +103,6 @@ export class Director {
       fx.act = 'idle';
       fx.screen = false;
       a.typing = false;
-      this.view.prompt(a, null);
     }
     return true;
   }
