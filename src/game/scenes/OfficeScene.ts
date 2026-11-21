@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Agent } from '../objects/Agent';
-import { Floor } from '../world/Floor';
+import { Floor, type FlowLink } from '../world/Floor';
 import { MAX_SEATS, SEAT_OFFSET_X, SEAT_Y, SEATS, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
 import type { SessionKind } from '../../domain/sessionState';
@@ -50,9 +50,16 @@ export class OfficeScene extends Phaser.Scene {
     this.onReady?.(this);
   }
 
+  /** フロアに描くフローの矢印 */
+  private flowLinks: FlowLink[] = [];
+
+  setFlowLinks(links: FlowLink[]): void {
+    this.flowLinks = links;
+  }
+
   update(): void {
     const now = performance.now();
-    this.floor.draw((id) => this.agentsIn(id), now);
+    this.floor.draw((id) => this.agentsIn(id), now, this.flowLinks, (id) => this.agents.get(id));
     this.agents.forEach((a) => a.update(now));
     this.frameListeners.forEach((fn) => fn(this));
   }

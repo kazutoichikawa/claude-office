@@ -1,8 +1,9 @@
-import { and, asc, count, eq, ilike, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, max, sql } from 'drizzle-orm';
 import { cellOf } from '../src/domain/rules';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
-import { departments, productCosts, products, productSales, scenarios, sessions } from './db/schema';
+import { departments, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from './db/schema';
+import type { DepartmentFlow, FlowRun, FlowTrigger } from '../src/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
 
@@ -70,7 +71,13 @@ const toSession = (r: typeof sessions.$inferSelect): Session => ({
   ...(r.claudeCodeSessionId ? { claudeCodeSessionId: r.claudeCodeSessionId } : {}),
   ...(r.claudeDesktopSessionId ? { claudeDesktopSessionId: r.claudeDesktopSessionId } : {}),
   ...(r.kind ? { kind: r.kind } : {}),
+  ...(r.claudeCodeCwd ? { claudeCodeCwd: r.claudeCodeCwd } : {}),
 });
+
+/** Claude Code のセッションの作業フォルダ（フックの cwd）を記録する */
+export async function setSessionCwd(id: string, cwd: string): Promise<void> {
+  await db.update(sessions).set({ claudeCodeCwd: cwd }).where(eq(sessions.id, id));
+}
 
 export async function listSessions(): Promise<Session[]> {
   const rows = await db.select().from(sessions).orderBy(asc(sessions.createdAt), asc(sessions.id));
@@ -307,4 +314,106 @@ export async function deleteLedgerRow(kind: LedgerKind, productId: string, rowId
   const t = ledgerTables[kind];
   const rows = await db.delete(t).where(and(eq(t.id, rowId), eq(t.productId, productId))).returning({ id: t.id });
   return rows.length > 0;
+}
+
+// ---------- フロー ----------
+
+/** 部署のフロー（その部署のセッションの工程と矢印） */
+export async function getFlow(departmentId: string): Promise<DepartmentFlow> {
+  const ids = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.departmentId, departmentId))).map((r) => r.id);
+  if (!ids.length) return { steps: [], edges: [] };
+  const steps = await db.select().from(flowSteps).where(inArray(flowSteps.sessionId, ids));
+  const edges = await db.select().from(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
+  return {
+    steps: steps.map((s) => ({ sessionId: s.sessionId, skill: s.skill, args: s.args })),
+    edges: edges.map((e) => ({ from: e.fromSessionId, to: e.toSessionId })),
+  };
+}
+
+/** 部署のフローをまとめて置き換える（検証は呼び出し側） */
+export async function saveFlow(departmentId: string, flow: DepartmentFlow): Promise<DepartmentFlow> {
+  const ids = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.departmentId, departmentId))).map((r) => r.id);
+  await db.transaction(async (tx) => {
+    if (ids.length) {
+      await tx.delete(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
+      await tx.delete(flowSteps).where(inArray(flowSteps.sessionId, ids));
+    }
+    if (flow.steps.length) await tx.insert(flowSteps).values(flow.steps);
+    if (flow.edges.length) {
+      await tx.insert(flowEdges).values(flow.edges.map((e) => ({ fromSessionId: e.from, toSessionId: e.to })));
+    }
+  });
+  return getFlow(departmentId);
+}
+
+/** セッションの工程（無ければ null） */
+export async function getFlowStep(sessionId: string): Promise<{ skill: string; args: string } | null> {
+  const [row] = await db.select().from(flowSteps).where(eq(flowSteps.sessionId, sessionId));
+  return row ? { skill: row.skill, args: row.args } : null;
+}
+
+/** セッションから出る矢印の先 */
+export async function flowSuccessors(sessionId: string): Promise<string[]> {
+  const rows = await db.select({ to: flowEdges.toSessionId }).from(flowEdges).where(eq(flowEdges.fromSessionId, sessionId));
+  return rows.map((r) => r.to);
+}
+
+const toFlowRun = (r: typeof flowRuns.$inferSelect): FlowRun => ({
+  id: r.id,
+  departmentId: r.departmentId,
+  sessionId: r.sessionId,
+  skill: r.skill,
+  trigger: r.trigger,
+  status: r.status,
+  parentRunId: r.parentRunId,
+  outputDir: r.outputDir,
+  resultText: r.resultText,
+  error: r.error,
+  deniedCount: r.permissionDenials.length,
+  startedAt: r.startedAt.toISOString(),
+  finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
+});
+
+export async function createFlowRun(input: {
+  departmentId: string; sessionId: string; skill: string; trigger: FlowTrigger; parentRunId: string | null; outputDir: string;
+}): Promise<FlowRun> {
+  const [row] = await db.insert(flowRuns).values(input).returning();
+  return toFlowRun(row);
+}
+
+export async function finishFlowRun(
+  id: string,
+  result: { ok: boolean; resultText: string | null; error: string | null; permissionDenials: unknown[] },
+): Promise<FlowRun | null> {
+  const [row] = await db
+    .update(flowRuns)
+    .set({
+      status: result.ok ? 'succeeded' : 'failed',
+      resultText: result.resultText,
+      error: result.error,
+      permissionDenials: result.permissionDenials,
+      finishedAt: new Date(),
+    })
+    .where(eq(flowRuns.id, id))
+    .returning();
+  return row ? toFlowRun(row) : null;
+}
+
+/** 部署の直近の実行記録（新しい順） */
+export async function listFlowRuns(departmentId: string, limit = 30): Promise<FlowRun[]> {
+  const rows = await db
+    .select()
+    .from(flowRuns)
+    .where(eq(flowRuns.departmentId, departmentId))
+    .orderBy(desc(flowRuns.startedAt))
+    .limit(limit);
+  return rows.map(toFlowRun);
+}
+
+/** サーバーの起動時：前回の実行中のまま残った記録を失敗にする */
+export async function failStaleFlowRuns(): Promise<void> {
+  await db
+    .update(flowRuns)
+    .set({ status: 'failed', error: 'サーバーが再起動したため中断しました', finishedAt: new Date() })
+    .where(eq(flowRuns.status, 'running'));
 }

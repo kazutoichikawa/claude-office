@@ -26,6 +26,11 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。位置（縦2段の空いている区画。左の列から上・下の順で、増えると右へ伸びる）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
+| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible }`（eligible＝フローに入れられるセッション） |
+| PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。Claude Code と連携していないセッション・輪になるつなぎ方は 400 |
+| POST | `/api/departments/:id/flow/run` | フローを実行（入ってくる矢印の無い工程をすべて始める） |
+| GET | `/api/departments/:id/flow/runs` | 工程の実行記録（新しい順） |
+| GET | `/api/departments/:id/skills` | フローで選べるスキルの候補 |
 | PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。左の列から上・下の区画へ置き直し、部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
@@ -98,6 +103,22 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 - 作業フォルダは指定しない（Desktop 側で選ぶ）。
 - チャットを部署のプロジェクトの中で始めることはできない（Desktop のリンクにプロジェクトを指定する引数が無い）。
 - 目印は紐づいたら消える（`sessions.link_token`）。貼り付け欄を「あとで」で閉じても、Claude のメニューの「作業を確認する」から後で貼れる。
+
+## フロー（部署内のセッションをつないでスキルを順に実行）
+
+部署カードの「⛓ フロー」で、部署の Claude Code のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
+フロアには、つながりを机の手前に点線の矢印で描く（実行中は黄色）。
+
+- **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、または Desktop でそのセッションが手でそのスキルを使い終えたとき
+  （フックの PreToolUse の Skill ツール、または `/スキル名` で始まるプロンプトのあとの Stop で検知）。
+- **次の工程の実行**：サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル 追加の指示 …"` を、そのセッションの作業フォルダ（フックの `cwd`、`sessions.claude_code_cwd`）で裏実行する。
+  Desktop の画面にはその場では出ないが、開き直すと履歴に入っている。実行中もフックが届くのでアバターは連動する。
+- **承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
+- **受け渡し**：前の工程の最後の返答を「前の工程の結果：…」として次のプロンプトに添える。
+- **結果のファイル**：工程ごとに `outputs/<部署名>/<セッション名>_<YYYYMMDD-HHmmss>/` に `prompt.md`・`result.md`・`run.json`（記録・断った操作）・`log.jsonl`（裏実行の出力）を残す（`outputs/` は Git の対象外）。
+- 合流（矢印が2本入る）は、どちらかの前の工程が終わるたびに実行する。1工程は 30 分で打ち切る。同じセッションに工程が重なったら順番待ち。
+- フローに入れられるのは Claude Code と連携し、一度フックが届いた（作業フォルダが分かる）セッションだけ。チャット・Cowork はフックが無く外から動かせないため入れられない。
+- 裏実行に使う CLI は `CLAUDE_BIN` → PATH 上の `claude` → `~/.local/bin/claude` の順に探す。**CLI は Desktop とは別にログインが必要**（ターミナルで `claude` を起動して `/login`。`claude auth status` の `loggedIn` が true になっていること）。未ログインだと工程は「Not logged in」で失敗する。
 
 ## セッションの種類による見た目
 
@@ -227,4 +248,4 @@ src/
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
-開発時は `window.__claudeCompany.scene`（シーン）、`cards`（部署カードの一覧）、`dialogs`（メニューのダイアログ）を触れます。
+開発時は `window.__claudeCompany.scene`（シーン）、`cards`（部署カードの一覧）、`dialogs`（メニューのダイアログ）、`flowDialogs`、`onFlowRun`（フローの通知の処理）を触れます。

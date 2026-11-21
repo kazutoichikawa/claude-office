@@ -16,6 +16,8 @@ export interface DepartmentCardHandlers {
   onDelete: (zoneId: string, opener: HTMLElement) => void;
   /** ＋ セッションを追加 */
   onAddSession: (zoneId: string, opener: HTMLElement) => void;
+  /** ⛓ フロー → フローの編集 */
+  onFlow: (zoneId: string, opener: HTMLElement) => void;
   /** 並び替え（今ある部署の ID をすべて、新しい順に）。保存できたら true */
   onReorder: (ids: string[]) => Promise<boolean>;
   /** Claude の一覧の1人 → Claude メニュー */
@@ -106,7 +108,12 @@ export class DepartmentCard {
     this.addSession.setAttribute('aria-haspopup', 'dialog');
     this.addSession.onclick = () => handlers.onAddSession(this.zoneId, this.addSession);
 
-    this.el.append(head, this.req, prod, this.agents, this.addSession);
+    const flow = el('button', 'padd pflow', '⛓ フロー（セッションをつないでスキルを順に実行）');
+    flow.type = 'button';
+    flow.setAttribute('aria-haspopup', 'dialog');
+    flow.onclick = () => handlers.onFlow(this.zoneId, flow);
+
+    this.el.append(head, this.req, prod, this.agents, this.addSession, flow);
     this.setName(dept.name);
     this.setProducts([]);
   }

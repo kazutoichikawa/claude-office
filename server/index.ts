@@ -5,6 +5,11 @@ import { streamSSE } from 'hono/streaming';
 import { EventEmitter } from 'node:events';
 import { pool, redactedUrl } from './db/client';
 import * as repo from './repository';
+import { FlowRunner } from './flow';
+import { detectSkillUse, startNodes, validateFlow, type FlowRun } from '../src/domain/flow';
+import { readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import type { LedgerKind, NewSessionKind, ProductInput, Session, SessionStatus } from '../src/domain/types';
 import { claudeCodeOpenUrl, createLinkToken, findLinkToken, hookCandidates, stateFromHook, type HookInput, isDesktopSessionId } from '../src/domain/sessionState';
 import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName, validateDepartmentOrder, validateLedgerInput, validateProductInput } from '../src/domain/rules';
@@ -77,6 +82,53 @@ app.put('/departments/order', async (c) => {
   const check = validateDepartmentOrder(body?.ids, existing.map((d) => d.id));
   if (!check.ok) return c.json({ error: check.error }, 400);
   return c.json(await repo.reorderDepartments(check.value));
+});
+
+// ---------- フロー（部署内のセッションをつなぎ、スキルを順に実行する） ----------
+
+/** その部署で Claude Code と連携済み（作業フォルダも分かっている）のセッション */
+const codeSessionsOf = async (departmentId: string) =>
+  (await repo.listSessions()).filter((s) => s.departmentId === departmentId && s.claudeCodeSessionId && s.claudeCodeCwd);
+
+/** 部署のフロー。eligible はフローに入れられる（Claude Code と連携済みで作業フォルダの分かる）セッション */
+app.get('/departments/:id/flow', async (c) => {
+  const id = c.req.param('id');
+  const [flow, code] = await Promise.all([repo.getFlow(id), codeSessionsOf(id)]);
+  return c.json({ ...flow, eligible: code.map((s) => s.id) });
+});
+
+/** フローを保存 { steps: [{ sessionId, skill, args }], edges: [{ from, to }] } */
+app.put('/departments/:id/flow', async (c) => {
+  const id = c.req.param('id');
+  if (!(await repo.departmentExists(id))) return c.json({ error: '部署が見つかりません' }, 404);
+  const check = validateFlow(await c.req.json().catch(() => null), (await codeSessionsOf(id)).map((s) => s.id));
+  if (!check.ok) return c.json({ error: check.error }, 400);
+  return c.json(await repo.saveFlow(id, check.value));
+});
+
+/** フローを実行（入ってくる矢印の無い工程をすべて始める） */
+app.post('/departments/:id/flow/run', async (c) => {
+  const flow = await repo.getFlow(c.req.param('id'));
+  const starts = startNodes(flow.steps.map((s) => s.sessionId), flow.edges);
+  if (!starts.length) return c.json({ error: 'スキルを決めたセッションがありません' }, 400);
+  for (const sessionId of starts) flows.runStep({ sessionId, trigger: 'manual', parentRunId: null });
+  return c.json({ started: starts }, 202);
+});
+
+app.get('/departments/:id/flow/runs', async (c) => c.json(await repo.listFlowRuns(c.req.param('id'))));
+
+/** スキルの候補：~/.claude/skills、部署のセッションの作業フォルダの .claude/skills、フックで使われたスキル */
+app.get('/departments/:id/skills', async (c) => {
+  const dirs = [
+    path.join(homedir(), '.claude', 'skills'),
+    ...(await codeSessionsOf(c.req.param('id'))).map((s) => path.join(s.claudeCodeCwd!, '.claude', 'skills')),
+  ];
+  const names = new Set(seenSkills);
+  for (const dir of new Set(dirs)) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) names.add(e.name);
+  }
+  return c.json([...names].sort());
 });
 
 /** 部署名の変更 { name } */
@@ -160,10 +212,17 @@ const NEW_SESSION_KINDS: NewSessionKind[] = ['code', 'chat', 'cowork'];
 export type LiveEvent =
   | { type: 'session-status'; sessionId: string; status: SessionStatus; claudeDesktopSessionId?: string }
   /** 作成した Code のセッションが、送信された Claude Code のセッションに結びついた（url なども変わる） */
-  | { type: 'session-linked'; session: Session };
+  | { type: 'session-linked'; session: Session }
+  /** フローの工程の実行が始まった・終わった */
+  | { type: 'flow-run'; run: FlowRun };
 const hub = new EventEmitter();
 hub.setMaxListeners(0);
 const publish = (e: LiveEvent) => hub.emit('event', e);
+
+/** フローの工程を動かす（裏実行と、手で使い終えたときの検知） */
+const flows = new FlowRunner((run) => publish({ type: 'flow-run', run }));
+/** フックで使われたのを見たスキル（フロー編集の候補に出す） */
+const seenSkills = new Set<string>();
 
 /** 画面がつなぎっぱなしにして、セッションの状態の変化を受け取る */
 app.get('/events', (c) =>
@@ -223,6 +282,8 @@ app.get('/hooks/candidates', (c) => c.json(hookCandidates(recentHooks)));
 app.post('/hooks', async (c) => {
   const h = (await c.req.json().catch(() => null)) as (HookInput & { cwd?: unknown }) | null;
   const status = h ? stateFromHook(h) : null;
+  const usedSkill = h ? detectSkillUse(h) : null;
+  if (usedSkill) seenSkills.add(usedSkill);
   // Claude Desktop の Code セッションなら、フックの URL に ?host_session=local_… が付いてくる
   const hostQ = c.req.query('host_session');
   const host = isDesktopSessionId(hostQ) ? hostQ : undefined;
@@ -250,6 +311,7 @@ app.post('/hooks', async (c) => {
         status,
       });
       logHook(h, status, pending.id, host);
+      if (typeof h.cwd === 'string') await repo.setSessionCwd(pending.id, h.cwd);
       if (linked) publish({ type: 'session-linked', session: linked });
       return c.json({ matched: pending.id, status, linked: true }, 202);
     }
@@ -257,6 +319,9 @@ app.post('/hooks', async (c) => {
   logHook(h, status, session?.id ?? null, host);
   if (!session) return c.json({ matched: null, status }, 202);
   await repo.setSessionStatus(session.id, status, host);
+  // 作業フォルダ（フローの裏実行に使う）と、手でスキルを使い終えたかの検知
+  if (typeof h.cwd === 'string' && h.cwd !== session.claudeCodeCwd) await repo.setSessionCwd(session.id, h.cwd);
+  await flows.onHook(session.id, h).catch((e) => console.error('[flow] フックの処理に失敗しました', e));
   const hostChanged = !!host && host !== session.claudeDesktopSessionId;
   if (session.status !== status || !session.claudeCodeConnected || hostChanged) {
     publish({ type: 'session-status', sessionId: session.id, status, ...(host ? { claudeDesktopSessionId: host } : {}) });
@@ -358,6 +423,9 @@ app.delete('/sessions/:id', async (c) =>
 );
 
 const port = Number(process.env.API_PORT ?? 8787);
+// 前回のサーバーで実行中のまま残った工程は失敗にする
+void repo.failStaleFlowRuns().catch((e) => console.error('[flow] 中断した記録の整理に失敗しました', e));
+
 serve({ fetch: app.fetch, port }, () => {
   console.log(`[api] http://localhost:${port}/api  (db: ${redactedUrl()})`);
 });

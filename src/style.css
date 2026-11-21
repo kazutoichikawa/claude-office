@@ -172,3 +172,29 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 @media(prefers-reduced-motion:reduce){.em.pop{animation:none}}
 @media(prefers-reduced-motion:no-preference){.dlg[open]{animation:dlgin .16s ease-out}}
 @keyframes dlgin{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+
+/* フローの編集ダイアログ */
+.fdlg{width:min(640px,calc(100vw - 32px))}
+.frows{display:grid;gap:8px}
+.frow{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:10px 12px;display:grid;gap:6px}
+.frow.fdisabled{opacity:.6}
+.fname{margin:0;font-size:13px}
+.fnote{margin:0;color:var(--sub);font-size:12px}
+.fskill{display:flex;align-items:center;gap:4px}
+.fslash{color:var(--sub);font-weight:700}
+.fnext{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fchip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 6px;font-size:12px;cursor:pointer}
+.fchip:has(input:checked){border-color:var(--acc);background:#2f3570}
+.fchip input{accent-color:var(--acc);margin:0}
+.factions{display:flex;gap:8px}
+.fruns{border-top:1px solid var(--line);padding-top:8px}
+.frunlist{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:240px;overflow:auto}
+.frun{background:var(--panel2);border-radius:8px;padding:6px 10px;font-size:12px;display:grid;gap:2px}
+.frun.failed{box-shadow:inset 3px 0 0 #e0705a}
+.frun.running{box-shadow:inset 3px 0 0 #ffe14a}
+.frunhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.frunhead code{font-size:12px;color:#b7c0ff}
+.fmeta{color:var(--sub)}
+.fpath{font-family:ui-monospace,Menlo,monospace;color:var(--sub);overflow-wrap:anywhere;user-select:all}
+.ferr{color:#ff9a8a;white-space:pre-wrap}
+.pflow{margin-top:6px}

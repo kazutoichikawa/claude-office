@@ -120,6 +120,13 @@
       "when": 1795228578477,
       "tag": "0016_departments_two_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795242405838,
+      "tag": "0017_session_flows",
+      "breakpoints": true
     }
   ]
 }

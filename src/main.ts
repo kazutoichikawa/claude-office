@@ -6,6 +6,8 @@ import { Area } from './ui/components/Area';
 import { DepartmentCardList } from './ui/components/DepartmentCardList';
 import { OfficeDialogs } from './ui/OfficeDialogs';
 import { ProductDialogs } from './ui/ProductDialogs';
+import { FlowDialogs } from './ui/FlowDialogs';
+import type { FlowEdge, FlowRun } from './domain/flow';
 import type { Department, LedgerKind, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
 import { agentStateOf, claudeCodeOpenUrl, desktopOpenUrl, newSessionOpenUrl, sessionKindOf } from './domain/sessionState';
@@ -50,6 +52,7 @@ async function main(): Promise<void> {
       onDetail: (zoneId, opener) => dialogs.openDepartmentDetail(zoneId, opener),
       onDelete: (zoneId, opener) => dialogs.openDeleteDepartment(zoneId, opener),
       onAddSession: (zoneId, opener) => dialogs.openAddSession(zoneId, opener),
+      onFlow: (zoneId, opener) => void flowDialogs.open(zoneId, opener),
       // ⠿ で並び替え → 区画を置き直して、フロアとカードを組み直す
       onReorder: async (ids) => {
         try {
@@ -89,6 +92,73 @@ async function main(): Promise<void> {
   const dropProduct = (productId: string) => {
     products = products.filter((p) => p.id !== productId);
     cards.setProducts(products);
+  };
+
+  // ---------- フロー（部署内のセッションをつないでスキルを順に実行） ----------
+
+  /** 部署ごとのフローの矢印と、実行中のセッション（フロアの矢印に使う） */
+  const flowEdges = new Map<string, FlowEdge[]>();
+  const runningSessions = new Set<string>();
+  const drawFlowLinks = () =>
+    scene.setFlowLinks(
+      [...flowEdges.values()].flat().map((e) => ({ from: `claude:${e.from}`, to: `claude:${e.to}`, active: runningSessions.has(e.to) })),
+    );
+  const loadFlowEdges = async (zoneId: string) => {
+    try {
+      flowEdges.set(zoneId, (await source.getFlow(zoneId)).edges);
+      drawFlowLinks();
+    } catch {
+      // 矢印が出ないだけなので無視する
+    }
+  };
+  void Promise.all(world.zones.map((z) => loadFlowEdges(z.dept.id)));
+
+  const flowDialogs = new FlowDialogs({
+    zone: (zoneId) => scene.zone(zoneId),
+    sessions: (zoneId) => {
+      const order = new Map(scene.agentsIn(zoneId).map((a) => [a.sessionId, a.seat]));
+      return sessions.filter((s) => s.departmentId === zoneId).sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
+    },
+    load: (zoneId) => source.getFlow(zoneId),
+    skills: (zoneId) => source.getSkills(zoneId),
+    runs: (zoneId) => source.getFlowRuns(zoneId),
+    save: async (zoneId, flow) => {
+      try {
+        const saved = await source.saveFlow(zoneId, flow);
+        flowEdges.set(zoneId, saved.edges);
+        drawFlowLinks();
+        overlay.toast('フローを保存しました');
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'フローを保存できませんでした');
+      }
+    },
+    run: async (zoneId) => {
+      try {
+        await source.runFlow(zoneId);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'フローを実行できませんでした');
+      }
+    },
+  });
+
+  /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
+  const onFlowRun = (run: FlowRun) => {
+    const name = sessions.find((s) => s.id === run.sessionId)?.title ?? 'Claude';
+    if (run.status === 'running') {
+      runningSessions.add(run.sessionId);
+      overlay.toast(`「${name}」が /${run.skill} を始めました`);
+    } else {
+      runningSessions.delete(run.sessionId);
+      overlay.toast(
+        run.status === 'succeeded'
+          ? `「${name}」の /${run.skill} が終わりました（${run.outputDir ?? ''}）`
+          : `「${name}」の /${run.skill} が失敗したため、フローを止めました：${run.error ?? ''}`,
+      );
+    }
+    drawFlowLinks();
+    flowDialogs.runChanged(run);
   };
 
   const productDialogs = new ProductDialogs({
@@ -176,6 +246,8 @@ async function main(): Promise<void> {
     world = computeWorld(departments);
     area.setWorld(world); // 無くなった部署の Claude はここで退席する
     cards.render(world.zones);
+    for (const id of [...flowEdges.keys()]) if (!world.zones.some((z) => z.dept.id === id)) flowEdges.delete(id);
+    drawFlowLinks();
     world.zones.forEach((z) => refreshZone(z.dept.id));
   };
 
@@ -366,7 +438,7 @@ async function main(): Promise<void> {
     },
   });
 
-  if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, cards, dialogs } });
+  if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, cards, dialogs, flowDialogs, onFlowRun } });
 
   /** Claude の状態をセッションに合わせる（未紐づけ=❗、あとはフックで届いた状態） */
   const syncState = (sessionId: string) => {
@@ -393,6 +465,7 @@ async function main(): Promise<void> {
       overlay.toast(`「${session.title}」が Claude Code のセッションに紐づきました`);
       dialogs.sessionLinked(agentId);
     });
+    events.addEventListener('flow-run', (ev) => onFlowRun((JSON.parse((ev as MessageEvent<string>).data) as { run: FlowRun }).run));
     events.addEventListener('session-status', (ev) => {
       const { sessionId, status, claudeDesktopSessionId } = JSON.parse((ev as MessageEvent<string>).data) as {
         sessionId: string;
