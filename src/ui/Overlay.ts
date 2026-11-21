@@ -1,5 +1,6 @@
 import type { Agent } from '../game/objects/Agent';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
+import { furnitureRect } from '../game/world/officeLayout';
 
 interface AgentUI {
   root: HTMLDivElement;
@@ -17,6 +18,9 @@ export class Overlay {
   private zoneLabels: { el: HTMLElement; x: number; y: number }[] = [];
   private scrollbars!: { v: { track: HTMLElement; thumb: HTMLElement }; h: { track: HTMLElement; thumb: HTMLElement } };
   private zoneNames = new Map<string, Text>();
+  /** 部屋の本棚の絵に重ねる透明なボタン（押すと本棚パネル） */
+  private shelves: { el: HTMLButtonElement; zoneId: string; x: number; y: number; w: number; h: number }[] = [];
+  private shelfHandler: ((zoneId: string, el: HTMLElement) => void) | null = null;
   private toastEl: HTMLElement;
   private toastTimer = 0;
 
@@ -35,6 +39,8 @@ export class Overlay {
   relayout(): void {
     this.zoneLabels.forEach((l) => l.el.remove());
     this.zoneLabels = [];
+    this.shelves.forEach((s) => s.el.remove());
+    this.shelves = [];
     this.zoneNames.clear();
     this.mountZoneLabels();
     this.updateUnit();
@@ -42,6 +48,12 @@ export class Overlay {
   }
 
   /** オフィス全体の座標 → 表示枠の中の位置（%）。表示枠のスクロール分をずらす */
+  /** オフィス全体の矩形 → 表示枠の中の位置と大きさ（%） */
+  private pctRect(x: number, y: number, w: number, h: number) {
+    const { width, height } = this.scene.visibleSize;
+    return { ...this.pct(x, y), width: `${((w / width) * 100).toFixed(2)}%`, height: `${((h / height) * 100).toFixed(2)}%` };
+  }
+
   private pct(x: number, y: number): { left: string; top: string } {
     const { width, height } = this.scene.visibleSize;
     const s = this.scene.scrollPos;
@@ -90,8 +102,19 @@ export class Overlay {
       this.zoneNames.set(z.dept.id, name);
       lb.append(code, name);
     }
-    // 名札・吹き出しより下に重なるよう、スクロールバーのすぐ後ろに並べる
-    this.scrollbars.h.track.after(...this.zoneLabels.map((l) => l.el));
+    const [sx, sy, sw, sh] = furnitureRect('shelf', 0);
+    for (const z of this.scene.world.zones) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'shelf';
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.dataset.zoneId = z.dept.id;
+      this.setShelfLabel(b, z.dept.name);
+      b.onclick = () => this.shelfHandler?.(z.dept.id, b);
+      this.shelves.push({ el: b, zoneId: z.dept.id, x: z.ox + sx, y: z.oy + sy, w: sw, h: sh });
+    }
+    // 名札・吹き出しより下に重なるよう、スクロールバーのすぐ後ろに並べる（本棚 → 看板の順）
+    this.scrollbars.h.track.after(...this.shelves.map((s) => s.el), ...this.zoneLabels.map((l) => l.el));
   }
 
   private ensure(agent: Agent): AgentUI {
@@ -142,6 +165,7 @@ export class Overlay {
       Object.assign(ui.root.style, this.pct(a.x, a.y - 12));
     });
     for (const l of this.zoneLabels) Object.assign(l.el.style, this.pct(l.x, l.y));
+    for (const s of this.shelves) Object.assign(s.el.style, this.pctRect(s.x, s.y, s.w, s.h));
     this.syncScrollbars();
     if (this.scene.zoom !== this.lastZoom) {
       this.lastZoom = this.scene.zoom;
@@ -166,6 +190,23 @@ export class Overlay {
   setZoneName(zoneId: string, name: string): void {
     const t = this.zoneNames.get(zoneId);
     if (t) t.data = name;
+    const shelf = this.shelves.find((s) => s.zoneId === zoneId);
+    if (shelf) this.setShelfLabel(shelf.el, name);
+  }
+
+  /** 本棚を押したときの処理 */
+  onBookshelfClick(fn: (zoneId: string, el: HTMLElement) => void): void {
+    this.shelfHandler = fn;
+  }
+
+  /** 部署の本棚のボタン（本棚パネルを閉じたときのフォーカスの戻り先） */
+  shelfButton(zoneId: string): HTMLButtonElement | undefined {
+    return this.shelves.find((s) => s.zoneId === zoneId)?.el;
+  }
+
+  private setShelfLabel(b: HTMLButtonElement, deptName: string): void {
+    b.title = `${deptName}の本棚（資料）`;
+    b.setAttribute('aria-label', `${deptName}の本棚（資料）を開く`);
   }
 
   emote(agent: Agent, emoji: string | null, variant?: 'alert'): void {

@@ -208,3 +208,22 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .fcopy{font-size:12px;padding:5px 10px}
 .flink{color:#a99dff;font-size:12px}
 .frun.waiting{box-shadow:inset 3px 0 0 #f2c86b}
+/* 部屋の本棚（透明なボタン）と本棚パネル */
+.shelf{position:absolute;pointer-events:auto;background:transparent;border:0;padding:0;margin:0;border-radius:3px;cursor:pointer}
+.shelf:hover,.shelf:focus-visible{outline:2px solid rgba(255,225,74,.85);outline-offset:1px;background:rgba(255,225,74,.12)}
+.shelfp{position:fixed;z-index:50;width:min(320px,calc(100vw - 32px));max-height:min(420px,calc(100vh - 16px));display:flex;flex-direction:column;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--zc,var(--acc));border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.shelfp[hidden]{display:none}
+.shelfp:focus{outline:none}
+.shelfph{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;cursor:move;user-select:none;touch-action:none;border-bottom:1px solid var(--line)}
+.shelfpt{margin:0;flex:1;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelfpx{border:0;background:transparent;color:var(--sub);font:inherit;font-size:18px;line-height:1;padding:2px 8px;border-radius:6px;cursor:pointer}
+.shelfpx:hover{color:var(--ink);background:var(--panel2)}
+.shelfpl{list-style:none;margin:0;padding:6px;overflow:auto}
+.shelfpi{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;padding:7px 8px;border-radius:8px;cursor:pointer}
+.shelfpi:hover:not(:disabled),.shelfpi:focus-visible{background:var(--panel2)}
+.shelfpi:disabled{cursor:default;opacity:.55}
+.shelfpic{font-size:18px}
+.shelfptext{display:flex;flex-direction:column;min-width:0}
+.shelfpn{font-weight:600;overflow-wrap:anywhere}
+.shelfpp{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+.shelfpempty{color:var(--sub);font-size:13px;padding:10px 8px}

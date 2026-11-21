@@ -7,6 +7,7 @@ import { DepartmentCardList } from './ui/components/DepartmentCardList';
 import { OfficeDialogs } from './ui/OfficeDialogs';
 import { ProductDialogs } from './ui/ProductDialogs';
 import { FlowDialogs } from './ui/FlowDialogs';
+import { Bookshelf } from './ui/Bookshelf';
 import type { FlowEdge, FlowRun } from './domain/flow';
 import type { Department, LedgerKind, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
@@ -42,6 +43,7 @@ async function main(): Promise<void> {
           const zone = scene.zone(zoneId);
           if (zone) zone.dept.name = updated.name;
           overlay.setZoneName(zoneId, updated.name);
+          bookshelf.refresh();
           overlay.toast(fallback ? 'DB未接続のため、この変更は保存されません' : `部署名を「${updated.name}」に変更しました`);
           return { ok: true, name: updated.name };
         } catch (e) {
@@ -71,7 +73,19 @@ async function main(): Promise<void> {
     },
     (opener) => dialogs.openCreateDepartment(opener),
   );
-  cards.setProducts(products);
+  // 部屋の本棚 → 本棚パネル（プロダクトの資料フォルダを Obsidian で開く）
+  const bookshelf = new Bookshelf({
+    zone: (zoneId) => scene.zone(zoneId),
+    products: () => products,
+    shelfButton: (zoneId) => overlay.shelfButton(zoneId),
+  });
+  overlay.onBookshelfClick((zoneId, el) => bookshelf.open(zoneId, el));
+  /** プロダクトの変更を部署カードと本棚パネルに反映する */
+  function renderProducts(): void {
+    cards.setProducts(products);
+    bookshelf.refresh();
+  }
+  renderProducts();
   office.append(cards.el);
 
   // ---------- プロダクト（作成・編集・削除と、費用・売上実績の行） ----------
@@ -80,7 +94,7 @@ async function main(): Promise<void> {
   const putProduct = (p: Product) => {
     const i = products.findIndex((x) => x.id === p.id);
     products = i < 0 ? [...products, p] : products.map((x) => (x.id === p.id ? p : x));
-    cards.setProducts(products);
+    renderProducts();
   };
   /** 費用・売上実績の行を差し替える */
   const patchRows = (kind: LedgerKind, productId: string, fn: (rows: Product['costs']) => Product['costs']) => {
@@ -91,7 +105,7 @@ async function main(): Promise<void> {
   /** 別の画面などで先に消されていたプロダクトを、画面のデータからも外す */
   const dropProduct = (productId: string) => {
     products = products.filter((p) => p.id !== productId);
-    cards.setProducts(products);
+    renderProducts();
   };
 
   // ---------- フロー（部署内のセッションをつないでスキルを順に実行） ----------
@@ -249,6 +263,7 @@ async function main(): Promise<void> {
     world = computeWorld(departments);
     area.setWorld(world); // 無くなった部署の Claude はここで退席する
     cards.render(world.zones);
+    bookshelf.refresh(); // 無くなった部署の本棚なら閉じる
     for (const id of [...flowEdges.keys()]) if (!world.zones.some((z) => z.dept.id === id)) flowEdges.delete(id);
     drawFlowLinks();
     world.zones.forEach((z) => refreshZone(z.dept.id));
@@ -362,7 +377,7 @@ async function main(): Promise<void> {
         // サーバーでは部署のセッションも消えているので、画面のデータからも外す
         sessions = sessions.filter((s) => s.departmentId !== zoneId);
         products = products.filter((p) => p.departmentId !== zoneId);
-        cards.setProducts(products);
+        renderProducts();
         relayout(departments.filter((d) => d.id !== zoneId));
         overlay.toast(`部署「${name}」を削除しました`);
         return { ok: true };
