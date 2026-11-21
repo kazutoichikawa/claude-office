@@ -1,4 +1,4 @@
-import type { Department, Product, Scenario, Session } from '../domain/types';
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '../domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
 import { SCENARIOS } from '../domain/scenarios';
 import { DEPARTMENTS, SESSIONS } from '../domain/seedData';
@@ -28,7 +28,21 @@ export interface CompanyDataSource {
   linkSessionUrl(sessionId: string, url: string): Promise<Session>;
   /** セッションを削除する（このアプリの記録だけ。Claude Desktop 側は消えない） */
   deleteSession(sessionId: string): Promise<void>;
+  /** プロダクトを作る（費用・売上実績は空） */
+  createProduct(departmentId: string, input: ProductInput): Promise<Product>;
+  /** プロダクトを編集して、編集後のプロダクト（費用・売上実績つき）を返す */
+  updateProduct(productId: string, input: ProductInput): Promise<Product>;
+  /** プロダクトを削除する（費用・売上実績も消える） */
+  deleteProduct(productId: string): Promise<void>;
+  /** 費用（costs）・売上実績（sales）の行を追加する */
+  addLedgerRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<LedgerRow>;
+  /** 費用・売上実績の行を編集する */
+  updateLedgerRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<LedgerRow>;
+  /** 費用・売上実績の行を削除する */
+  deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<void>;
 }
+
+const PRODUCT_OFFLINE = 'API に接続できないため、プロダクトを保存できません';
 
 export class MockDataSource implements CompanyDataSource {
   async getDepartments() { return DEPARTMENTS; }
@@ -77,6 +91,14 @@ export class MockDataSource implements CompanyDataSource {
 
   /** モックは保存しない（再読み込みで元に戻る） */
   async deleteSession(): Promise<void> {}
+
+  /** モックではプロダクトを保存できない */
+  async createProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
+  async updateProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
+  async deleteProduct(): Promise<void> { throw new Error(PRODUCT_OFFLINE); }
+  async addLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
+  async updateLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
+  async deleteLedgerRow(): Promise<void> { throw new Error(PRODUCT_OFFLINE); }
 
   /** モックは保存しない（再読み込みで元に戻る） */
   async renameSession(sessionId: string, title: string): Promise<Session> {
@@ -170,6 +192,49 @@ export class HttpDataSource implements CompanyDataSource {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ url }),
     });
+  }
+
+  /** JSON を送って JSON を受け取る */
+  private send<T>(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  }
+
+  /** DELETE（204 は本文なし。すでに無い 404 も成功として扱う） */
+  private async remove(path: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}${path}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
+    }
+  }
+
+  private rowsPath(kind: LedgerKind, productId: string, rowId?: string): string {
+    const base = `/products/${encodeURIComponent(productId)}/${kind}`;
+    return rowId ? `${base}/${encodeURIComponent(rowId)}` : base;
+  }
+
+  createProduct(departmentId: string, input: ProductInput) {
+    return this.send<Product>('POST', '/products', { departmentId, ...input });
+  }
+
+  updateProduct(productId: string, input: ProductInput) {
+    return this.send<Product>('PATCH', `/products/${encodeURIComponent(productId)}`, input);
+  }
+
+  deleteProduct(productId: string) {
+    return this.remove(`/products/${encodeURIComponent(productId)}`);
+  }
+
+  addLedgerRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }) {
+    return this.send<LedgerRow>('POST', this.rowsPath(kind, productId), row);
+  }
+
+  updateLedgerRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }) {
+    return this.send<LedgerRow>('PATCH', this.rowsPath(kind, productId, rowId), row);
+  }
+
+  deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string) {
+    return this.remove(this.rowsPath(kind, productId, rowId));
   }
 }
 
