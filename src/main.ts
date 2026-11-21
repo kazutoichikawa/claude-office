@@ -1,6 +1,6 @@
 import './style.css';
 import { computeWorld } from './game/world/officeLayout';
-import { loadData } from './services/dataSource';
+import { isNotFound, loadData } from './services/dataSource';
 import { Director } from './services/Director';
 import { Area } from './ui/components/Area';
 import { DepartmentCardList } from './ui/components/DepartmentCardList';
@@ -73,6 +73,11 @@ async function main(): Promise<void> {
     if (p) putProduct({ ...p, [kind]: fn(p[kind]) });
   };
   const failure = (e: unknown, fallbackMsg: string) => ({ ok: false as const, error: e instanceof Error ? e.message : fallbackMsg });
+  /** 別の画面などで先に消されていたプロダクトを、画面のデータからも外す */
+  const dropProduct = (productId: string) => {
+    products = products.filter((p) => p.id !== productId);
+    cards.setProducts(products);
+  };
 
   const productDialogs = new ProductDialogs({
     zone: (zoneId) => scene.zone(zoneId),
@@ -94,6 +99,7 @@ async function main(): Promise<void> {
         overlay.toast(`プロダクト「${p.name}」を保存しました`);
         return { ok: true };
       } catch (e) {
+        if (isNotFound(e)) dropProduct(productId);
         return failure(e, 'プロダクトを保存できませんでした');
       }
     },
@@ -101,8 +107,7 @@ async function main(): Promise<void> {
       const name = products.find((p) => p.id === productId)?.name ?? '';
       try {
         await source.deleteProduct(productId);
-        products = products.filter((p) => p.id !== productId);
-        cards.setProducts(products);
+        dropProduct(productId);
         overlay.toast(`プロダクト「${name}」を削除しました`);
         return { ok: true };
       } catch (e) {
@@ -115,6 +120,7 @@ async function main(): Promise<void> {
         patchRows(kind, productId, (rows) => [...rows, r]);
         return { ok: true };
       } catch (e) {
+        if (isNotFound(e)) dropProduct(productId); // 行の追加の 404 はプロダクトが無いとき
         return failure(e, '保存できませんでした');
       }
     },
@@ -124,6 +130,7 @@ async function main(): Promise<void> {
         patchRows(kind, productId, (rows) => rows.map((x) => (x.id === rowId ? r : x)));
         return { ok: true };
       } catch (e) {
+        if (isNotFound(e)) patchRows(kind, productId, (rows) => rows.filter((x) => x.id !== rowId));
         return failure(e, '保存できませんでした');
       }
     },

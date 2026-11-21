@@ -5,6 +5,7 @@ import {
   formatYen,
   validateAmount,
   validateLedgerInput,
+  validateProductDescription,
   validateProductInput,
   validateProductName,
   validateProductUrl,
@@ -58,3 +59,9 @@ test('validateLedgerInput', () => {
 });
 
 test('formatYen', () => assert.equal(formatYen(120000), '¥120,000'));
+
+test('validateProductDescription keeps indentation and blank lines', () => {
+  assert.deepEqual(validateProductDescription('  字下げ\n\n  次の段落'), { ok: true, value: '  字下げ\n\n  次の段落' });
+  assert.deepEqual(validateProductDescription('   \n  '), { ok: true, value: '' });
+  assert.deepEqual(validateProductDescription(undefined), { ok: true, value: '' });
+});

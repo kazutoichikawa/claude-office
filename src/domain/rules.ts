@@ -103,11 +103,11 @@ export const validateProductName = (raw: unknown): Check<string> => checkText(ra
 
 export const validateLedgerItem = (raw: unknown, label: string): Check<string> => checkText(raw, label, LEDGER_ITEM_MAX);
 
-/** 詳細（長文）。空でもよい */
+/** 詳細（長文）。空でもよい。字下げや空行は入力のまま残し、空白だけなら空にする */
 export function validateProductDescription(raw: unknown): Check<string> {
   if (raw === undefined || raw === null) return { ok: true, value: '' };
   if (typeof raw !== 'string') return { ok: false, error: '詳細は文字で入力してください' };
-  const v = raw.trim();
+  const v = raw.trim() ? raw : '';
   if ([...v].length > PRODUCT_DESCRIPTION_MAX) {
     return { ok: false, error: `詳細は${PRODUCT_DESCRIPTION_MAX}文字以内にしてください` };
   }

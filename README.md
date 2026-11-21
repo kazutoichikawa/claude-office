@@ -36,7 +36,7 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
 | GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
-| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)。部署内で同名なら 409 |
+| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)。部署の中で最後に並ぶ。部署内で同名なら 409 |
 | PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
 | DELETE | `/api/products/:id` | プロダクトの削除（費用・売上実績も消える） |
 | POST | `/api/products/:id/costs`・`/sales` | 費用・売上実績の行を追加 `{ item, amount }`（項目は1〜40文字、金額は0以上の整数） |

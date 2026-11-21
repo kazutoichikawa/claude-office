@@ -108,6 +108,16 @@ export class MockDataSource implements CompanyDataSource {
   }
 }
 
+/** API がエラーを返した（status は HTTP のステータス） */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+/** 相手（プロダクト・行など）がサーバーに無かった */
+export const isNotFound = (e: unknown): boolean => e instanceof ApiError && e.status === 404;
+
 /** API サーバー（server/）から取得する。開発時は Vite が /api をプロキシする */
 export class HttpDataSource implements CompanyDataSource {
   constructor(private readonly baseUrl: string) {}
@@ -116,7 +126,7 @@ export class HttpDataSource implements CompanyDataSource {
     const res = await fetch(`${this.baseUrl}${path}`, init);
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(body?.error ?? `${res.status} ${res.statusText}: ${path}`);
+      throw new ApiError(body?.error ?? `${res.status} ${res.statusText}: ${path}`, res.status);
     }
     return res.json() as Promise<T>;
   }

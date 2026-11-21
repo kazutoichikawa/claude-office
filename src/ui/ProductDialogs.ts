@@ -46,6 +46,8 @@ export class ProductDialogs {
    * 保存のたびに部署カードが描き直されてボタンが作り直されるので、要素ではなく ID で覚えて閉じるときに探す。
    */
   private returnTo: { zoneId: string; productId?: string } | null = null;
+  /** 閉じるたびに増える。保存を待つあいだに閉じられたら、終わっても開き直さない */
+  private closedCount = 0;
 
   constructor(private readonly deps: ProductDialogDeps) {
     this.dlg = el('dialog', 'dlg pdlg');
@@ -55,6 +57,7 @@ export class ProductDialogs {
     document.body.append(this.dlg);
     this.dlg.addEventListener('click', (e) => { if (e.target === this.dlg) this.close(); });
     this.dlg.addEventListener('close', () => {
+      this.closedCount++;
       this.focusReturnTarget();
       this.returnTo = null;
     });
@@ -194,10 +197,12 @@ export class ProductDialogs {
       save.textContent = '保存しています…';
       const input = check.value as ProductInput;
       if (p) {
-        const res = await this.deps.update(p.id, input);
+        const res = await this.untilClosed(this.deps.update(p.id, input));
+        if (!res) return;
         return res.ok ? this.openDetail(p.id) : fail(res.error);
       }
-      const res = await this.deps.create(zoneId, input);
+      const res = await this.untilClosed(this.deps.create(zoneId, input));
+      if (!res) return;
       return res.ok ? this.openDetail(res.id) : fail(res.error);
     };
     form.oninput = () => (err.textContent = '');
@@ -218,7 +223,8 @@ export class ProductDialogs {
       `プロダクト「${p.name}」を削除します。${rows ? `費用・売上実績の ${rows} 行も削除されます。` : ''}この操作は元に戻せません。`,
     );
     this.confirm(zone, 'プロダクトを削除', lead, error, () => this.openDetail(p.id), async () => {
-      const res = await this.deps.remove(p.id);
+      const res = await this.untilClosed(this.deps.remove(p.id));
+      if (!res) return;
       if (res.ok) return this.close();
       this.openDeleteConfirm(p.id, res.error);
     });
@@ -307,9 +313,10 @@ export class ProductDialogs {
       if (!check.ok) return fail(check.error);
       save.disabled = back.disabled = item.input.disabled = amount.input.disabled = true;
       save.textContent = '保存しています…';
-      const res = row
-        ? await this.deps.updateRow(kind, productId, row.id, check.value)
-        : await this.deps.addRow(kind, productId, check.value);
+      const res = await this.untilClosed(
+        row ? this.deps.updateRow(kind, productId, row.id, check.value) : this.deps.addRow(kind, productId, check.value),
+      );
+      if (!res) return;
       if (!res.ok) return fail(res.error);
       this.openLedger(kind, productId, undefined, row?.id);
     };
@@ -327,13 +334,21 @@ export class ProductDialogs {
     if (!p || !zone || !row) return this.openLedger(kind, productId);
     const lead = el('p', 'dlead', `「${row.item}」（${formatYen(row.amount)}）を削除します。この操作は元に戻せません。`);
     this.confirm(zone, `${KIND[kind].name}を削除`, lead, error, () => this.openLedger(kind, productId), async () => {
-      const res = await this.deps.removeRow(kind, productId, rowId);
+      const res = await this.untilClosed(this.deps.removeRow(kind, productId, rowId));
+      if (!res) return;
       if (res.ok) return this.openLedger(kind, productId);
       this.openRowDeleteConfirm(kind, productId, rowId, res.error);
     });
   }
 
   // ---------- 部品 ----------
+
+  /** 保存を待つ。待つあいだにダイアログが閉じられたら null（保存はそのまま進み、結果はトーストで知らせる） */
+  private async untilClosed<T>(p: Promise<T>): Promise<T | null> {
+    const at = this.closedCount;
+    const res = await p;
+    return this.closedCount === at ? res : null;
+  }
 
   private focusReturnTarget(): void {
     const t = this.returnTo;
