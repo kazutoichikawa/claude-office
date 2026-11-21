@@ -147,7 +147,29 @@ export function validateProductUrl(raw: unknown): Check<string | null> {
   return { ok: false, error: 'URL は http:// か https:// で始まる形で入力してください' };
 }
 
-type ProductFields = { name?: string; description?: string; targetRevenue?: number; url?: string | null };
+/** 資料を置く Obsidian の保管庫の名前（保管庫は1つ） */
+export const OBSIDIAN_VAULT = 'Obsidian Vault';
+export const DOC_PATH_MAX = 300;
+
+/**
+ * プロダクトの資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。
+ * 空なら null。区切りは / にそろえ、前後の空白と先頭・末尾の / を除く。.. は不可
+ */
+export function validateDocPath(raw: unknown): Check<string | null> {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'string') return { ok: false, error: '資料フォルダのパスを確認してください' };
+  const v = raw.trim().replaceAll('\\', '/').replace(/^\/+|\/+$/g, '').trim();
+  if (!v) return { ok: true, value: null };
+  if (v.split('/').some((s) => s.trim() === '..')) return { ok: false, error: '資料フォルダのパスに .. は使えません' };
+  if ([...v].length > DOC_PATH_MAX) return { ok: false, error: `資料フォルダのパスは${DOC_PATH_MAX}文字以内にしてください` };
+  return { ok: true, value: v };
+}
+
+/** 資料フォルダを Obsidian で開く URL */
+export const obsidianFolderUrl = (docPath: string): string =>
+  `obsidian://open?vault=${encodeURIComponent(OBSIDIAN_VAULT)}&file=${encodeURIComponent(docPath)}`;
+
+type ProductFields = { name?: string; description?: string; targetRevenue?: number; url?: string | null; docPath?: string | null };
 
 /**
  * プロダクトの作成・編集の入力。partial=false（作成）なら name 必須で、省略した項目は既定値。
@@ -177,6 +199,11 @@ export function validateProductInput(raw: unknown, partial: boolean): Check<Prod
     const c = validateProductUrl(r.url);
     if (!c.ok) return c;
     out.url = c.value;
+  }
+  if (!partial || has('docPath')) {
+    const c = validateDocPath(r.docPath);
+    if (!c.ok) return c;
+    out.docPath = c.value;
   }
   return { ok: true, value: out };
 }

@@ -87,6 +87,8 @@ export interface ProductInput {
   /** 目標売上（円） */
   targetRevenue: number;
   url: string | null;
+  /** 資料フォルダ（Obsidian の保管庫の中のパス）。未設定なら null */
+  docPath: string | null;
 }
 
 /** プロダクト。部署の子（部署1つに複数）。費用・売上実績を子に持つ */

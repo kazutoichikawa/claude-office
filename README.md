@@ -46,8 +46,8 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
-| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
-| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)。部署の中で最後に並ぶ。部署内で同名なら 409 |
+| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、資料フォルダ `docPath`（Obsidian の保管庫「Obsidian Vault」の中のパス）、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
+| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url?, docPath? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)、docPath は300文字以内（前後の / を除く。`..` は不可）。部署の中で最後に並ぶ。部署内で同名なら 409 |
 | PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
 | DELETE | `/api/products/:id` | プロダクトの削除（費用・売上実績も消える） |
 | POST | `/api/products/:id/costs`・`/sales` | 費用・売上実績の行を追加 `{ item, amount }`（項目は1〜40文字、金額は0以上の整数） |
@@ -166,6 +166,7 @@ departments
 products（プロダクト = 部署の子）
       name: 部署内で UNIQUE（department_id, name）、1〜40文字
       description: 詳細（長文、5000文字以内） / target_revenue: 目標売上（円） / url
+      doc_path: 資料フォルダ（Obsidian の保管庫の中のパス。NULL なら未設定）
       icon（既定 📦） / sort_order
    │ 1
    │      product_costs.product_id / product_sales.product_id  NOT NULL / ON DELETE CASCADE
@@ -179,6 +180,7 @@ product_costs（費用）・product_sales（売上実績）
   - 「＋ プロダクトを追加」で作成、プロダクトを押すと詳細（詳細・URL・目標売上・費用合計・売上合計、編集・削除）。
   - 費用合計・売上合計を押すと内訳。行は1行ずつ追加・編集・削除し、操作のたびに保存する。
   - DB に繋がらない（モック表示の）ときは保存できない。
+- 部屋の本棚を押すと、その部署の本棚（プロダクトの資料フォルダの一覧）が浮かんで開く。プロダクト名を押すと `obsidian://open?vault=Obsidian%20Vault&file=<資料フォルダ>` で Obsidian のそのフォルダを開く。プロダクトの詳細の「📂 資料を見る」でも同じ。
 - 部署カードの部署名を押すと部署の詳細として、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。

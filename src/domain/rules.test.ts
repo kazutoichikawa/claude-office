@@ -12,6 +12,8 @@ import {
   validateProductInput,
   validateProductName,
   validateProductUrl,
+  validateDocPath,
+  obsidianFolderUrl,
 } from './rules';
 
 test('validateAmount', () => {
@@ -44,7 +46,7 @@ test('validateProductUrl', () => {
 test('validateProductInput', () => {
   assert.deepEqual(validateProductInput({ name: 'A' }, false), {
     ok: true,
-    value: { name: 'A', description: '', targetRevenue: 0, url: null },
+    value: { name: 'A', description: '', targetRevenue: 0, url: null, docPath: null },
   });
   assert.deepEqual(validateProductInput({ targetRevenue: '500' }, true), { ok: true, value: { targetRevenue: 500 } });
   assert.equal(validateProductInput({}, false).ok, false);
@@ -93,4 +95,32 @@ test('validateDepartmentOrder requires every department exactly once', () => {
   assert.equal(validateDepartmentOrder(['a', 'b', 'b'], ids).ok, false);
   assert.equal(validateDepartmentOrder(['a', 'b', 'x'], ids).ok, false);
   assert.equal(validateDepartmentOrder('a,b,c', ids).ok, false);
+});
+
+test('validateDocPath', () => {
+  assert.deepEqual(validateDocPath('  /Claude Company/副業/ '), { ok: true, value: 'Claude Company/副業' });
+  assert.deepEqual(validateDocPath('a\\b'), { ok: true, value: 'a/b' });
+  assert.deepEqual(validateDocPath(''), { ok: true, value: null });
+  assert.deepEqual(validateDocPath(null), { ok: true, value: null });
+  assert.deepEqual(validateDocPath(undefined), { ok: true, value: null });
+  assert.equal(validateDocPath('a/../b').ok, false);
+  assert.equal(validateDocPath('a'.repeat(301)).ok, false);
+  assert.equal(validateDocPath(3).ok, false);
+});
+
+test('obsidianFolderUrl', () => {
+  assert.equal(
+    obsidianFolderUrl('Claude Company/副業'),
+    'obsidian://open?vault=Obsidian%20Vault&file=Claude%20Company%2F%E5%89%AF%E6%A5%AD',
+  );
+});
+
+test('validateProductInput の docPath', () => {
+  const created = validateProductInput({ name: 'x', docPath: 'a/b' }, false);
+  assert.ok(created.ok && created.value.docPath === 'a/b');
+  const createdNone = validateProductInput({ name: 'x' }, false);
+  assert.ok(createdNone.ok && createdNone.value.docPath === null);
+  assert.deepEqual(validateProductInput({ docPath: '' }, true), { ok: true, value: { docPath: null } });
+  const untouched = validateProductInput({ name: 'x' }, true);
+  assert.ok(untouched.ok && !('docPath' in untouched.value));
 });

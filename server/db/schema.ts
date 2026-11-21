@@ -94,6 +94,8 @@ export const products = pgTable(
     targetRevenue: integer('target_revenue').notNull().default(0),
     /** プロダクトの URL（http(s)）。無ければ null */
     url: text('url'),
+    /** 資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。未設定なら null */
+    docPath: text('doc_path'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -234,7 +234,8 @@ const toProduct = (r: ProductRow, ledgers: Record<LedgerKind, Map<string, Ledger
   description: r.description,
   targetRevenue: r.targetRevenue,
   url: r.url,
-  costs: ledgers.costs.get(r.id) ?? [],
+  docPath: r.docPath,
+  costs:ledgers.costs.get(r.id) ?? [],
   sales: ledgers.sales.get(r.id) ?? [],
 });
 
