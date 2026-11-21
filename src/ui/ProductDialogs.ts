@@ -1,8 +1,10 @@
 import type { LedgerKind, Product, ProductInput } from '../domain/types';
 import type { ZoneLayout } from '../game/world/officeLayout';
 import {
+  DOC_PATH_MAX,
   formatYen,
   LEDGER_ITEM_MAX,
+  obsidianFolderUrl,
   PRODUCT_DESCRIPTION_MAX,
   PRODUCT_NAME_MAX,
   validateLedgerInput,
@@ -35,7 +37,7 @@ const sum = (rows: { amount: number }[]) => rows.reduce((t, r) => t + r.amount, 
 /**
  * プロダクトのモーダル（1つの <dialog> を中身を入れ替えて使う）。
  *
- * - 詳細：名前・詳細・URL・目標売上・費用合計・売上合計（合計を押すと内訳）・編集・削除
+ * - 詳細：名前・詳細・URL・資料（Obsidian で開く）・目標売上・費用合計・売上合計（合計を押すと内訳）・編集・削除
  * - 内訳：費用／売上実績の行の一覧。1行ずつ追加・編集・削除し、そのたびに保存する
  */
 export class ProductDialogs {
@@ -100,6 +102,16 @@ export class ProductDialogs {
       a.rel = 'noopener noreferrer';
       fact('URL', a);
     }
+    if (p.docPath) {
+      const box = el('div', 'pddoc');
+      const open = el('button', 'dbtn', '📂 資料を見る');
+      open.type = 'button';
+      open.title = 'Obsidian で資料フォルダを開く';
+      const docPath = p.docPath;
+      open.onclick = () => { window.location.href = obsidianFolderUrl(docPath); };
+      box.append(el('span', 'pddocpath', docPath), open);
+      fact('資料', box);
+    }
     fact('目標売上', formatYen(p.targetRevenue));
     parts.push(facts);
 
@@ -162,6 +174,10 @@ export class ProductDialogs {
     url.input.type = 'url';
     url.input.placeholder = 'https://…';
     url.input.value = p?.url ?? '';
+    const doc = this.field('資料フォルダ（Obsidian の保管庫の中のパス）', 'input');
+    doc.input.maxLength = DOC_PATH_MAX;
+    doc.input.placeholder = '例: Claude Company/副業';
+    doc.input.value = p?.docPath ?? '';
     const err = this.errorLine();
 
     const foot = el('div', 'dfoot');
@@ -172,7 +188,7 @@ export class ProductDialogs {
     save.type = 'submit';
     foot.append(back, save);
 
-    const inputs = [name.input, desc.input, target.input, url.input];
+    const inputs = [name.input, desc.input, target.input, url.input, doc.input];
     const fail = (msg: string) => {
       err.textContent = msg;
       save.disabled = back.disabled = false;
@@ -188,6 +204,7 @@ export class ProductDialogs {
           // 空欄は 0 として扱う
           targetRevenue: target.input.value.trim() === '' ? 0 : target.input.value,
           url: url.input.value,
+          docPath: doc.input.value,
         },
         false,
       );
@@ -207,7 +224,7 @@ export class ProductDialogs {
     };
     form.oninput = () => (err.textContent = '');
 
-    form.append(name.label, desc.label, target.label, url.label, err, foot);
+    form.append(name.label, desc.label, target.label, url.label, doc.label, err, foot);
     this.show([this.header(zone, p ? 'プロダクトを編集' : 'プロダクトを追加'), form], name.input);
   }
 

@@ -101,6 +101,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .pdfacts dt{color:var(--sub)}
 .pdfacts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .pdurl{color:#a99dff}
+.pddoc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pddocpath{min-width:0;overflow-wrap:anywhere}
+.pddoc .dbtn{padding:3px 10px;font-size:12px}
 .pdtotal .dtext{flex:1}
 .pdamount{font-weight:700;font-variant-numeric:tabular-nums}
 .pdchev{color:var(--sub);font-size:18px;line-height:1}
