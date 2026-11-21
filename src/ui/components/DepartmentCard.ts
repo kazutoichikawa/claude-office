@@ -14,6 +14,10 @@ export interface DepartmentCardHandlers {
   onMenu: (zoneId: string, opener: HTMLElement) => void;
   /** Claude の一覧の1人 → Claude メニュー */
   onAgent: (agentId: string, opener: HTMLElement) => void;
+  /** プロダクト → プロダクトの詳細 */
+  onProduct: (productId: string, opener: HTMLElement) => void;
+  /** ＋ プロダクトを追加 */
+  onAddProduct: (zoneId: string, opener: HTMLElement) => void;
 }
 
 export interface CardAgent {
@@ -68,7 +72,12 @@ export class DepartmentCard {
     prodHead.append(this.productCount);
     this.products = el('ul', 'pitems');
     this.products.setAttribute('aria-label', `${dept.name}のプロダクト`);
-    prod.append(prodHead, this.products);
+    const addProduct = el('button', 'padd');
+    addProduct.type = 'button';
+    addProduct.setAttribute('aria-haspopup', 'dialog');
+    addProduct.textContent = '＋ プロダクトを追加';
+    addProduct.onclick = () => handlers.onAddProduct(this.zoneId, addProduct);
+    prod.append(prodHead, this.products, addProduct);
 
     this.el.append(head, this.req, prod, this.agents);
     this.setName(dept.name);
@@ -96,7 +105,7 @@ export class DepartmentCard {
       this.products.replaceChildren(el('li', 'pempty', 'プロダクトはありません'));
       return;
     }
-    this.products.replaceChildren(...products.map((p) => new ProductCard(p).el));
+    this.products.replaceChildren(...products.map((p) => new ProductCard(p, this.handlers.onProduct).el));
   }
 
   /** 部署の Claude の一覧（状態つき）。押すと Claude のメニュー（作業を確認する）を開く */

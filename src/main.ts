@@ -5,7 +5,8 @@ import { Director } from './services/Director';
 import { Area } from './ui/components/Area';
 import { DepartmentCardList } from './ui/components/DepartmentCardList';
 import { OfficeDialogs } from './ui/OfficeDialogs';
-import type { Department, Product, Session } from './domain/types';
+import { ProductDialogs } from './ui/ProductDialogs';
+import type { Department, LedgerKind, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
 import { agentStateOf, sessionKindOf } from './domain/sessionState';
 import { bus } from './core/EventBus';
@@ -48,12 +49,94 @@ async function main(): Promise<void> {
       // 部署カードの ⋯ → 部署メニュー、Claude → Claude メニュー
       onMenu: (zoneId, opener) => dialogs.openMenu(zoneId, opener),
       onAgent: (agentId, opener) => dialogs.openAgentMenu(agentId, opener),
+      // プロダクト → 詳細、＋ → 作成
+      onProduct: (productId, opener) => productDialogs.openDetail(productId, opener),
+      onAddProduct: (zoneId, opener) => productDialogs.openCreate(zoneId, opener),
     },
     (opener) => dialogs.openCreateDepartment(opener),
   );
   cards.setProducts(products);
   office.append(cards.el);
   if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, cards } });
+
+  // ---------- プロダクト（作成・編集・削除と、費用・売上実績の行） ----------
+
+  /** プロダクトを差し替えて（無ければ末尾に足して）部署カードを描き直す */
+  const putProduct = (p: Product) => {
+    const i = products.findIndex((x) => x.id === p.id);
+    products = i < 0 ? [...products, p] : products.map((x) => (x.id === p.id ? p : x));
+    cards.setProducts(products);
+  };
+  /** 費用・売上実績の行を差し替える */
+  const patchRows = (kind: LedgerKind, productId: string, fn: (rows: Product['costs']) => Product['costs']) => {
+    const p = products.find((x) => x.id === productId);
+    if (p) putProduct({ ...p, [kind]: fn(p[kind]) });
+  };
+  const failure = (e: unknown, fallbackMsg: string) => ({ ok: false as const, error: e instanceof Error ? e.message : fallbackMsg });
+
+  const productDialogs = new ProductDialogs({
+    zone: (zoneId) => scene.zone(zoneId),
+    product: (productId) => products.find((p) => p.id === productId),
+    create: async (zoneId, input) => {
+      try {
+        const p = await source.createProduct(zoneId, input);
+        putProduct(p);
+        overlay.toast(`プロダクト「${p.name}」を追加しました`);
+        return { ok: true, id: p.id };
+      } catch (e) {
+        return failure(e, 'プロダクトを追加できませんでした');
+      }
+    },
+    update: async (productId, input) => {
+      try {
+        const p = await source.updateProduct(productId, input);
+        putProduct(p);
+        overlay.toast(`プロダクト「${p.name}」を保存しました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'プロダクトを保存できませんでした');
+      }
+    },
+    remove: async (productId) => {
+      const name = products.find((p) => p.id === productId)?.name ?? '';
+      try {
+        await source.deleteProduct(productId);
+        products = products.filter((p) => p.id !== productId);
+        cards.setProducts(products);
+        overlay.toast(`プロダクト「${name}」を削除しました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'プロダクトを削除できませんでした');
+      }
+    },
+    addRow: async (kind, productId, row) => {
+      try {
+        const r = await source.addLedgerRow(kind, productId, row);
+        patchRows(kind, productId, (rows) => [...rows, r]);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '保存できませんでした');
+      }
+    },
+    updateRow: async (kind, productId, rowId, row) => {
+      try {
+        const r = await source.updateLedgerRow(kind, productId, rowId, row);
+        patchRows(kind, productId, (rows) => rows.map((x) => (x.id === rowId ? r : x)));
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '保存できませんでした');
+      }
+    },
+    removeRow: async (kind, productId, rowId) => {
+      try {
+        await source.deleteLedgerRow(kind, productId, rowId);
+        patchRows(kind, productId, (rows) => rows.filter((x) => x.id !== rowId));
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '削除できませんでした');
+      }
+    },
+  });
 
   const sessionOf = (sessionId?: string) => sessions.find((s) => s.id === sessionId);
 
