@@ -1,4 +1,5 @@
-import type { AgentState, SessionStatus } from './types';
+import type { AgentState, NewSessionKind, SessionStatus } from './types';
+import { toClaudeDesktopUrl } from './rules';
 
 /** Claude Code のフックから届く JSON（使う項目だけ） */
 export interface HookInput {
@@ -62,27 +63,67 @@ export function agentStateOf(
 export type SessionKind = 'code' | 'chat' | 'cowork' | 'none';
 
 /**
- * セッションの種類。主に sessions.url のパスの先頭で決める。
- * - https://claude.ai/code/…、または Claude Code と連携済み（フックが届いたことがある）→ code
- * - https://claude.ai/cowork/… → cowork
- * - それ以外の claude.ai の URL（/chat/… など）→ chat
- * - 未紐づけ → none
+ * セッションの種類（見た目に使う）。
+ * - URL：https://claude.ai/code/… や claude://code/…・claude://resume…（Desktop の Code セッション）→ code、
+ *   https://claude.ai/cowork/… → cowork、それ以外の claude.ai の URL → chat
+ * - URL が無ければ、Claude Code と連携済みなら code、作成時に選んだ種類（kind）があればそれ
+ * - どれも無ければ none
  */
-export function sessionKindOf(session: { url?: string; claudeCodeConnected?: boolean } | undefined): SessionKind {
+export function sessionKindOf(
+  session: { url?: string; claudeCodeConnected?: boolean; kind?: NewSessionKind } | undefined,
+): SessionKind {
   const first = urlSegment(session?.url);
   if (first === 'code' || session?.claudeCodeConnected) return 'code';
   if (first === 'cowork') return 'cowork';
-  return first === null ? 'none' : 'chat';
+  if (first !== null) return 'chat';
+  return session?.kind ?? 'none';
 }
 
-/** URL のパスの先頭（'code' / 'cowork' / 'chat' …）。URL が無い・読めないときは null */
+/** URL のパスの先頭（'code' / 'cowork' / 'chat' …）。claude:// は Desktop の Code セッションなので 'code'。URL が無い・読めないときは null */
 function urlSegment(url: string | undefined): string | null {
   if (!url) return null;
   try {
-    return new URL(url).pathname.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
+    const u = new URL(url);
+    if (u.protocol === 'claude:') return u.host === 'code' || u.host === 'resume' ? 'code' : u.host;
+    return u.pathname.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
   } catch {
     return null;
   }
+}
+
+/** sessions.url を Claude Desktop で開くリンク。claude:// はそのまま、https://claude.ai/… は claude://claude.ai/… に */
+export const desktopOpenUrl = (url: string): string => (url.startsWith('claude://') ? url : toClaudeDesktopUrl(url));
+
+/** Code のセッションを作成したセッションに結びつける目印（最初のメッセージの末尾に入れる） */
+export const linkMarker = (token: string): string => `[claude-company:${token}]`;
+
+/** 目印の token（英小文字と数字 8 文字） */
+export function createLinkToken(): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map((b) => chars[b % chars.length]).join('');
+}
+
+/** メッセージ（フックの prompt）に入っている目印の token。無ければ null */
+export function findLinkToken(prompt: unknown): string | null {
+  if (typeof prompt !== 'string') return null;
+  return /\[claude-company:([a-z0-9]{8})\]/.exec(prompt)?.[1] ?? null;
+}
+
+/**
+ * 作成したセッションを Claude Desktop で始めるリンク（最初のメッセージを入力欄に入れて開く。送信は利用者）。
+ * Code は目印を入れて、送信時のフックで結びつける。チャット・Cowork は URL を貼るよう最初の返答で案内させる。
+ */
+export function newSessionOpenUrl(kind: NewSessionKind, o: { department: string; name: string; token?: string }): string {
+  const intro = `${o.department}の「${o.name}」として作業を始めます。`;
+  if (kind === 'code') {
+    const q = o.token ? `${intro}\n\n${linkMarker(o.token)}` : intro;
+    return `claude://code/new?${new URLSearchParams({ q })}`;
+  }
+  const q = `${intro}\n\n（最初の返答の冒頭で「この会話の URL をコピーして、claude-company の画面に貼り付けてください」と案内してください）`;
+  return kind === 'cowork'
+    ? `claude://cowork/new?${new URLSearchParams({ q })}`
+    : `claude://claude.ai/new?${new URLSearchParams({ q, surface: 'chat' })}`;
 }
 
 /** Claude Desktop の Code セッション ID（local_…）の形。Desktop のリンクが受け付ける形と同じ */

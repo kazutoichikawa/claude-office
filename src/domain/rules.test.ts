@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatYen,
+  cellOf,
+  nextFreeCell,
+  validateDepartmentOrder,
   validateAmount,
   validateLedgerInput,
   validateProductDescription,
@@ -64,4 +67,30 @@ test('validateProductDescription keeps indentation and blank lines', () => {
   assert.deepEqual(validateProductDescription('  字下げ\n\n  次の段落'), { ok: true, value: '  字下げ\n\n  次の段落' });
   assert.deepEqual(validateProductDescription('   \n  '), { ok: true, value: '' });
   assert.deepEqual(validateProductDescription(undefined), { ok: true, value: '' });
+});
+
+test('nextFreeCell fills two rows top-then-bottom, growing to the right', () => {
+  assert.deepEqual(nextFreeCell([]), { col: 0, row: 0 });
+  assert.deepEqual(nextFreeCell([{ col: 0, row: 0 }]), { col: 0, row: 1 });
+  assert.deepEqual(nextFreeCell([{ col: 0, row: 0 }, { col: 0, row: 1 }]), { col: 1, row: 0 });
+  // 空いた区画（削除後）を先に埋める
+  assert.deepEqual(nextFreeCell([{ col: 0, row: 0 }, { col: 1, row: 0 }, { col: 1, row: 1 }]), { col: 0, row: 1 });
+  // 3段目には置かない
+  const full = [0, 1, 2].flatMap((col) => [0, 1].map((row) => ({ col, row })));
+  assert.deepEqual(nextFreeCell(full), { col: 3, row: 0 });
+});
+
+test('cellOf places the i-th department top, bottom, then the next column', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map(cellOf), [
+    { col: 0, row: 0 }, { col: 0, row: 1 }, { col: 1, row: 0 }, { col: 1, row: 1 }, { col: 2, row: 0 },
+  ]);
+});
+
+test('validateDepartmentOrder requires every department exactly once', () => {
+  const ids = ['a', 'b', 'c'];
+  assert.deepEqual(validateDepartmentOrder(['c', 'a', 'b'], ids), { ok: true, value: ['c', 'a', 'b'] });
+  assert.equal(validateDepartmentOrder(['a', 'b'], ids).ok, false);
+  assert.equal(validateDepartmentOrder(['a', 'b', 'b'], ids).ok, false);
+  assert.equal(validateDepartmentOrder(['a', 'b', 'x'], ids).ok, false);
+  assert.equal(validateDepartmentOrder('a,b,c', ids).ok, false);
 });

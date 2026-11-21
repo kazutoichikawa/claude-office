@@ -8,7 +8,7 @@ import { OfficeDialogs } from './ui/OfficeDialogs';
 import { ProductDialogs } from './ui/ProductDialogs';
 import type { Department, LedgerKind, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
-import { agentStateOf, claudeCodeOpenUrl, sessionKindOf } from './domain/sessionState';
+import { agentStateOf, claudeCodeOpenUrl, desktopOpenUrl, newSessionOpenUrl, sessionKindOf } from './domain/sessionState';
 import { bus } from './core/EventBus';
 
 async function main(): Promise<void> {
@@ -46,8 +46,21 @@ async function main(): Promise<void> {
           return { ok: false, error: e instanceof Error ? e.message : '保存に失敗しました' };
         }
       },
-      // 部署カードの ⋯ → 部署メニュー、Claude → Claude メニュー
-      onMenu: (zoneId, opener) => dialogs.openMenu(zoneId, opener),
+      // 部署名 → 部署の詳細、× → 削除、＋ → セッションを追加、Claude → Claude メニュー
+      onDetail: (zoneId, opener) => dialogs.openDepartmentDetail(zoneId, opener),
+      onDelete: (zoneId, opener) => dialogs.openDeleteDepartment(zoneId, opener),
+      onAddSession: (zoneId, opener) => dialogs.openAddSession(zoneId, opener),
+      // ⠿ で並び替え → 区画を置き直して、フロアとカードを組み直す
+      onReorder: async (ids) => {
+        try {
+          relayout(await source.reorderDepartments(ids));
+          overlay.toast('部署を並び替えました');
+          return true;
+        } catch (e) {
+          overlay.toast(e instanceof Error ? e.message : '並び替えられませんでした');
+          return false;
+        }
+      },
       onAgent: (agentId, opener) => dialogs.openAgentMenu(agentId, opener),
       // プロダクト → 詳細、＋ → 作成
       onProduct: (productId, opener) => productDialogs.openDetail(productId, opener),
@@ -57,7 +70,6 @@ async function main(): Promise<void> {
   );
   cards.setProducts(products);
   office.append(cards.el);
-  if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, cards } });
 
   // ---------- プロダクト（作成・編集・削除と、費用・売上実績の行） ----------
 
@@ -159,8 +171,8 @@ async function main(): Promise<void> {
    * キャンバス（部屋・Claude の位置）、看板、部署カード、プロダクト一覧を新しい部署の並びで描き直す。
    */
   const relayout = (next: Department[]) => {
-    // サーバーと同じ並び（上の行から、左の列から）
-    departments = [...next].sort((a, b) => a.row - b.row || a.col - b.col);
+    // サーバーと同じ並び（左の列から、上の段から）
+    departments = [...next].sort((a, b) => a.col - b.col || a.row - b.row);
     world = computeWorld(departments);
     area.setWorld(world); // 無くなった部署の Claude はここで退席する
     cards.render(world.zones);
@@ -198,7 +210,7 @@ async function main(): Promise<void> {
     }
     if (session.url) {
       overlay.toast(`「${a.name}」のセッションを開きます`);
-      window.location.href = toClaudeDesktopUrl(session.url);
+      window.location.href = desktopOpenUrl(session.url);
       return;
     }
     dialogs.openAgentMenu(agentId, el);
@@ -213,7 +225,7 @@ async function main(): Promise<void> {
     request: (zoneId, t) => cards.setRequest(zoneId, t),
   });
 
-  // 部署カードの ⋯ → 部署メニュー、Claude → Claude メニュー
+  // 部署カードと Claude のメニューのダイアログ
   const dialogs = new OfficeDialogs({
     zone: (zoneId) => scene.zone(zoneId),
     agent: (agentId) => {
@@ -238,7 +250,7 @@ async function main(): Promise<void> {
         return { ok: false, error: e instanceof Error ? e.message : '紐づけに失敗しました' };
       }
     },
-    linkSession: async (agentId, url) => {
+    linkSession: async (agentId, url, open = true) => {
       const a = scene.agents.get(agentId);
       const session = sessionOf(a?.sessionId);
       if (!a || !session) return { ok: false, error: 'この Claude のセッションが見つかりません' };
@@ -247,7 +259,7 @@ async function main(): Promise<void> {
         sessions[sessions.indexOf(session)] = { ...session, url: updated.url };
         syncState(session.id);
         overlay.toast(fallback ? 'DB未接続のため、この紐づけは保存されません' : `「${a.name}」にセッションを紐づけました`);
-        if (updated.url) window.location.href = toClaudeDesktopUrl(updated.url);
+        if (open && updated.url) window.location.href = desktopOpenUrl(updated.url);
         return { ok: true };
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : '紐づけに失敗しました' };
@@ -305,7 +317,7 @@ async function main(): Promise<void> {
         scene.removeAgent(a.id); // Claude と机が消える（部署カードとヘッダーも更新）
         if (session.url) {
           overlay.toast(`「${a.name}」を削除しました。Claude Desktop 側のセッションは開いた画面で削除してください`);
-          window.location.href = toClaudeDesktopUrl(session.url);
+          window.location.href = desktopOpenUrl(session.url);
         } else {
           overlay.toast(fallback ? 'DB未接続のため、この削除は保存されません' : `「${a.name}」を削除しました`);
         }
@@ -337,20 +349,24 @@ async function main(): Promise<void> {
         return { ok: false, error: e instanceof Error ? e.message : '名前を変更できませんでした' };
       }
     },
-    addSession: async (zoneId, name) => {
+    addSession: async (zoneId, name, kind) => {
       try {
-        const created = await source.createSession(zoneId, name);
+        const { linkToken, ...created } = await source.createSession(zoneId, name, kind);
         sessions.push(created);
         const agent = seat(created);
-        if (agent) syncState(created.id);
+        if (!agent) return { ok: false, error: '席に着けませんでした' };
+        syncState(created.id);
         const dept = scene.zone(zoneId)?.dept.name ?? '';
-        overlay.toast(fallback ? 'DB未接続のため、この追加は保存されません' : `${dept}に「${agent?.name ?? 'Claude'}」が着席しました`);
-        return { ok: true };
+        overlay.toast(fallback ? 'DB未接続のため、この追加は保存されません' : `${dept}に「${agent.name}」が着席しました`);
+        const openUrl = newSessionOpenUrl(kind, { department: dept, name: agent.name, token: linkToken });
+        return { ok: true, agentId: agent.id, openUrl };
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : '追加に失敗しました' };
       }
     },
   });
+
+  if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, cards, dialogs } });
 
   /** Claude の状態をセッションに合わせる（未紐づけ=❗、あとはフックで届いた状態） */
   const syncState = (sessionId: string) => {
@@ -366,6 +382,17 @@ async function main(): Promise<void> {
   // フックで変わったセッションの状態を、サーバーからリアルタイムに受け取る
   if (!fallback) {
     const events = new EventSource('/api/events');
+    // 作成した Code のセッションが送信されて結びついた → url・連携・状態をまとめて差し替える
+    events.addEventListener('session-linked', (ev) => {
+      const { session } = JSON.parse((ev as MessageEvent<string>).data) as { session: Session };
+      const i = sessions.findIndex((s) => s.id === session.id);
+      if (i < 0) return;
+      sessions[i] = session;
+      syncState(session.id);
+      const agentId = `claude:${session.id}`;
+      overlay.toast(`「${session.title}」が Claude Code のセッションに紐づきました`);
+      dialogs.sessionLinked(agentId);
+    });
     events.addEventListener('session-status', (ev) => {
       const { sessionId, status, claudeDesktopSessionId } = JSON.parse((ev as MessageEvent<string>).data) as {
         sessionId: string;

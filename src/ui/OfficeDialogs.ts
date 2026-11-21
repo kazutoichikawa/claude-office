@@ -1,7 +1,7 @@
-import type { Session } from '../domain/types';
-import { STATE_LOOK, type HookCandidate } from '../domain/sessionState';
+import type { NewSessionKind, Session } from '../domain/types';
+import { desktopOpenUrl, STATE_LOOK, type HookCandidate } from '../domain/sessionState';
 import type { ZoneLayout } from '../game/world/officeLayout';
-import { CLAUDE_NAME_MAX, CLAUDE_PROJECTS_URL, DEPARTMENT_NAME_MAX, SEATS_PER_DEPARTMENT, toClaudeDesktopUrl, validateClaudeName, validateDepartmentName } from '../domain/rules';
+import { CLAUDE_NAME_MAX, CLAUDE_PROJECTS_URL, DEPARTMENT_NAME_MAX, toClaudeDesktopUrl, validateClaudeName, validateDepartmentName } from '../domain/rules';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -30,7 +30,7 @@ export interface OfficeDialogDeps {
   /** 部署に Claude プロジェクトを紐づける（https://claude.ai/… の URL） */
   linkProject(zoneId: string, url: string): Promise<Result>;
   /** Claude に Claude の chat/cowork セッションを紐づける（https://claude.ai/… の URL） */
-  linkSession(agentId: string, url: string): Promise<Result>;
+  linkSession(agentId: string, url: string, open?: boolean): Promise<Result>;
   /** 連携先として選べる Claude Code のセッション */
   claudeCodeCandidates(): Promise<HookCandidate[]>;
   /** Claude を Claude Code のセッションと連携する（null で解除） */
@@ -38,7 +38,11 @@ export interface OfficeDialogDeps {
   /** このアプリのセッションの Claude の名前（連携済みの表示に使う） */
   sessionTitle(sessionId: string): string | undefined;
   /** セッション（Claude）を1つ増やす */
-  addSession(zoneId: string, name: string): Promise<Result>;
+  addSession(
+    zoneId: string,
+    name: string,
+    kind: NewSessionKind,
+  ): Promise<{ ok: true; agentId: string; openUrl: string } | { ok: false; error: string }>;
   /** Claude の名前を変える */
   renameAgent(agentId: string, name: string): Promise<Result>;
   /** 新しい Claude の名前の初期値 */
@@ -60,15 +64,21 @@ interface UrlFormOptions {
   submit: (url: string) => Promise<Result>;
   /** 保存に成功したあと（省略時は閉じる） */
   done?: () => void;
+  /** 「クリップボードから貼る」ボタンを出す */
+  clipboard?: boolean;
+  /** 戻るボタンの文言（省略時は「← 戻る」） */
+  backLabel?: string;
 }
+
+const KIND_LABEL: Record<NewSessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork' };
 
 /**
  * オフィスのメニューのモーダル（1つの <dialog> を中身を入れ替えて使う）。
  *
- * 部署カードの「⋯」
- * - 部署の詳細をみる → 部署の Claude プロジェクトを Claude Desktop で開く（未紐づけなら作成して URL を貼る）
- * - セッションを増やす → 空席に Claude を1人追加
- * - 部署を削除 → 確認してから、座っている Claude ごと削除
+ * 部署カード
+ * - 部署名 → 部署の詳細：部署の Claude プロジェクトを Claude Desktop で開く（未紐づけなら作成して URL を貼る）
+ * - ＋ セッションを追加 → 種類を選んで Claude を1人追加し、Claude Desktop で始める
+ * - 右上の × → 確認してから、座っている Claude ごと部署を削除
  *
  * Claude（画面のアバター / 部署カードの Claude の一覧）
  * - セッションを削除 → 確認してから削除（Claude Desktop 側は開くので手動で削除）
@@ -80,6 +90,8 @@ export class OfficeDialogs {
   private dlg: HTMLDialogElement;
   private body: HTMLDivElement;
   private returnFocus: HTMLElement | null = null;
+  /** Code のセッションの送信（紐づけ）を待っている Claude */
+  private waitingAgentId: string | null = null;
 
   constructor(private readonly deps: OfficeDialogDeps) {
     this.dlg = el('dialog', 'dlg');
@@ -90,6 +102,7 @@ export class OfficeDialogs {
     // 背景（::backdrop）のクリックで閉じる
     this.dlg.addEventListener('click', (e) => { if (e.target === this.dlg) this.close(); });
     this.dlg.addEventListener('close', () => {
+      this.waitingAgentId = null;
       this.returnFocus?.focus();
       this.returnFocus = null;
     });
@@ -223,55 +236,22 @@ export class OfficeDialogs {
     this.show([head, form], input);
   }
 
-  // ---------- 部署メニュー ----------
+  // ---------- 部署（カードの部署名・×） ----------
 
-  openMenu(zoneId: string, opener?: HTMLElement, error?: string): void {
+  /** 部署の詳細：紐づいた Claude のプロジェクトを開く。未紐づけなら作成して URL を貼ってもらう */
+  openDepartmentDetail(zoneId: string, opener?: HTMLElement): void {
     const zone = this.deps.zone(zoneId);
     if (!zone) return;
-    if (opener) this.returnFocus = opener;
-
-    const used = this.deps.sessions(zoneId).length;
-    const full = used >= SEATS_PER_DEPARTMENT;
-    const menu = el('div', 'dmenu');
-    menu.setAttribute('role', 'menu');
-
     const projectUrl = zone.dept.claudeProjectUrl;
-    const detail = this.menuItem(
-      '📋',
-      '部署の詳細をみる',
-      projectUrl ? 'Claude のプロジェクトを開く' : 'Claude のプロジェクトを作成して紐づける',
-    );
-    detail.onclick = () => {
-      if (projectUrl) {
-        this.deps.openUrl(toClaudeDesktopUrl(projectUrl));
-        return this.close();
-      }
-      this.openProjectForm(zoneId, () => this.openMenu(zoneId));
-    };
+    if (projectUrl) return this.deps.openUrl(toClaudeDesktopUrl(projectUrl));
+    if (opener) this.returnFocus = opener;
+    this.openProjectForm(zoneId, () => this.close(), undefined, 'キャンセル');
+  }
 
-    const add = this.menuItem(
-      '➕',
-      'セッションを増やす',
-      full ? `満席です（${SEATS_PER_DEPARTMENT}席）` : `Claude を1人追加（${used}/${SEATS_PER_DEPARTMENT}席）`,
-    );
-    add.disabled = full;
-    add.onclick = () =>
-      this.openNameForm({
-        zoneId,
-        title: `${zone.dept.name} に Claude を追加`,
-        lead: '新しい Claude の名前を決めてください。体の色はランダムで決まります。',
-        initial: this.deps.suggestName(zoneId),
-        submitLabel: '追加する',
-        back: () => this.openMenu(zoneId),
-        submit: (name) => this.deps.addSession(zoneId, name),
-      });
-
-    const del = this.menuItem('🗑', '部署を削除', used ? `座っている Claude ${used}人も削除` : 'この部署（部屋）を消す');
-    del.classList.add('danger');
-    del.onclick = () => this.openDeleteDepartmentConfirm(zoneId);
-
-    menu.append(detail, add, del);
-    this.show([this.header(zone, zone.dept.name), menu, this.errorLine(error)], detail);
+  /** 部署の削除（確認してから） */
+  openDeleteDepartment(zoneId: string, opener?: HTMLElement): void {
+    if (opener) this.returnFocus = opener;
+    this.openDeleteDepartmentConfirm(zoneId);
   }
 
   /** 部署削除の確認 */
@@ -295,9 +275,9 @@ export class OfficeDialogs {
         : '削除すると部屋がなくなり、空いた場所には次に追加する部署が入ります。',
     );
     const foot = el('div', 'dfoot');
-    const back = el('button', 'dbtn', '← 戻る');
+    const back = el('button', 'dbtn', 'キャンセル');
     back.type = 'button';
-    back.onclick = () => this.openMenu(zoneId);
+    back.onclick = () => this.close();
     const ok = el('button', 'dbtn danger', '削除する');
     ok.type = 'button';
     ok.onclick = async () => {
@@ -335,7 +315,7 @@ export class OfficeDialogs {
     check.disabled = !agent.session;
     check.onclick = () => {
       if (sessionUrl) {
-        this.deps.openUrl(toClaudeDesktopUrl(sessionUrl));
+        this.deps.openUrl(desktopOpenUrl(sessionUrl));
         return this.close();
       }
       if (projectUrl) return this.openSessionForm(agentId);
@@ -410,7 +390,7 @@ export class OfficeDialogs {
   // ---------- URL を貼って紐づけるフォーム ----------
 
   /** 部署のプロジェクト：Claude Desktop でプロジェクト一覧を開き、作ったプロジェクトの URL を貼る */
-  private openProjectForm(zoneId: string, back: () => void, done?: () => void): void {
+  private openProjectForm(zoneId: string, back: () => void, done?: () => void, backLabel?: string): void {
     const zone = this.deps.zone(zoneId);
     if (!zone) return;
     this.deps.openUrl(CLAUDE_PROJECTS_URL);
@@ -420,12 +400,12 @@ export class OfficeDialogs {
       lead: `Claude Desktop でプロジェクト一覧を開きました。「新規プロジェクト」で「${zone.dept.name}」のプロジェクトを作成したら、その URL をここに貼ってください。`,
       fieldName: 'プロジェクトの URL',
       back,
+      backLabel,
       submit: (url) => this.deps.linkProject(zoneId, url),
       done,
     });
   }
 
-  /** Claude のセッション：部署のプロジェクトを開き、そこで始めたセッションの URL を貼る */
   /** Claude Code のセッションを選んで連携する（直近にフックを送ってきたセッションの一覧） */
   private async openClaudeCodePicker(agentId: string, error?: string): Promise<void> {
     const agent = this.deps.agent(agentId);
@@ -493,6 +473,144 @@ export class OfficeDialogs {
     this.show(parts, menu.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? back);
   }
 
+  // ---------- セッションを増やす（種類を選んで Claude Desktop で始める） ----------
+
+  /** ＋ セッションを追加 */
+  openAddSession(zoneId: string, opener?: HTMLElement): void {
+    if (opener) this.returnFocus = opener;
+    this.openAddSessionForm(zoneId);
+  }
+
+  private openAddSessionForm(zoneId: string, error?: string, value?: string, kind: NewSessionKind = 'code'): void {
+    const zone = this.deps.zone(zoneId);
+    if (!zone) return;
+    const form = el('form', 'dform');
+    form.noValidate = true;
+    const label = el('label', 'dfield');
+    label.append(el('span', 'dfieldname', 'Claude の名前'));
+    const input = el('input', 'dinput');
+    input.type = 'text';
+    input.maxLength = CLAUDE_NAME_MAX;
+    input.autocomplete = 'off';
+    input.value = value ?? this.deps.suggestName(zoneId);
+    label.append(input);
+
+    const kinds = el('fieldset', 'dkinds');
+    kinds.append(el('legend', 'dfieldname', '種類'));
+    const hint: Record<NewSessionKind, string> = {
+      code: 'Claude Code（送信すると自動で紐づく）',
+      chat: 'チャット（URL を貼って紐づける）',
+      cowork: 'Cowork（URL を貼って紐づける）',
+    };
+    for (const k of ['code', 'chat', 'cowork'] as const) {
+      const opt = el('label', 'dkind');
+      const radio = el('input');
+      radio.type = 'radio';
+      radio.name = 'kind';
+      radio.value = k;
+      radio.checked = k === kind;
+      const text = el('span', 'dtext');
+      text.append(el('span', 'dlabel', KIND_LABEL[k]), el('span', 'dsub', hint[k]));
+      opt.append(radio, text);
+      kinds.append(opt);
+    }
+    const err = this.errorLine(error);
+    if (error) input.setAttribute('aria-invalid', 'true');
+
+    const foot = el('div', 'dfoot');
+    const back = el('button', 'dbtn', 'キャンセル');
+    back.type = 'button';
+    back.onclick = () => this.close();
+    const save = el('button', 'dbtn primary', '追加して Desktop で開く');
+    save.type = 'submit';
+    foot.append(back, save);
+
+    const chosen = () => (kinds.querySelector<HTMLInputElement>('input:checked')?.value ?? 'code') as NewSessionKind;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const check = validateClaudeName(input.value);
+      if (!check.ok) return this.openAddSessionForm(zoneId, check.error, input.value, chosen());
+      const k = chosen();
+      save.disabled = back.disabled = input.disabled = true;
+      save.textContent = '追加しています…';
+      const res = await this.deps.addSession(zoneId, check.name, k);
+      if (!res.ok) return this.openAddSessionForm(zoneId, res.error, input.value, k);
+      this.deps.openUrl(res.openUrl);
+      if (k === 'code') return this.openCodeWaiting(res.agentId, res.openUrl);
+      this.openNewChatUrlForm(res.agentId, k, res.openUrl);
+    };
+    input.oninput = () => {
+      err.textContent = '';
+      input.removeAttribute('aria-invalid');
+    };
+
+    form.append(
+      el('p', 'dlead', '新しい Claude の名前と種類を決めてください。Claude Desktop に新しいセッションを開きます（最初のメッセージは入力欄に入るので、送信してください）。'),
+      label,
+      kinds,
+      err,
+      foot,
+    );
+    this.show([this.header(zone, `${zone.dept.name} に Claude を追加`), form], input);
+    input.select();
+  }
+
+  /** Code：送信されるのを待つ（フックで紐づいたら sessionLinked で閉じる） */
+  private openCodeWaiting(agentId: string, openUrl: string): void {
+    const agent = this.deps.agent(agentId);
+    const zone = agent && this.deps.zone(agent.zoneId);
+    if (!agent || !zone) return this.close();
+    this.waitingAgentId = agentId;
+    const wait = el('p', 'dnote dwait', '⏳ 送信を待っています…');
+    wait.setAttribute('role', 'status');
+    const foot = el('div', 'dfoot');
+    const again = el('button', 'dbtn', 'Desktop をもう一度開く');
+    again.type = 'button';
+    again.onclick = () => this.deps.openUrl(openUrl);
+    const close = el('button', 'dbtn primary', '閉じる');
+    close.type = 'button';
+    close.onclick = () => this.close();
+    foot.append(again, close);
+    this.show(
+      [
+        this.header(zone, `${agent.name}（${zone.dept.name}）`),
+        el('p', 'dlead', `Claude Desktop に新しい Code セッションを開きました。入力欄のメッセージを送信すると、自動で「${agent.name}」に紐づきます。`),
+        wait,
+        el('p', 'dnote', '閉じても、送信すれば裏で紐づきます。メッセージ末尾の [claude-company:…] は紐づけの目印なので消さないでください。'),
+        foot,
+      ],
+      close,
+    );
+  }
+
+  /** Code のセッションが紐づいた（待っている画面なら閉じる） */
+  sessionLinked(agentId: string): void {
+    if (this.waitingAgentId === agentId && this.dlg.open) this.close();
+  }
+
+  /** チャット・Cowork：開いたセッションの URL を貼ってもらう */
+  private openNewChatUrlForm(agentId: string, kind: NewSessionKind, openUrl: string): void {
+    const agent = this.deps.agent(agentId);
+    const zone = agent && this.deps.zone(agent.zoneId);
+    if (!agent || !zone) return this.close();
+    const what = kind === 'cowork' ? 'Cowork のタスク' : 'チャット';
+    this.openUrlForm({
+      zone,
+      title: `${agent.name}（${zone.dept.name}）`,
+      lead: `Claude Desktop に新しい${what}を開きました。入力欄のメッセージを送信して会話が始まったら、その URL をここに貼ってください（最初の返答でも案内されます）。`,
+      fieldName: `${what}の URL`,
+      backLabel: 'あとで',
+      back: () => this.close(),
+      clipboard: true,
+      submit: (url) => this.deps.linkSession(agentId, url, false),
+    });
+    const reopen = el('button', 'dbtn dlinkbtn', 'Desktop をもう一度開く');
+    reopen.type = 'button';
+    reopen.onclick = () => this.deps.openUrl(openUrl);
+    this.body.querySelector('.dfield')?.after(reopen);
+  }
+
+  /** Claude のセッション：部署のプロジェクトを開き、そこで始めたセッションの URL を貼る */
   private openSessionForm(agentId: string): void {
     const agent = this.deps.agent(agentId);
     const zone = agent && this.deps.zone(agent.zoneId);
@@ -524,10 +642,25 @@ export class OfficeDialogs {
     if (error) input.setAttribute('aria-invalid', 'true');
 
     const foot = el('div', 'dfoot');
-    const back = el('button', 'dbtn', '← 戻る');
+    const back = el('button', 'dbtn', o.backLabel ?? '← 戻る');
     back.type = 'button';
     back.onclick = o.back;
     const save = el('button', 'dbtn primary', '紐づける');
+    if (o.clipboard && navigator.clipboard?.readText) {
+      // クリップボードの URL を入れる（読めなければ、手で貼ってもらう）
+      const paste = el('button', 'dbtn dpaste', '📋 クリップボードから貼る');
+      paste.type = 'button';
+      paste.onclick = async () => {
+        try {
+          input.value = (await navigator.clipboard.readText()).trim();
+          input.dispatchEvent(new Event('input'));
+          input.focus();
+        } catch {
+          err.textContent = 'クリップボードを読めませんでした。入力欄に貼り付けてください';
+        }
+      };
+      label.append(paste);
+    }
     save.type = 'submit';
     foot.append(back, save);
 

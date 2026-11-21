@@ -1,5 +1,5 @@
 import type { ZoneLayout } from '../../game/world/officeLayout';
-import { DEPARTMENT_NAME_MAX, validateDepartmentName } from '../../domain/rules';
+import { DEPARTMENT_NAME_MAX, SEATS_PER_DEPARTMENT, validateDepartmentName } from '../../domain/rules';
 import { STATE_LOOK } from '../../domain/sessionState';
 import type { AgentState, Product } from '../../domain/types';
 import { el } from '../dom';
@@ -10,8 +10,14 @@ export type RenameHandler = (zoneId: string, name: string) => Promise<{ ok: true
 
 export interface DepartmentCardHandlers {
   onRename: RenameHandler;
-  /** ⋯ → 部署メニュー */
-  onMenu: (zoneId: string, opener: HTMLElement) => void;
+  /** 部署名（タイトル）→ 部署の詳細（Claude のプロジェクト） */
+  onDetail: (zoneId: string, opener: HTMLElement) => void;
+  /** 右上の × → 部署の削除 */
+  onDelete: (zoneId: string, opener: HTMLElement) => void;
+  /** ＋ セッションを追加 */
+  onAddSession: (zoneId: string, opener: HTMLElement) => void;
+  /** 並び替え（今ある部署の ID をすべて、新しい順に）。保存できたら true */
+  onReorder: (ids: string[]) => Promise<boolean>;
   /** Claude の一覧の1人 → Claude メニュー */
   onAgent: (agentId: string, opener: HTMLElement) => void;
   /** プロダクト → プロダクトの詳細 */
@@ -26,13 +32,19 @@ export interface CardAgent {
   state: AgentState;
 }
 
-/** 部署カード1枚。部署名は ✎ からその場で変更、⋯ でメニュー、下に依頼文・部署のプロダクト・Claude（セッション）の一覧 */
+/**
+ * 部署カード1枚。部署名を押すと部署の詳細、✎ で名前をその場で変更、右上の × で削除。
+ * 下に依頼文・部署のプロダクト・Claude（セッション）の一覧と、それぞれの「＋ 追加」
+ */
 export class DepartmentCard {
   readonly el: HTMLDivElement;
   readonly zoneId: string;
-  private readonly name: HTMLSpanElement;
+  /** 並び替えのつまみ（ドラッグ、または ← → キー） */
+  readonly handle: HTMLButtonElement;
+  private readonly name: HTMLButtonElement;
   private readonly edit: HTMLButtonElement;
-  private readonly more: HTMLButtonElement;
+  private readonly del: HTMLButtonElement;
+  private readonly addSession: HTMLButtonElement;
   private readonly count: HTMLSpanElement;
   private readonly req: HTMLDivElement;
   private readonly agents: HTMLUListElement;
@@ -46,20 +58,29 @@ export class DepartmentCard {
     this.el.style.setProperty('--zc', dept.color);
 
     const head = el('div', 'zn');
+    this.handle = el('button', 'zgrip', '⠿');
+    this.handle.type = 'button';
+    this.handle.draggable = true;
+    this.handle.title = 'ドラッグで並び替え（← → キーでも動かせます）';
+    this.handle.dataset.zoneId = this.zoneId;
     const title = el('b');
-    this.name = el('span', 'zname', dept.name);
+    // 部署名を押す → 部署の詳細（Claude のプロジェクトを開く）
+    this.name = el('button', 'zname', dept.name);
+    this.name.type = 'button';
+    this.name.title = '部署の詳細をみる';
+    this.name.onclick = () => handlers.onDetail(this.zoneId, this.name);
     this.edit = el('button', 'zedit', '✎');
     this.edit.type = 'button';
     this.edit.title = '部署名を変更';
     this.edit.onclick = () => this.beginEdit();
     title.append(el('i', 'zcode', zone.code), this.name, this.edit);
     this.count = el('span', 'zcount');
-    this.more = el('button', 'zmore', '⋯');
-    this.more.type = 'button';
-    this.more.title = 'メニュー';
-    this.more.setAttribute('aria-haspopup', 'dialog');
-    this.more.onclick = () => handlers.onMenu(this.zoneId, this.more);
-    head.append(title, this.count, this.more);
+    this.del = el('button', 'zdel', '×');
+    this.del.type = 'button';
+    this.del.title = '部署を削除';
+    this.del.setAttribute('aria-haspopup', 'dialog');
+    this.del.onclick = () => handlers.onDelete(this.zoneId, this.del);
+    head.append(this.handle, title, this.count, this.del);
 
     this.req = el('div', 'zr');
     this.agents = el('ul', 'zagents');
@@ -80,19 +101,29 @@ export class DepartmentCard {
     addProduct.onclick = () => handlers.onAddProduct(this.zoneId, addProduct);
     prod.append(prodHead, this.products, addProduct);
 
-    this.el.append(head, this.req, prod, this.agents);
+    this.addSession = el('button', 'padd', '＋ セッションを追加');
+    this.addSession.type = 'button';
+    this.addSession.setAttribute('aria-haspopup', 'dialog');
+    this.addSession.onclick = () => handlers.onAddSession(this.zoneId, this.addSession);
+
+    this.el.append(head, this.req, prod, this.agents, this.addSession);
     this.setName(dept.name);
     this.setProducts([]);
   }
 
   setName(name: string): void {
     this.name.textContent = name;
+    this.name.setAttribute('aria-label', `${name}の詳細をみる`);
+    this.handle.setAttribute('aria-label', `${name}を並び替え（← → キーで移動）`);
     this.edit.setAttribute('aria-label', `${name}の名前を変更`);
-    this.more.setAttribute('aria-label', `${name}のメニュー`);
+    this.del.setAttribute('aria-label', `${name}を削除`);
   }
 
   setCount(n: number): void {
     this.count.textContent = `Claude ×${n}`;
+    const full = n >= SEATS_PER_DEPARTMENT;
+    this.addSession.disabled = full;
+    this.addSession.textContent = full ? `満席です（${SEATS_PER_DEPARTMENT}席）` : '＋ セッションを追加';
   }
 
   setRequest(text: string): void {

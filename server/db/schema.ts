@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
-import type { ScenarioStep, SessionStatus } from '../../src/domain/types';
+import type { NewSessionKind, ScenarioStep, SessionStatus } from '../../src/domain/types';
 import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../src/domain/rules';
 
 /*
@@ -52,6 +52,10 @@ export const sessions = pgTable(
     claudeDesktopSessionId: text('claude_desktop_session_id'),
     /** 連携した Claude Code のセッション ID（フックの session_id）。このセッション宛てのフックで状態が変わる */
     claudeCodeSessionId: text('claude_code_session_id'),
+    /** 作成時に選んだ種類（code / chat / cowork）。紐づく前の見た目に使う。古いセッションは null */
+    kind: text('kind').$type<NewSessionKind>(),
+    /** Code の紐づけ待ちの目印（最初のメッセージの [claude-company:<token>]）。紐づいたら null */
+    linkToken: text('link_token'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -60,6 +64,8 @@ export const sessions = pgTable(
     index('sessions_department_id_idx').on(t.departmentId),
     unique('sessions_url_key').on(t.url),
     unique('sessions_claude_code_session_id_key').on(t.claudeCodeSessionId),
+    unique('sessions_link_token_key').on(t.linkToken),
+    check('sessions_kind_check', sql`${t.kind} IS NULL OR ${t.kind} IN ('code', 'chat', 'cowork')`),
     check('sessions_title_check', sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(CLAUDE_NAME_MAX))}`),
     check('sessions_status_check', sql`${t.status} IN ('idle', 'processing', 'awaiting_approval', 'awaiting_input')`),
   ],

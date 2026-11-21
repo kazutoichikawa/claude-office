@@ -24,11 +24,12 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | GET | `/api/health` | DB 接続確認 |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
-| POST | `/api/departments` | 部署の作成 `{ name }`。位置（横2列の空いている区画）・色・台本はサーバーが自動で決める |
+| POST | `/api/departments` | 部署の作成 `{ name }`。位置（縦2段の空いている区画。左の列から上・下の順で、増えると右へ伸びる）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
+| PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。左の列から上・下の区画へ置き直し、部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
-| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。部署が満席=10件なら 409 |
+| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。kind は `code` / `chat` / `cowork`。`code` なら紐づけの目印 `linkToken` を返す。部署が満席=10件なら 409 |
 | PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
@@ -83,14 +84,29 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 Desktop の Code セッション ID（`local_…`）は、フックの送信先 URL の `?host_session=${CLAUDE_CODE_HOST_SESSION_ID}` で届き、`sessions.claude_desktop_session_id` に保存する。
 
+## セッションを増やす（Claude Desktop で始める）
+
+部署カードの「＋ セッションを追加」で、Claude の名前と種類（Code / チャット / Cowork）を選ぶ。
+Claude Desktop に新しいセッションを開き、最初のメッセージを入力欄に入れる（送信は利用者が押す）。
+
+| 種類 | 開くリンク | 紐づけ（DB の `url`） |
+| --- | --- | --- |
+| Code | `claude://code/new?q=…` | 最初のメッセージの末尾に目印 `[claude-company:<token>]` を入れる。送信されると UserPromptSubmit のフックの `prompt` に目印が載るので、そのセッションに自動で紐づけ、`url` に `claude://code/continue?session=local_…`（Desktop の ID が無ければ `claude://resume?session=<session_id>`）を書き込む。連携（`claude_code_session_id` など）と状態も同時に設定し、画面には `session-linked` で通知する |
+| チャット | `claude://claude.ai/new?q=…&surface=chat` | 自動では取れないので、アプリに URL の貼り付け欄（クリップボードから貼るボタン付き）を出す。最初のメッセージで「最初の返答で URL を貼るよう案内して」と頼む |
+| Cowork | `claude://cowork/new?q=…` | チャットと同じ |
+
+- 作業フォルダは指定しない（Desktop 側で選ぶ）。
+- チャットを部署のプロジェクトの中で始めることはできない（Desktop のリンクにプロジェクトを指定する引数が無い）。
+- 目印は紐づいたら消える（`sessions.link_token`）。貼り付け欄を「あとで」で閉じても、Claude のメニューの「作業を確認する」から後で貼れる。
+
 ## セッションの種類による見た目
 
 | 種類 | 判定 | 見た目 |
 | --- | --- | --- |
-| Claude Code | `url` が `https://claude.ai/code/…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
+| Claude Code | `url` が `https://claude.ai/code/…`・`claude://code/…`・`claude://resume…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
 | Claude（チャット） | `url` が上記以外の claude.ai の URL（`/chat/…` など） | 装飾なし。机はノートパソコン |
 | Cowork | `url` が `https://claude.ai/cowork/…` | 作業着（紺に黄色の反射ライン） |
-| 未紐づけ | `url` なし | 装飾なし |
+| 未紐づけ | `url` なし | 作成時に選んだ種類（`sessions.kind`）の見た目。種類が無ければ装飾なし |
 
 Claude Code と URL の両方に当てはまるときは Claude Code を優先する。体の色は Claude ごとにランダム。
 
@@ -129,7 +145,7 @@ product_costs（費用）・product_sales（売上実績）
   - 「＋ プロダクトを追加」で作成、プロダクトを押すと詳細（詳細・URL・目標売上・費用合計・売上合計、編集・削除）。
   - 費用合計・売上合計を押すと内訳。行は1行ずつ追加・編集・削除し、操作のたびに保存する。
   - DB に繋がらない（モック表示の）ときは保存できない。
-- 部署カードの ⋯ → 「部署の詳細をみる」で、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
+- 部署カードの部署名を押すと部署の詳細として、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
 - 部署メニューの「セッションを増やす」で、名前を付けて Claude を追加する（体の色はランダム）。Claude のメニュー → 「名前を変更」で名前を変えられる。
@@ -138,9 +154,10 @@ product_costs（費用）・product_sales（売上実績）
 - Claude（部屋のアバター、または部署カードの Claude の一覧）を押すとメニュー → 「作業を確認する」で、その Claude に紐づいた chat/cowork のセッションを Claude Desktop で開く。
   - 未紐づけなら部署のプロジェクトを Claude Desktop で開き、アプリに URL の入力欄を出す。そこで始めたチャット（Cowork ならタスク）の URL を貼ると `sessions.url` に保存して開く。
   - 部署のプロジェクトも未紐づけなら、先にプロジェクトの紐づけ（上と同じ）をしてから、続けてセッションの紐づけに進む。
-- 部署カードの ⋯ → 「セッションを増やす」で、空席に Claude が座ってすぐ働き始める（1部署10席まで）。
-- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。横2列で、空いている区画に下へ増えていく。
-- 部署カードの ⋯ → 「部署を削除」で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
+- 部署カードの「＋ セッションを追加」で、空席に Claude が座る（1部署10席まで。満席ならボタンが押せなくなる）。
+- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。縦2段で、空いている区画に左の列から上・下の順に入り、増えると右へ伸びる（部署カードも同じ順に並ぶ）。
+- 部署カードの左上の ⠿ をドラッグする（または ⠿ にフォーカスして ← → キー）と部署を並び替えられる。フロアの部屋も同じ順（左の列から上・下）に置き直す。
+- 部署カードの右上の × で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
 - オフィスの表示枠は最大で2×2部署分。それより大きいときは、マウスホイール／トラックパッドの2本指スワイプで表示位置を動かす（端まで来たらページがスクロール）。細いスクロールバーで今の位置がわかる。
 - 部署名は部署カードの ✎ から変更できる（Enter で保存、Esc で取り消し、外をクリックで保存）。
 
@@ -210,4 +227,4 @@ src/
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
-開発時は `window.__claudeCompany.scene`（シーン）と `window.__claudeCompany.cards`（部署カードの一覧）を触れます。
+開発時は `window.__claudeCompany.scene`（シーン）、`cards`（部署カードの一覧）、`dialogs`（メニューのダイアログ）を触れます。

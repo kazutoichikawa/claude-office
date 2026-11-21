@@ -1,7 +1,17 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeCodeOpenUrl, hookCandidates, isDesktopSessionId } from './sessionState';
+import {
+  claudeCodeOpenUrl,
+  createLinkToken,
+  desktopOpenUrl,
+  findLinkToken,
+  hookCandidates,
+  isDesktopSessionId,
+  linkMarker,
+  newSessionOpenUrl,
+  sessionKindOf,
+} from './sessionState';
 
 test('hookCandidates groups recent hooks by Claude Code session, newest first', () => {
   const logs = [
@@ -50,4 +60,44 @@ test('hookCandidates keeps the Desktop session id from any hook of that session'
   ]);
   assert.equal(list.length, 1);
   assert.equal(list[0].hostSessionId, 'local_x1');
+});
+
+test('linkMarker and findLinkToken round-trip; other text is ignored', () => {
+  const token = createLinkToken();
+  assert.match(token, /^[a-z0-9]{8}$/);
+  assert.equal(findLinkToken(`作業します\n\n${linkMarker(token)}`), token);
+  assert.equal(findLinkToken('[claude-company:ab]'), null);
+  assert.equal(findLinkToken('no marker'), null);
+  assert.equal(findLinkToken(undefined), null);
+});
+
+test('newSessionOpenUrl builds the Desktop deep link for each kind', () => {
+  const code = new URL(newSessionOpenUrl('code', { department: '企画部', name: 'Claude 2', token: 'abcd1234' }));
+  assert.equal(code.protocol + '//' + code.host + code.pathname, 'claude://code/new');
+  assert.match(code.searchParams.get('q')!, /企画部の「Claude 2」/);
+  assert.match(code.searchParams.get('q')!, /\[claude-company:abcd1234\]$/);
+
+  const chat = new URL(newSessionOpenUrl('chat', { department: '企画部', name: 'A' }));
+  assert.equal(chat.protocol + '//' + chat.host + chat.pathname, 'claude://claude.ai/new');
+  assert.equal(chat.searchParams.get('surface'), 'chat');
+  assert.match(chat.searchParams.get('q')!, /URL をコピーして、claude-company の画面に貼り付けてください/);
+
+  const cowork = new URL(newSessionOpenUrl('cowork', { department: '企画部', name: 'A' }));
+  assert.equal(cowork.protocol + '//' + cowork.host + cowork.pathname, 'claude://cowork/new');
+  assert.match(cowork.searchParams.get('q')!, /claude-company の画面に貼り付けてください/);
+});
+
+test('sessionKindOf: URL first, then Claude Code link, then the chosen kind', () => {
+  assert.equal(sessionKindOf({ url: 'claude://code/continue?session=local_abc' }), 'code');
+  assert.equal(sessionKindOf({ url: 'claude://resume?session=aaa' }), 'code');
+  assert.equal(sessionKindOf({ url: 'https://claude.ai/chat/x', kind: 'cowork' }), 'chat');
+  assert.equal(sessionKindOf({ kind: 'cowork' }), 'cowork');
+  assert.equal(sessionKindOf({ kind: 'chat' }), 'chat');
+  assert.equal(sessionKindOf({ kind: 'code' }), 'code');
+  assert.equal(sessionKindOf({}), 'none');
+});
+
+test('desktopOpenUrl opens claude:// links as they are and converts claude.ai links', () => {
+  assert.equal(desktopOpenUrl('claude://code/continue?session=local_a'), 'claude://code/continue?session=local_a');
+  assert.equal(desktopOpenUrl('https://claude.ai/chat/abc'), 'claude://claude.ai/chat/abc');
 });

@@ -1,17 +1,20 @@
 /** 1部署（1部屋）の席数 = 部署に置けるセッションの上限（画面・API で共通） */
 export const SEATS_PER_DEPARTMENT = 10;
 
-/** オフィスの横の部屋数。部署は左上から右・下の順に空いている場所へ置く */
-export const OFFICE_COLUMNS = 2;
+/** オフィスの縦の部屋数（段数）。部署は左の列から、上の段・下の段の順に空いている場所へ置き、増えると右へ伸びる */
+export const OFFICE_ROWS = 2;
 
 /** 新しい部署に順に割り当てる色 */
 export const DEPARTMENT_COLORS = ['#4aa3df', '#4fbf8f', '#f2b84b', '#e0705a', '#b06fd8', '#e86fa6', '#5fc6c1', '#c9a15b'];
 
-/** 空いている最初の区画（左上から右・下の順） */
+/** 並び順で i 番目（0 始まり）の部署の区画。左の列から、上の段・下の段の順 */
+export const cellOf = (i: number): { col: number; row: number } => ({ col: Math.floor(i / OFFICE_ROWS), row: i % OFFICE_ROWS });
+
+/** 空いている最初の区画（左の列から、上の段・下の段の順） */
 export function nextFreeCell(taken: { col: number; row: number }[]): { col: number; row: number } {
   const used = new Set(taken.map((t) => `${t.col},${t.row}`));
   for (let i = 0; ; i++) {
-    const cell = { col: i % OFFICE_COLUMNS, row: Math.floor(i / OFFICE_COLUMNS) };
+    const cell = cellOf(i);
     if (!used.has(`${cell.col},${cell.row}`)) return cell;
   }
 }
@@ -192,3 +195,13 @@ export function validateLedgerInput(raw: unknown, label: '費用項目' | '売�
 const yen = new Intl.NumberFormat('ja-JP');
 /** 120000 → ¥120,000 */
 export const formatYen = (n: number): string => `¥${yen.format(n)}`;
+
+/** 部署の並び順（部署 ID の配列）。今ある部署をちょうど1回ずつ含むこと */
+export function validateDepartmentOrder(raw: unknown, existingIds: string[]): Check<string[]> {
+  const bad: Check<string[]> = { ok: false, error: '部署の並び順が正しくありません。画面を読み込み直してください' };
+  if (!Array.isArray(raw) || raw.length !== existingIds.length || !raw.every((x) => typeof x === 'string')) return bad;
+  const ids = raw as string[];
+  const known = new Set(existingIds);
+  if (new Set(ids).size !== ids.length || !ids.every((id) => known.has(id))) return bad;
+  return { ok: true, value: ids };
+}

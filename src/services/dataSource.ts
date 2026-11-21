@@ -1,4 +1,5 @@
 import type { HookCandidate } from '../domain/sessionState';
+import type { NewSessionKind } from '../domain/types';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '../domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
 import { SCENARIOS } from '../domain/scenarios';
@@ -15,12 +16,14 @@ export interface CompanyDataSource {
   getProducts(): Promise<Product[]>;
   /** 部署を作る（位置・色・台本はサーバーが決める） */
   createDepartment(name: string): Promise<Department>;
+  /** 部署を並び替える（今ある部署の ID をすべて、新しい順に）。並び替え後の部署一覧を返す */
+  reorderDepartments(ids: string[]): Promise<Department[]>;
   /** 部署を削除する（その部署のセッションも消える） */
   deleteDepartment(departmentId: string): Promise<void>;
   /** 部署名を変更して、変更後の部署を返す */
   renameDepartment(id: string, name: string): Promise<Department>;
   /** 部署にセッション（Claude）を1つ追加して返す。title は Claude の名前、色はサーバーがランダムに決める */
-  createSession(departmentId: string, title: string): Promise<Session>;
+  createSession(departmentId: string, title: string, kind?: NewSessionKind): Promise<CreatedSession>;
   /** Claude の名前を変える */
   renameSession(sessionId: string, title: string): Promise<Session>;
   /** 部署に Claude プロジェクトを紐づける（https://claude.ai/… の URL）。紐づけ後の部署を返す */
@@ -47,6 +50,9 @@ export interface CompanyDataSource {
   deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<void>;
 }
 
+/** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く */
+export type CreatedSession = Session & { linkToken?: string };
+
 const PRODUCT_OFFLINE = 'API に接続できないため、プロダクトを保存できません';
 
 export class MockDataSource implements CompanyDataSource {
@@ -61,6 +67,11 @@ export class MockDataSource implements CompanyDataSource {
   }
 
   /** モックでは部屋を増やせない（オフィスの組み直しに保存が必要なため） */
+  /** モックでは並び替えられない（区画の置き直しに保存が必要なため） */
+  async reorderDepartments(): Promise<Department[]> {
+    throw new Error('API に接続できないため、部署を並び替えられません');
+  }
+
   async createDepartment(): Promise<Department> {
     throw new Error('API に接続できないため、部署を追加できません');
   }
@@ -73,8 +84,8 @@ export class MockDataSource implements CompanyDataSource {
   }
 
   /** モックは保存しない（再読み込みで消える） */
-  async createSession(departmentId: string, title: string): Promise<Session> {
-    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle' };
+  async createSession(departmentId: string, title: string, kind?: NewSessionKind): Promise<CreatedSession> {
+    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle', ...(kind ? { kind } : {}) };
   }
 
   /** モックは保存しない（再読み込みで元に戻る） */
@@ -156,11 +167,11 @@ export class HttpDataSource implements CompanyDataSource {
     });
   }
 
-  createSession(departmentId: string, title: string) {
-    return this.request<Session>('/sessions', {
+  createSession(departmentId: string, title: string, kind?: NewSessionKind) {
+    return this.request<CreatedSession>('/sessions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ departmentId, title }),
+      body: JSON.stringify({ departmentId, title, ...(kind ? { kind } : {}) }),
     });
   }
 
@@ -170,6 +181,14 @@ export class HttpDataSource implements CompanyDataSource {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
     }
+  }
+
+  reorderDepartments(ids: string[]) {
+    return this.request<Department[]>('/departments/order', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
   }
 
   createDepartment(name: string) {

@@ -1,5 +1,6 @@
-import { and, asc, count, eq, ilike, inArray, max } from 'drizzle-orm';
-import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
+import { and, asc, count, eq, ilike, inArray, max, sql } from 'drizzle-orm';
+import { cellOf } from '../src/domain/rules';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
 import { departments, productCosts, products, productSales, scenarios, sessions } from './db/schema';
 
@@ -10,7 +11,7 @@ const toDepartment = (d: typeof departments.$inferSelect): Department => ({
 });
 
 export async function listDepartments(): Promise<Department[]> {
-  const rows = await db.select().from(departments).orderBy(asc(departments.gridRow), asc(departments.gridCol));
+  const rows = await db.select().from(departments).orderBy(asc(departments.gridCol), asc(departments.gridRow));
   return rows.map(toDepartment);
 }
 
@@ -42,6 +43,21 @@ export async function deleteDepartment(id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * 部署を並び替える（ids の順に、左の列から上・下の区画へ置き直す）。並び替え後の部署一覧を返す。
+ * (grid_col, grid_row) の UNIQUE とぶつからないよう、先に全部を下へずらしてから置き直す
+ */
+export async function reorderDepartments(ids: string[]): Promise<Department[]> {
+  await db.transaction(async (tx) => {
+    await tx.update(departments).set({ gridRow: sql`${departments.gridRow} + 1000000` });
+    for (const [i, id] of ids.entries()) {
+      const { col, row } = cellOf(i);
+      await tx.update(departments).set({ gridCol: col, gridRow: row }).where(eq(departments.id, id));
+    }
+  });
+  return listDepartments();
+}
+
 /** 部署名を変更。部署が無ければ null */
 export async function renameDepartment(id: string, name: string): Promise<Department | null> {
   const [row] = await db.update(departments).set({ name }).where(eq(departments.id, id)).returning();
@@ -53,6 +69,7 @@ const toSession = (r: typeof sessions.$inferSelect): Session => ({
   claudeCodeConnected: r.lastHookAt !== null,
   ...(r.claudeCodeSessionId ? { claudeCodeSessionId: r.claudeCodeSessionId } : {}),
   ...(r.claudeDesktopSessionId ? { claudeDesktopSessionId: r.claudeDesktopSessionId } : {}),
+  ...(r.kind ? { kind: r.kind } : {}),
 });
 
 export async function listSessions(): Promise<Session[]> {
@@ -72,12 +89,38 @@ export async function countSessions(departmentId: string): Promise<number> {
 
 export async function createSession(input: {
   id?: string; title: string; color: string; departmentId: string; status?: SessionStatus; url?: string;
+  kind?: NewSessionKind; linkToken?: string;
 }): Promise<Session> {
   const [row] = await db
     .insert(sessions)
-    .values({ id: input.id, title: input.title, color: input.color, departmentId: input.departmentId, status: input.status, url: input.url })
+    .values({
+      id: input.id, title: input.title, color: input.color, departmentId: input.departmentId, status: input.status, url: input.url,
+      kind: input.kind, linkToken: input.linkToken,
+    })
     .returning();
   return toSession(row);
+}
+
+/** Code の紐づけ待ちの目印でセッションを探す */
+export async function findSessionByLinkToken(linkToken: string): Promise<Session | null> {
+  const [row] = await db.select().from(sessions).where(eq(sessions.linkToken, linkToken));
+  return row ? toSession(row) : null;
+}
+
+/**
+ * 作成した Code のセッションを、送信された Claude Code のセッションに結びつける。
+ * 連携（session_id・Desktop の ID・状態）と url を一度に設定し、目印を消す。無ければ null
+ */
+export async function completeCodeLink(
+  id: string,
+  link: { claudeCodeSessionId: string; claudeDesktopSessionId: string | null; url: string; status: SessionStatus },
+): Promise<Session | null> {
+  const [row] = await db
+    .update(sessions)
+    .set({ ...link, lastHookAt: new Date(), linkToken: null })
+    .where(eq(sessions.id, id))
+    .returning();
+  return row ? toSession(row) : null;
 }
 
 /** セッションに Claude（chat/cowork）のセッション URL を紐づける（null で解除）。無ければ null */
@@ -194,7 +237,7 @@ export async function listProducts(): Promise<Product[]> {
     .select({ p: products })
     .from(products)
     .innerJoin(departments, eq(products.departmentId, departments.id))
-    .orderBy(asc(departments.gridRow), asc(departments.gridCol), asc(products.sortOrder), asc(products.name));
+    .orderBy(asc(departments.gridCol), asc(departments.gridRow), asc(products.sortOrder), asc(products.name));
   const ledgers = await ledgersOf(rows.map((r) => r.p.id));
   return rows.map((r) => toProduct(r.p, ledgers));
 }

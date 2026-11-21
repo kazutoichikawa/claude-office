@@ -42,6 +42,9 @@ export type SessionStatus = 'idle' | 'processing' | 'awaiting_approval' | 'await
  */
 export type AgentState = SessionStatus | 'unlinked' | 'offline';
 
+/** 作成時に選ぶセッションの種類（Claude Desktop で始めるもの） */
+export type NewSessionKind = 'code' | 'chat' | 'cowork';
+
 /** Claude のセッション。部署の子（多対1）。1セッション = 部署の席に座る Claude 1体 */
 export interface Session {
   id: string;
@@ -55,6 +58,8 @@ export interface Session {
   url?: string;
   /** Claude Code のフックのイベントを受け取ったことがあるか（= Claude Code と連携済み） */
   claudeCodeConnected?: boolean;
+  /** 作成時に選んだ種類（紐づく前の見た目に使う） */
+  kind?: NewSessionKind;
   /** 連携した Claude Code のセッション ID（フックの session_id） */
   claudeCodeSessionId?: string;
   /** Claude Desktop 側の Code セッション ID（local_…）。あれば Desktop のそのセッションを直接開ける */

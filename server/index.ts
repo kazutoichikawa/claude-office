@@ -5,9 +5,9 @@ import { streamSSE } from 'hono/streaming';
 import { EventEmitter } from 'node:events';
 import { pool, redactedUrl } from './db/client';
 import * as repo from './repository';
-import type { LedgerKind, ProductInput, SessionStatus } from '../src/domain/types';
-import { hookCandidates, stateFromHook, type HookInput, isDesktopSessionId } from '../src/domain/sessionState';
-import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName, validateLedgerInput, validateProductInput } from '../src/domain/rules';
+import type { LedgerKind, NewSessionKind, ProductInput, Session, SessionStatus } from '../src/domain/types';
+import { claudeCodeOpenUrl, createLinkToken, findLinkToken, hookCandidates, stateFromHook, type HookInput, isDesktopSessionId } from '../src/domain/sessionState';
+import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName, validateDepartmentOrder, validateLedgerInput, validateProductInput } from '../src/domain/rules';
 
 const app = new Hono().basePath('/api');
 app.use(logger());
@@ -69,6 +69,15 @@ app.post('/departments', async (c) => {
 app.delete('/departments/:id', async (c) =>
   (await repo.deleteDepartment(c.req.param('id'))) ? c.body(null, 204) : c.json({ error: '部署が見つかりません' }, 404),
 );
+
+/** 部署の並び替え { ids }（今ある部署の ID をすべて、新しい順に）。左の列から上・下の区画へ置き直し、部署一覧を返す */
+app.put('/departments/order', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const existing = await repo.listDepartments();
+  const check = validateDepartmentOrder(body?.ids, existing.map((d) => d.id));
+  if (!check.ok) return c.json({ error: check.error }, 400);
+  return c.json(await repo.reorderDepartments(check.value));
+});
 
 /** 部署名の変更 { name } */
 app.patch('/departments/:id', async (c) => {
@@ -145,9 +154,13 @@ app.delete('/products/:id/:kind/:rowId', async (c) => {
 app.get('/sessions', async (c) => c.json(await repo.listSessions()));
 
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];
+const NEW_SESSION_KINDS: NewSessionKind[] = ['code', 'chat', 'cowork'];
 
 /** 画面へのお知らせ（Server-Sent Events で配る） */
-export type LiveEvent = { type: 'session-status'; sessionId: string; status: SessionStatus; claudeDesktopSessionId?: string };
+export type LiveEvent =
+  | { type: 'session-status'; sessionId: string; status: SessionStatus; claudeDesktopSessionId?: string }
+  /** 作成した Code のセッションが、送信された Claude Code のセッションに結びついた（url なども変わる） */
+  | { type: 'session-linked'; session: Session };
 const hub = new EventEmitter();
 hub.setMaxListeners(0);
 const publish = (e: LiveEvent) => hub.emit('event', e);
@@ -224,6 +237,23 @@ app.post('/hooks', async (c) => {
     : typeof h.session_id === 'string'
       ? ((await repo.findSessionByClaudeCodeSessionId(h.session_id)) ?? (await repo.findSessionByClaudeSessionId(h.session_id)))
       : null;
+  // 作成した Code のセッション：最初のメッセージの目印 [claude-company:<token>] で結びつける
+  if (!session && typeof h.session_id === 'string') {
+    const token = findLinkToken((h as { prompt?: unknown }).prompt);
+    const pending = token ? await repo.findSessionByLinkToken(token) : null;
+    if (pending) {
+      const url = claudeCodeOpenUrl({ claudeCodeSessionId: h.session_id, claudeDesktopSessionId: host })!;
+      const linked = await repo.completeCodeLink(pending.id, {
+        claudeCodeSessionId: h.session_id,
+        claudeDesktopSessionId: host ?? null,
+        url,
+        status,
+      });
+      logHook(h, status, pending.id, host);
+      if (linked) publish({ type: 'session-linked', session: linked });
+      return c.json({ matched: pending.id, status, linked: true }, 202);
+    }
+  }
   logHook(h, status, session?.id ?? null, host);
   if (!session) return c.json({ matched: null, status }, 202);
   await repo.setSessionStatus(session.id, status, host);
@@ -259,7 +289,14 @@ app.post('/sessions', async (c) => {
   if ((await repo.countSessions(body.departmentId)) >= SEATS_PER_DEPARTMENT) {
     return c.json({ error: `この部署は満席です（${SEATS_PER_DEPARTMENT}席）` }, 409);
   }
-  return c.json(await repo.createSession(body), 201);
+  // 種類（任意）。Code なら、送信されたセッションと結びつける目印を発行する
+  const kind: NewSessionKind | undefined = body.kind;
+  if (kind !== undefined && !NEW_SESSION_KINDS.includes(kind)) {
+    return c.json({ error: `kind は ${NEW_SESSION_KINDS.join(' / ')} のいずれか` }, 400);
+  }
+  const linkToken = kind === 'code' && !body.url ? createLinkToken() : undefined;
+  const session = await repo.createSession({ ...body, kind, linkToken });
+  return c.json(linkToken ? { ...session, linkToken } : session, 201);
 });
 
 /** Claude の名前の変更 { title } */

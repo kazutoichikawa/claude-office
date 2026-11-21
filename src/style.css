@@ -46,7 +46,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zn{display:flex;align-items:baseline;gap:8px}
 .zn b{font-size:14px;display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .zcode{font-style:normal}
-.zname{overflow-wrap:anywhere}
+.zname{overflow-wrap:anywhere;border:0;background:transparent;color:inherit;font:inherit;padding:0;text-align:left;cursor:pointer;border-radius:4px}
+.zname:hover{text-decoration:underline;text-underline-offset:3px}
+.zagents+.padd{margin-top:8px}
+.padd:disabled{cursor:not-allowed;opacity:.55}
+.padd:disabled:hover{background:transparent;color:var(--sub);border-color:var(--line)}
 .zedit{border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:12px;line-height:1;padding:3px 5px;border-radius:5px}
 .zedit:hover{color:var(--ink);background:var(--panel2)}
 .zinput{font:inherit;font-size:14px;font-weight:700;width:10em;max-width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--acc);border-radius:6px;padding:2px 6px}
@@ -55,8 +59,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zerr{flex-basis:100%;color:#ff9a8a;font-size:12px;font-weight:400}
 .zerr:empty{display:none}
 .zcount{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
-.zmore{flex:none;align-self:center;border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:16px;font-weight:700;line-height:1;padding:2px 6px;margin-right:-6px;border-radius:6px}
-.zmore:hover,.zmore[aria-expanded=true]{color:var(--ink);background:var(--panel2)}
+.zgrip{flex:none;align-self:center;border:0;background:transparent;color:var(--sub);cursor:grab;font:inherit;font-size:14px;line-height:1;padding:3px 4px;margin-left:-6px;border-radius:5px}
+.zgrip:hover{color:var(--ink);background:var(--panel2)}
+.zgrip:active{cursor:grabbing}
+.zc.dragging{opacity:.45}
+.zc.drop-before{box-shadow:-4px 0 0 -1px var(--acc)}
+.zc.drop-after{box-shadow:4px 0 0 -1px var(--acc)}
+.zones.busy .zgrip{cursor:progress;opacity:.5}
+.zdel{flex:none;align-self:flex-start;border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:16px;line-height:1;padding:2px 6px;margin:-2px -6px 0 0;border-radius:6px}
+.zdel:hover{color:#ff9a8a;background:var(--panel2)}
 .zagents{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .zagent{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:12px;line-height:1;padding:5px 10px 5px 8px;border-radius:999px;cursor:pointer}
 .zagent:hover{background:#39407a}
@@ -127,6 +138,16 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .dlabel{font-weight:600}
 .dsub{color:var(--sub);font-size:12px;overflow-wrap:anywhere}
 .dsub.dpre{white-space:pre-line}
+.dkinds{border:0;margin:0;padding:0;display:grid;gap:6px}
+.dkinds legend{padding:0;margin-bottom:4px}
+.dkind{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 12px;cursor:pointer}
+.dkind:has(input:checked){border-color:var(--acc);background:#2f3570}
+.dkind input{accent-color:var(--acc);margin:0}
+.dpaste{align-self:flex-start;margin-top:4px;font-size:12px;padding:6px 10px}
+.dlinkbtn{align-self:flex-start;font-size:12px;padding:6px 10px}
+.dwait{animation:dwaitpulse 1.6s ease-in-out infinite}
+@keyframes dwaitpulse{50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.dwait{animation:none}}
 .derr{margin:0;color:#ff9a8a;font-size:12px}
 .dform{display:flex;flex-direction:column;gap:10px}
 .dlead{margin:0;font-size:13px;line-height:1.6;color:var(--ink)}
