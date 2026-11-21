@@ -22,9 +22,13 @@ export type RenameHandler = (zoneId: string, name: string) => Promise<{ ok: true
 
 interface Card { req: HTMLElement; count: HTMLElement; name: HTMLElement; edit: HTMLButtonElement; more: HTMLButtonElement; agents: HTMLUListElement }
 
-/** キャンバス下の部署カード。部署名は ✎ から変更、⋯ でメニュー */
+/** キャンバス下の部署カード。部署名は ✎ から変更、⋯ でメニュー。部署が増減したら render で描き直す */
 export class ZoneCards {
   private cards = new Map<string, Card>();
+  /** 部署ごとの依頼文（描き直しても消えないように覚えておく） */
+  private requests = new Map<string, string>();
+  /** 一覧の最後の「部署を追加」。描き直しても同じボタンを使い、フォーカスを失わないようにする */
+  private readonly addButton: HTMLButtonElement;
 
   constructor(
     zones: ZoneLayout[],
@@ -33,9 +37,22 @@ export class ZoneCards {
     private readonly onAgent: (agentId: string, opener: HTMLElement) => void,
     onAddDepartment: (opener: HTMLElement) => void,
   ) {
+    const add = el('button', 'zc zadd');
+    add.type = 'button';
+    add.setAttribute('aria-haspopup', 'dialog');
+    add.append(el('span', 'zaddicon', '＋'), el('span', undefined, '部署を追加'));
+    add.onclick = () => onAddDepartment(add);
+    this.addButton = add;
+    this.render(zones);
+  }
+
+  /** 部署の一覧からカードを作り直す。人数・Claude の一覧は呼び出し側が setCount / setAgents で入れ直す */
+  render(zones: ZoneLayout[]): void {
     const root = $('zones');
-    root.replaceChildren();
-    for (const z of zones) {
+    this.cards.clear();
+    const ids = new Set(zones.map((z) => z.dept.id));
+    for (const id of [...this.requests.keys()]) if (!ids.has(id)) this.requests.delete(id);
+    const cards = zones.map((z) => {
       const card = el('div', 'zc');
       card.style.setProperty('--zc', z.dept.color);
       const head = el('div', 'zn');
@@ -59,16 +76,15 @@ export class ZoneCards {
       const agents = el('ul', 'zagents');
       agents.setAttribute('aria-label', `${z.dept.name}の Claude`);
       card.append(head, req, agents);
-      root.append(card);
       this.cards.set(z.dept.id, { req, count, name, edit, more, agents });
-    }
-    // 一覧の最後に「部署を追加」
-    const add = el('button', 'zc zadd');
-    add.type = 'button';
-    add.setAttribute('aria-haspopup', 'dialog');
-    add.append(el('span', 'zaddicon', '＋'), el('span', undefined, '部署を追加'));
-    add.onclick = () => onAddDepartment(add);
-    root.append(add);
+      const text = this.requests.get(z.dept.id);
+      if (text !== undefined) this.setRequest(z.dept.id, text);
+      return card;
+    });
+    // 「部署を追加」は外さずに、その前のカードだけ入れ替える（押した直後のフォーカスを保つ）
+    while (root.firstChild && root.firstChild !== this.addButton) root.firstChild.remove();
+    if (!this.addButton.isConnected) root.append(this.addButton);
+    this.addButton.before(...cards);
   }
 
   private beginEdit(zoneId: string): void {
@@ -174,6 +190,7 @@ export class ZoneCards {
   }
 
   setRequest(zoneId: string, text: string): void {
+    this.requests.set(zoneId, text);
     const c = this.cards.get(zoneId);
     if (c) c.req.textContent = `依頼:「${text}」`;
   }

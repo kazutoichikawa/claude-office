@@ -57,6 +57,31 @@ export class OfficeScene extends Phaser.Scene {
     this.frameListeners.forEach((fn) => fn(this));
   }
 
+  /**
+   * 部署の追加・削除のあと、オフィスをその場で組み直す（ページの読み込み直しはしない）。
+   * 残る部署の Claude は同じ席のまま新しい部屋の位置へ移し、無くなった部署の Claude は退席させる。
+   */
+  setWorld(world: WorldLayout): void {
+    this.world = world;
+    this.room.setWorld(world);
+    for (const a of [...this.agents.values()]) {
+      const z = this.zone(a.zoneId);
+      if (!z) {
+        this.removeAgent(a.id);
+        continue;
+      }
+      const st = SEATS[a.seat];
+      a.x = z.ox + st.x + SEAT_OFFSET_X;
+      a.y = z.oy + SEAT_Y + st.dy;
+    }
+    const { width, height } = world.view;
+    this.scale.setGameSize(width, height);
+    this.scale.refresh(); // 表示枠（#stage）の縦横比が変わったので、キャンバスを枠に合わせ直す
+    this.cameras.main.setSize(width, height);
+    this.cameras.main.setBounds(0, 0, world.width, world.height);
+    this.scrollBy(0, 0); // 表示枠をオフィスの内側に収め直す
+  }
+
   /** 毎フレーム呼ばれる（DOM オーバーレイの位置同期などに使う） */
   onFrame(fn: (scene: OfficeScene) => void): () => void {
     this.frameListeners.add(fn);

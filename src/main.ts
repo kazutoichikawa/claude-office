@@ -7,17 +7,19 @@ import { Overlay } from './ui/Overlay';
 import { ZoneCards, renderProducts, setActiveCount } from './ui/Panels';
 import { OfficeDialogs } from './ui/OfficeDialogs';
 import { attachScrollControls } from './ui/scrollControls';
-import type { Session } from './domain/types';
+import type { Department, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
 import { agentStateOf, sessionKindOf } from './domain/sessionState';
 import { bus } from './core/EventBus';
 
 async function main(): Promise<void> {
-  const { departments, sessions: loadedSessions, scenarios, products, source, fallback } = await loadData();
-  const sessions: Session[] = [...loadedSessions];
+  const { departments: loadedDepartments, sessions: loadedSessions, scenarios, products: loadedProducts, source, fallback } = await loadData();
+  let departments: Department[] = [...loadedDepartments];
+  let sessions: Session[] = [...loadedSessions];
+  let products: Product[] = [...loadedProducts];
   const scenarioById = new Map(scenarios.map((s) => [s.id, s]));
 
-  const world = computeWorld(departments);
+  let world = computeWorld(departments);
   const stage = document.getElementById('stage')!;
   stage.style.aspectRatio = `${world.view.width} / ${world.view.height}`;
 
@@ -56,6 +58,22 @@ async function main(): Promise<void> {
     cards.setAgents(zoneId, agents.map((a) => ({ id: a.id, name: a.name, state: agentStateOf(sessionOf(a.sessionId)) })));
     setActiveCount(scene.agents.size);
   };
+  /**
+   * 部署の追加・削除のあと、ページを読み込み直さずにオフィスを組み直す。
+   * キャンバス（部屋・Claude の位置）、看板、部署カード、プロダクト一覧を新しい部署の並びで描き直す。
+   */
+  const relayout = (next: Department[]) => {
+    // サーバーと同じ並び（上の行から、左の列から）
+    departments = [...next].sort((a, b) => a.row - b.row || a.col - b.col);
+    world = computeWorld(departments);
+    stage.style.aspectRatio = `${world.view.width} / ${world.view.height}`;
+    scene.setWorld(world); // 無くなった部署の Claude はここで退席する
+    overlay.relayout();
+    cards.render(world.zones);
+    renderProducts(products, world.zones);
+    world.zones.forEach((z) => refreshZone(z.dept.id));
+  };
+
   bus.on('agent:added', ({ zoneId }) => refreshZone(zoneId));
   bus.on('agent:removed', ({ zoneId }) => refreshZone(zoneId));
   world.zones.forEach((z) => refreshZone(z.dept.id));
@@ -124,12 +142,11 @@ async function main(): Promise<void> {
       const name = scene.zone(zoneId)?.dept.name ?? '';
       try {
         await source.deleteDepartment(zoneId);
-        try {
-          sessionStorage.setItem(FOCUS_KEY, JSON.stringify({ message: `部署「${name}」を削除しました` }));
-        } catch {
-          /* お知らせが出なくても削除はできている */
-        }
-        window.location.reload();
+        // サーバーでは部署のセッションも消えているので、画面のデータからも外す
+        sessions = sessions.filter((s) => s.departmentId !== zoneId);
+        products = products.filter((p) => p.departmentId !== zoneId);
+        relayout(departments.filter((d) => d.id !== zoneId));
+        overlay.toast(`部署「${name}」を削除しました`);
         return { ok: true };
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : '部署を削除できませんでした' };
@@ -138,12 +155,9 @@ async function main(): Promise<void> {
     createDepartment: async (name) => {
       try {
         const dept = await source.createDepartment(name);
-        try {
-          sessionStorage.setItem(FOCUS_KEY, JSON.stringify({ id: dept.id, message: `部署「${dept.name}」を追加しました` }));
-        } catch {
-          /* 移動できなくても追加はできている */
-        }
-        window.location.reload();
+        relayout([...departments, dept]);
+        scene.scrollToZone(dept.id);
+        overlay.toast(`部署「${dept.name}」を追加しました`);
         return { ok: true };
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : '部署を追加できませんでした' };
@@ -227,21 +241,6 @@ async function main(): Promise<void> {
       sessions[i] = { ...sessions[i], status, claudeCodeConnected: true };
       syncState(sessionId);
     });
-  }
-
-  // 部署の追加 → 保存してオフィスを組み直す（読み込み直して、新しい部署へ移動）
-  /** 読み込み直したあとに出すお知らせ（と移動先の部署） */
-  const FOCUS_KEY = 'claude-company:after-reload';
-  try {
-    const raw = sessionStorage.getItem(FOCUS_KEY);
-    if (raw) {
-      sessionStorage.removeItem(FOCUS_KEY);
-      const { id, message } = JSON.parse(raw) as { id?: string; message: string };
-      if (id) scene.scrollToZone(id);
-      overlay.toast(message);
-    }
-  } catch {
-    /* sessionStorage が使えない環境では移動しない */
   }
 }
 

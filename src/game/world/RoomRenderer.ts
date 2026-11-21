@@ -20,7 +20,12 @@ const CHECK: [number, number][] = [[0, 1], [1, 2], [2, 1], [3, 0]];
  * 元HTMLの drawWorld / drawZone / drawHighlight の移植。
  */
 export class RoomRenderer {
-  constructor(private readonly g: G, private readonly world: WorldLayout) {}
+  constructor(private readonly g: G, private world: WorldLayout) {}
+
+  /** 部署の増減でオフィスの形が変わったときに差し替える */
+  setWorld(world: WorldLayout): void {
+    this.world = world;
+  }
 
   private R(x: number, y: number, w: number, h: number, col: string, a = 1): void {
     this.g.fillStyle(hex(col), a);

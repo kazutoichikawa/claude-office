@@ -27,11 +27,23 @@ export class Overlay {
 
   constructor(private readonly root: HTMLElement, wrap: HTMLElement, private readonly scene: OfficeScene) {
     this.toastEl = root.querySelector('#toast')!;
-    const { width } = scene.world.view;
-    new ResizeObserver(() => wrap.style.setProperty('--u', (wrap.clientWidth / width).toFixed(3))).observe(wrap);
+    this.updateUnit = () => wrap.style.setProperty('--u', (wrap.clientWidth / this.scene.world.view.width).toFixed(3));
+    new ResizeObserver(this.updateUnit).observe(wrap);
     this.scrollbars = this.mountScrollbars();
     this.mountZoneLabels();
     scene.onFrame(() => this.sync());
+  }
+
+  private readonly updateUnit: () => void;
+
+  /** 部署の増減でオフィスの形が変わったあとに、看板と文字の大きさを組み直す */
+  relayout(): void {
+    this.zoneLabels.forEach((l) => l.el.remove());
+    this.zoneLabels = [];
+    this.zoneNames.clear();
+    this.mountZoneLabels();
+    this.updateUnit();
+    this.sync();
   }
 
   /** オフィス全体の座標 → 表示枠の中の位置（%）。表示枠のスクロール分をずらす */
@@ -81,8 +93,9 @@ export class Overlay {
       const name = document.createTextNode(z.dept.name);
       this.zoneNames.set(z.dept.id, name);
       lb.append(code, name);
-      this.root.append(lb);
     }
+    // 名札・吹き出しより下に重なるよう、スクロールバーのすぐ後ろに並べる
+    this.scrollbars.h.track.after(...this.zoneLabels.map((l) => l.el));
   }
 
   private ensure(agent: Agent): AgentUI {
