@@ -27,7 +27,7 @@ export class Overlay {
 
   constructor(private readonly root: HTMLElement, wrap: HTMLElement, private readonly scene: OfficeScene) {
     this.toastEl = root.querySelector('#toast')!;
-    this.updateUnit = () => wrap.style.setProperty('--u', (wrap.clientWidth / this.scene.world.view.width).toFixed(3));
+    this.updateUnit = () => wrap.style.setProperty('--u', ((wrap.clientWidth / this.scene.world.view.width) * this.scene.zoom).toFixed(3));
     new ResizeObserver(this.updateUnit).observe(wrap);
     this.scrollbars = this.mountScrollbars();
     this.mountZoneLabels();
@@ -48,7 +48,7 @@ export class Overlay {
 
   /** オフィス全体の座標 → 表示枠の中の位置（%）。表示枠のスクロール分をずらす */
   private pct(x: number, y: number): { left: string; top: string } {
-    const { width, height } = this.scene.world.view;
+    const { width, height } = this.scene.visibleSize;
     const s = this.scene.scrollPos;
     return { left: `${(((x - s.x) / width) * 100).toFixed(2)}%`, top: `${(((y - s.y) / height) * 100).toFixed(2)}%` };
   }
@@ -67,7 +67,8 @@ export class Overlay {
   }
 
   private syncScrollbars(): void {
-    const { width: W, height: H, view } = this.scene.world;
+    const { width: W, height: H } = this.scene.world;
+    const view = this.scene.visibleSize;
     const s = this.scene.scrollPos;
     const { v, h } = this.scrollbars;
     v.track.hidden = H <= view.height;
@@ -143,7 +144,13 @@ export class Overlay {
     });
     for (const l of this.zoneLabels) Object.assign(l.el.style, this.pct(l.x, l.y));
     this.syncScrollbars();
+    if (this.scene.zoom !== this.lastZoom) {
+      this.lastZoom = this.scene.zoom;
+      this.updateUnit(); // 拡大率に合わせて文字の大きさも変える
+    }
   }
+
+  private lastZoom = 1;
 
   /** 名札の名前を変える */
   setAgentName(agent: Agent): void {

@@ -45,8 +45,8 @@ export class OfficeScene extends Phaser.Scene {
 
   create(): void {
     this.room = new RoomRenderer(this.add.graphics().setDepth(0), this.world);
-    // オフィス全体を動ける範囲にして、表示枠（カメラ）だけを動かす
-    this.cameras.main.setBounds(0, 0, this.world.width, this.world.height);
+    // 表示枠（カメラ）だけを動かす。原点を左上にして scrollX/Y＝表示枠の左上にする（範囲は scrollBy で自前で制限）
+    this.cameras.main.setOrigin(0, 0);
     this.onReady?.(this);
   }
 
@@ -78,7 +78,7 @@ export class OfficeScene extends Phaser.Scene {
     this.scale.setGameSize(width, height);
     this.scale.refresh(); // 表示枠（#stage）の縦横比が変わったので、キャンバスを枠に合わせ直す
     this.cameras.main.setSize(width, height);
-    this.cameras.main.setBounds(0, 0, world.width, world.height);
+    this.cameras.main.setZoom(Phaser.Math.Clamp(this.zoom, this.minZoom, OfficeScene.MAX_ZOOM));
     this.scrollBy(0, 0); // 表示枠をオフィスの内側に収め直す
   }
 
@@ -94,13 +94,50 @@ export class OfficeScene extends Phaser.Scene {
     return { x: cam.scrollX, y: cam.scrollY };
   }
 
+  static readonly MAX_ZOOM = 4;
+
+  /** 拡大率（1＝標準） */
+  get zoom(): number {
+    return this.cameras.main.zoom;
+  }
+
+  /** 縮小の下限：オフィス全体が表示枠に収まるまで（標準より広い場合のみ縮小できる） */
+  get minZoom(): number {
+    const { width, height, view } = this.world;
+    return Math.min(1, view.width / width, view.height / height);
+  }
+
+  /** 表示枠に映るオフィスの広さ（ドット） */
+  get visibleSize(): { width: number; height: number } {
+    const z = this.zoom;
+    return { width: this.world.view.width / z, height: this.world.view.height / z };
+  }
+
+  /**
+   * 拡大率を変える。(fx, fy) は表示枠の中の基準点（0〜1）で、その点の下にあるものが動かないように拡縮する。
+   */
+  zoomTo(zoom: number, fx = 0.5, fy = 0.5): void {
+    const cam = this.cameras.main;
+    const next = Phaser.Math.Clamp(zoom, this.minZoom, OfficeScene.MAX_ZOOM);
+    if (next === cam.zoom) return;
+    const before = this.visibleSize;
+    const wx = cam.scrollX + fx * before.width;
+    const wy = cam.scrollY + fy * before.height;
+    cam.setZoom(next);
+    const after = this.visibleSize;
+    cam.setScroll(wx - fx * after.width, wy - fy * after.height);
+    this.scrollBy(0, 0);
+  }
+
   /** 表示枠を動かす（オフィスの外には出ない）。実際に動いた量を返す */
   scrollBy(dx: number, dy: number): { dx: number; dy: number } {
     const cam = this.cameras.main;
     const before = { x: cam.scrollX, y: cam.scrollY };
-    const maxX = Math.max(0, this.world.width - this.world.view.width);
-    const maxY = Math.max(0, this.world.height - this.world.view.height);
-    cam.setScroll(Phaser.Math.Clamp(cam.scrollX + dx, 0, maxX), Phaser.Math.Clamp(cam.scrollY + dy, 0, maxY));
+    const { width: vw, height: vh } = this.visibleSize;
+    // オフィスが表示枠より小さい向きは中央に置く
+    const clamp = (v: number, size: number, total: number) =>
+      total <= size ? (total - size) / 2 : Phaser.Math.Clamp(v, 0, total - size);
+    cam.setScroll(clamp(cam.scrollX + dx, vw, this.world.width), clamp(cam.scrollY + dy, vh, this.world.height));
     return { dx: cam.scrollX - before.x, dy: cam.scrollY - before.y };
   }
 
