@@ -55,6 +55,10 @@ export interface Session {
   url?: string;
   /** Claude Code のフックのイベントを受け取ったことがあるか（= Claude Code と連携済み） */
   claudeCodeConnected?: boolean;
+  /** 連携した Claude Code のセッション ID（フックの session_id） */
+  claudeCodeSessionId?: string;
+  /** Claude Desktop 側の Code セッション ID（local_…）。あれば Desktop のそのセッションを直接開ける */
+  claudeDesktopSessionId?: string;
 }
 
 /** プロダクトの費用・売上実績の1行 */

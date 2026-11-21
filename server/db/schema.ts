@@ -48,6 +48,10 @@ export const sessions = pgTable(
     url: text('url'),
     /** Claude Code のフックのイベントを最後に受け取った時刻。null なら Claude Code と未連携 */
     lastHookAt: timestamp('last_hook_at', { withTimezone: true }),
+    /** Claude Desktop 側の Code セッション ID（local_…）。Desktop のセッションを直接開くのに使う */
+    claudeDesktopSessionId: text('claude_desktop_session_id'),
+    /** 連携した Claude Code のセッション ID（フックの session_id）。このセッション宛てのフックで状態が変わる */
+    claudeCodeSessionId: text('claude_code_session_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -55,6 +59,7 @@ export const sessions = pgTable(
       .onDelete('cascade'),
     index('sessions_department_id_idx').on(t.departmentId),
     unique('sessions_url_key').on(t.url),
+    unique('sessions_claude_code_session_id_key').on(t.claudeCodeSessionId),
     check('sessions_title_check', sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(CLAUDE_NAME_MAX))}`),
     check('sessions_status_check', sql`${t.status} IN ('idle', 'processing', 'awaiting_approval', 'awaiting_input')`),
   ],

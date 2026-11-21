@@ -51,6 +51,8 @@ export async function renameDepartment(id: string, name: string): Promise<Depart
 const toSession = (r: typeof sessions.$inferSelect): Session => ({
   id: r.id, title: r.title, color: r.color, departmentId: r.departmentId, status: r.status, ...(r.url ? { url: r.url } : {}),
   claudeCodeConnected: r.lastHookAt !== null,
+  ...(r.claudeCodeSessionId ? { claudeCodeSessionId: r.claudeCodeSessionId } : {}),
+  ...(r.claudeDesktopSessionId ? { claudeDesktopSessionId: r.claudeDesktopSessionId } : {}),
 });
 
 export async function listSessions(): Promise<Session[]> {
@@ -107,9 +109,33 @@ export async function findSessionByClaudeSessionId(claudeSessionId: string): Pro
   return row ? toSession(row) : null;
 }
 
+/** Claude Code のセッション ID（フックの session_id）で連携したセッションを探す */
+export async function findSessionByClaudeCodeSessionId(claudeCodeSessionId: string): Promise<Session | null> {
+  const [row] = await db.select().from(sessions).where(eq(sessions.claudeCodeSessionId, claudeCodeSessionId));
+  return row ? toSession(row) : null;
+}
+
+/**
+ * Claude Code のセッションと連携する（status は連携時点の状態）。null で解除し、未連携に戻す。
+ * セッションが無ければ null
+ */
+export async function linkClaudeCode(
+  id: string,
+  claudeCodeSessionId: string | null,
+  status: SessionStatus,
+  claudeDesktopSessionId: string | null = null,
+): Promise<Session | null> {
+  const set = claudeCodeSessionId
+    ? { claudeCodeSessionId, claudeDesktopSessionId, status, lastHookAt: new Date() }
+    : { claudeCodeSessionId: null, claudeDesktopSessionId: null, status: 'idle' as const, lastHookAt: null };
+  const [row] = await db.update(sessions).set(set).where(eq(sessions.id, id)).returning();
+  return row ? toSession(row) : null;
+}
+
 /** フックで状態を更新し、受け取った時刻（= Claude Code と連携済みの印）を記録する */
-export async function setSessionStatus(id: string, status: SessionStatus): Promise<Session | null> {
-  const [row] = await db.update(sessions).set({ status, lastHookAt: new Date() }).where(eq(sessions.id, id)).returning();
+export async function setSessionStatus(id: string, status: SessionStatus, claudeDesktopSessionId?: string): Promise<Session | null> {
+  const set = { status, lastHookAt: new Date(), ...(claudeDesktopSessionId ? { claudeDesktopSessionId } : {}) };
+  const [row] = await db.update(sessions).set(set).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
 }
 

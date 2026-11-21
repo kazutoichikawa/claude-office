@@ -18,9 +18,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .av{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center}
 .tag{display:inline-flex;align-items:center;gap:4px;background:rgba(18,21,46,.9);color:#fff;font-size:max(9px,calc(5.4px*var(--u,2)));line-height:1;padding:3px 7px 3px 5px;border-radius:999px;white-space:nowrap}
 .tag .dot{width:6px;height:6px}
-.em{display:none;position:relative;font-size:max(11px,calc(8px*var(--u,2)));line-height:1.25;background:#fff;border-radius:10px;padding:1px 5px;margin-bottom:4px}
+.em{display:none;position:relative;pointer-events:auto;cursor:pointer;font-size:max(11px,calc(8px*var(--u,2)));line-height:1.25;background:#fff;border-radius:10px;padding:1px 5px;margin-bottom:4px}
 .em::after{content:"";position:absolute;left:50%;bottom:-4px;margin-left:-4px;border:4px solid transparent;border-bottom:0;border-top-color:#fff}
 .em.pop{animation:pop .25s ease-out}
+.em:hover{box-shadow:0 0 0 2px var(--acc)}
+.em:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
 .prompt{position:absolute;transform:translate(-50%,-100%);display:none;align-items:center;gap:5px;background:rgba(255,255,255,.96);color:#1a1d3a;font-size:max(9px,calc(5.2px*var(--u,2)));font-weight:600;line-height:1;padding:3px 6px;border-radius:5px;white-space:nowrap}
 .prompt kbd{background:#1a1d3a;color:#fff;border-radius:3px;padding:2px 4px;font:inherit;font-size:.9em}
@@ -124,6 +126,7 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .dtext{display:flex;flex-direction:column;min-width:0}
 .dlabel{font-weight:600}
 .dsub{color:var(--sub);font-size:12px;overflow-wrap:anywhere}
+.dsub.dpre{white-space:pre-line}
 .derr{margin:0;color:#ff9a8a;font-size:12px}
 .dform{display:flex;flex-direction:column;gap:10px}
 .dlead{margin:0;font-size:13px;line-height:1.6;color:var(--ink)}

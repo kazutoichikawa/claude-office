@@ -1,4 +1,5 @@
 import type { Session } from '../domain/types';
+import { STATE_LOOK, type HookCandidate } from '../domain/sessionState';
 import type { ZoneLayout } from '../game/world/officeLayout';
 import { CLAUDE_NAME_MAX, CLAUDE_PROJECTS_URL, DEPARTMENT_NAME_MAX, SEATS_PER_DEPARTMENT, toClaudeDesktopUrl, validateClaudeName, validateDepartmentName } from '../domain/rules';
 
@@ -30,6 +31,12 @@ export interface OfficeDialogDeps {
   linkProject(zoneId: string, url: string): Promise<Result>;
   /** Claude に Claude の chat/cowork セッションを紐づける（https://claude.ai/… の URL） */
   linkSession(agentId: string, url: string): Promise<Result>;
+  /** 連携先として選べる Claude Code のセッション */
+  claudeCodeCandidates(): Promise<HookCandidate[]>;
+  /** Claude を Claude Code のセッションと連携する（null で解除） */
+  linkClaudeCode(agentId: string, claudeCodeSessionId: string | null): Promise<Result>;
+  /** このアプリのセッションの Claude の名前（連携済みの表示に使う） */
+  sessionTitle(sessionId: string): string | undefined;
   /** セッション（Claude）を1つ増やす */
   addSession(zoneId: string, name: string): Promise<Result>;
   /** Claude の名前を変える */
@@ -336,6 +343,15 @@ export class OfficeDialogs {
       this.openProjectForm(zone.dept.id, () => this.openAgentMenu(agentId), () => this.openSessionForm(agentId));
     };
 
+    const ccId = agent.session?.claudeCodeSessionId;
+    const code = this.menuItem(
+      '🕶',
+      'Claude Code と連携',
+      ccId ? `連携中（${ccId.slice(0, 8)}…）・状態がリアルタイムで変わる` : '動いている Claude Code のセッションを選ぶ',
+    );
+    code.disabled = !agent.session;
+    code.onclick = () => void this.openClaudeCodePicker(agentId);
+
     const rename = this.menuItem('✎', '名前を変更', `今の名前：${agent.name}`);
     rename.onclick = () =>
       this.openNameForm({
@@ -353,7 +369,7 @@ export class OfficeDialogs {
     del.disabled = !agent.session;
     del.onclick = () => this.openDeleteConfirm(agentId);
 
-    menu.append(check, rename, del);
+    menu.append(check, code, rename, del);
     this.show([this.header(zone, `${agent.name}（${zone.dept.name}）`), menu, this.errorLine(error)], check);
   }
 
@@ -410,6 +426,73 @@ export class OfficeDialogs {
   }
 
   /** Claude のセッション：部署のプロジェクトを開き、そこで始めたセッションの URL を貼る */
+  /** Claude Code のセッションを選んで連携する（直近にフックを送ってきたセッションの一覧） */
+  private async openClaudeCodePicker(agentId: string, error?: string): Promise<void> {
+    const agent = this.deps.agent(agentId);
+    const zone = agent && this.deps.zone(agent.zoneId);
+    if (!agent?.session || !zone) return;
+    const session = agent.session;
+    const header = this.header(zone, `${agent.name} を Claude Code と連携`);
+    const lead = el('p', 'dlead', 'この Claude の見た目を、選んだ Claude Code のセッションの状態（処理中・承認待ちなど）に合わせてリアルタイムで変えます。');
+    const loading = el('p', 'dnote', '読み込んでいます…');
+    this.show([header, lead, loading], null);
+
+    let list: HookCandidate[];
+    try {
+      list = await this.deps.claudeCodeCandidates();
+    } catch (e) {
+      loading.textContent = e instanceof Error ? e.message : '一覧を読み込めませんでした';
+      return;
+    }
+    if (!this.dlg.open) return;
+
+    const menu = el('div', 'dmenu');
+    menu.setAttribute('role', 'menu');
+    const pick = async (ccId: string | null, b: HTMLButtonElement) => {
+      menu.querySelectorAll('button').forEach((x) => (x.disabled = true));
+      b.querySelector('.dsub')!.textContent = '保存しています…';
+      const res = await this.deps.linkClaudeCode(agentId, ccId);
+      if (res.ok) return this.openAgentMenu(agentId);
+      void this.openClaudeCodePicker(agentId, res.error);
+    };
+    for (const c of list) {
+      const mine = c.claudeCodeSessionId === session.claudeCodeSessionId || c.linkedTo === session.id;
+      const other = !mine && c.linkedTo ? this.deps.sessionTitle(c.linkedTo) : undefined;
+      const folder = c.cwd ? c.cwd.split('/').filter(Boolean).pop() ?? c.cwd : 'フォルダ不明';
+      const state = c.status ? STATE_LOOK[c.status].label : c.lastEvent;
+      const sub = [
+        c.cwd ?? '',
+        `${state}・${timeAgo(c.lastAt)}`,
+        mine ? 'この Claude と連携中' : other ? `「${other}」と連携中` : '',
+      ].filter(Boolean).join('\n');
+      const b = this.menuItem(mine ? '✅' : '🕶', `${folder}（${c.claudeCodeSessionId.slice(0, 8)}…）`, sub);
+      b.querySelector('.dsub')!.classList.add('dpre');
+      b.disabled = mine || !!other;
+      b.onclick = () => void pick(c.claudeCodeSessionId, b);
+      menu.append(b);
+    }
+    if (session.claudeCodeSessionId) {
+      const off = this.menuItem('⛓', '連携を解除', '状態の連動をやめ、未連携に戻す');
+      off.classList.add('danger');
+      off.onclick = () => void pick(null, off);
+      menu.append(off);
+    }
+    const parts: HTMLElement[] = [header, lead];
+    if (!list.length) {
+      parts.push(el('p', 'dnote', 'まだ Claude Code からのフックが届いていません。連携したい Claude Code のセッションで何か操作する（メッセージを送るなど）と、ここに出てきます。'));
+    }
+    const foot = el('div', 'dfoot');
+    const back = el('button', 'dbtn', '← 戻る');
+    back.type = 'button';
+    back.onclick = () => this.openAgentMenu(agentId);
+    const reload = el('button', 'dbtn', '更新');
+    reload.type = 'button';
+    reload.onclick = () => void this.openClaudeCodePicker(agentId);
+    foot.append(back, reload);
+    parts.push(menu, this.errorLine(error), foot);
+    this.show(parts, menu.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? back);
+  }
+
   private openSessionForm(agentId: string): void {
     const agent = this.deps.agent(agentId);
     const zone = agent && this.deps.zone(agent.zoneId);
@@ -501,4 +584,13 @@ export class OfficeDialogs {
     b.append(el('span', 'dicon', icon), text);
     return b;
   }
+}
+
+/** 「3分前」のような表示 */
+function timeAgo(iso: string): string {
+  const sec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (sec < 60) return 'たった今';
+  if (sec < 3600) return `${Math.floor(sec / 60)}分前`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}時間前`;
+  return `${Math.floor(sec / 86400)}日前`;
 }

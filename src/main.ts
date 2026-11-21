@@ -8,7 +8,7 @@ import { OfficeDialogs } from './ui/OfficeDialogs';
 import { ProductDialogs } from './ui/ProductDialogs';
 import type { Department, LedgerKind, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
-import { agentStateOf, sessionKindOf } from './domain/sessionState';
+import { agentStateOf, claudeCodeOpenUrl, sessionKindOf } from './domain/sessionState';
 import { bus } from './core/EventBus';
 
 async function main(): Promise<void> {
@@ -182,6 +182,28 @@ async function main(): Promise<void> {
     });
   sessions.forEach(seat);
 
+  // 吹き出しを押す → 紐づいたセッションを Claude Desktop で開く
+  //   Claude Code 連携済み（💻 など）→ その Code セッション / チャット・Cowork（💬）→ そのセッション / 未紐づけ（❗）→ Claude のメニュー
+  overlay.onBubbleClick((agentId, el) => {
+    const a = scene.agents.get(agentId);
+    const session = sessionOf(a?.sessionId);
+    if (!a || !session) return;
+    if (session.claudeCodeConnected) {
+      const url = claudeCodeOpenUrl(session);
+      if (url) {
+        overlay.toast(`「${a.name}」の Claude Code セッションを開きます`);
+        window.location.href = url;
+        return;
+      }
+    }
+    if (session.url) {
+      overlay.toast(`「${a.name}」のセッションを開きます`);
+      window.location.href = toClaudeDesktopUrl(session.url);
+      return;
+    }
+    dialogs.openAgentMenu(agentId, el);
+  });
+
   // Claude をクリック → Claude のメニュー（作業を確認する）
   bus.on('agent:click', ({ agentId }) => dialogs.openAgentMenu(agentId));
 
@@ -229,6 +251,22 @@ async function main(): Promise<void> {
         return { ok: true };
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : '紐づけに失敗しました' };
+      }
+    },
+    claudeCodeCandidates: () => source.getClaudeCodeCandidates(),
+    sessionTitle: (sessionId) => sessionOf(sessionId)?.title,
+    linkClaudeCode: async (agentId, claudeCodeSessionId) => {
+      const a = scene.agents.get(agentId);
+      const session = sessionOf(a?.sessionId);
+      if (!a || !session) return { ok: false, error: 'この Claude のセッションが見つかりません' };
+      try {
+        const updated = await source.linkClaudeCode(session.id, claudeCodeSessionId);
+        sessions[sessions.indexOf(session)] = updated;
+        syncState(session.id);
+        overlay.toast(claudeCodeSessionId ? `「${a.name}」を Claude Code と連携しました` : `「${a.name}」の Claude Code 連携を解除しました`);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : '連携できませんでした' };
       }
     },
     deleteDepartment: async (zoneId) => {
@@ -329,10 +367,19 @@ async function main(): Promise<void> {
   if (!fallback) {
     const events = new EventSource('/api/events');
     events.addEventListener('session-status', (ev) => {
-      const { sessionId, status } = JSON.parse((ev as MessageEvent<string>).data) as { sessionId: string; status: Session['status'] };
+      const { sessionId, status, claudeDesktopSessionId } = JSON.parse((ev as MessageEvent<string>).data) as {
+        sessionId: string;
+        status: Session['status'];
+        claudeDesktopSessionId?: string;
+      };
       const i = sessions.findIndex((s) => s.id === sessionId);
       if (i < 0) return;
-      sessions[i] = { ...sessions[i], status, claudeCodeConnected: true };
+      sessions[i] = {
+        ...sessions[i],
+        status,
+        claudeCodeConnected: true,
+        ...(claudeDesktopSessionId ? { claudeDesktopSessionId } : {}),
+      };
       syncState(sessionId);
     });
   }

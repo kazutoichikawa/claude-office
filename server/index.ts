@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { pool, redactedUrl } from './db/client';
 import * as repo from './repository';
 import type { LedgerKind, ProductInput, SessionStatus } from '../src/domain/types';
-import { stateFromHook, type HookInput } from '../src/domain/sessionState';
+import { hookCandidates, stateFromHook, type HookInput, isDesktopSessionId } from '../src/domain/sessionState';
 import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName, validateLedgerInput, validateProductInput } from '../src/domain/rules';
 
 const app = new Hono().basePath('/api');
@@ -147,7 +147,7 @@ app.get('/sessions', async (c) => c.json(await repo.listSessions()));
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];
 
 /** 画面へのお知らせ（Server-Sent Events で配る） */
-export type LiveEvent = { type: 'session-status'; sessionId: string; status: SessionStatus };
+export type LiveEvent = { type: 'session-status'; sessionId: string; status: SessionStatus; claudeDesktopSessionId?: string };
 const hub = new EventEmitter();
 hub.setMaxListeners(0);
 const publish = (e: LiveEvent) => hub.emit('event', e);
@@ -173,14 +173,29 @@ app.get('/events', (c) =>
  * フックを止めないよう、対象が無くても 202 を返す。
  */
 /** 直近に届いたフック（デバッグ用。GET /api/hooks/recent で見る） */
-type HookLog = { at: string; event: unknown; notificationType?: unknown; sessionId: unknown; cwd?: unknown; status: SessionStatus | null; matched: string | null };
+type HookLog = {
+  at: string;
+  event: unknown;
+  notificationType?: unknown;
+  sessionId: unknown;
+  hostSessionId?: string;
+  cwd?: unknown;
+  status: SessionStatus | null;
+  matched: string | null;
+};
 const recentHooks: HookLog[] = [];
-const logHook = (h: (HookInput & { cwd?: unknown }) | null, status: SessionStatus | null, matched: string | null) => {
+const logHook = (
+  h: (HookInput & { cwd?: unknown }) | null,
+  status: SessionStatus | null,
+  matched: string | null,
+  hostSessionId?: string,
+) => {
   recentHooks.unshift({
     at: new Date().toISOString(),
     event: h?.hook_event_name,
     notificationType: h?.notification_type,
     sessionId: h?.session_id,
+    ...(hostSessionId ? { hostSessionId } : {}),
     cwd: h?.cwd,
     status,
     matched,
@@ -189,24 +204,32 @@ const logHook = (h: (HookInput & { cwd?: unknown }) | null, status: SessionStatu
 };
 app.get('/hooks/recent', (c) => c.json(recentHooks));
 
+/** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの。サーバーを再起動すると空になる） */
+app.get('/hooks/candidates', (c) => c.json(hookCandidates(recentHooks)));
+
 app.post('/hooks', async (c) => {
   const h = (await c.req.json().catch(() => null)) as (HookInput & { cwd?: unknown }) | null;
   const status = h ? stateFromHook(h) : null;
+  // Claude Desktop の Code セッションなら、フックの URL に ?host_session=local_… が付いてくる
+  const hostQ = c.req.query('host_session');
+  const host = isDesktopSessionId(hostQ) ? hostQ : undefined;
   if (!h || !status) {
-    logHook(h, status, null);
+    logHook(h, status, null, host);
     return c.json({ matched: null, status: null }, 202);
   }
   const explicit = c.req.query('session');
+  // 対象：?session= → 連携した Claude Code のセッション ID → URL に session_id を含むセッション
   const session = explicit
     ? await repo.getSession(explicit)
     : typeof h.session_id === 'string'
-      ? await repo.findSessionByClaudeSessionId(h.session_id)
+      ? ((await repo.findSessionByClaudeCodeSessionId(h.session_id)) ?? (await repo.findSessionByClaudeSessionId(h.session_id)))
       : null;
-  logHook(h, status, session?.id ?? null);
+  logHook(h, status, session?.id ?? null, host);
   if (!session) return c.json({ matched: null, status }, 202);
-  await repo.setSessionStatus(session.id, status);
-  if (session.status !== status || !session.claudeCodeConnected) {
-    publish({ type: 'session-status', sessionId: session.id, status });
+  await repo.setSessionStatus(session.id, status, host);
+  const hostChanged = !!host && host !== session.claudeDesktopSessionId;
+  if (session.status !== status || !session.claudeCodeConnected || hostChanged) {
+    publish({ type: 'session-status', sessionId: session.id, status, ...(host ? { claudeDesktopSessionId: host } : {}) });
   }
   return c.json({ matched: session.id, status }, 202);
 });
@@ -264,6 +287,33 @@ app.put('/sessions/:id/claude-session', async (c) => {
   }
   const session = await repo.linkSessionUrl(id, check.url);
   return session ? c.json(session) : c.json({ error: 'セッションが見つかりません' }, 404);
+});
+
+/**
+ * Claude Code のセッションと連携 { claudeCodeSessionId }（フックの session_id）。{ claudeCodeSessionId: null } で解除。
+ * 連携すると、そのセッションの直近の状態から始めて、以降はフックで変わる。別の Claude に連携済みなら 409
+ */
+app.put('/sessions/:id/claude-code', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const ccId = body?.claudeCodeSessionId;
+  if (ccId !== null && (typeof ccId !== 'string' || !/^[0-9A-Za-z_-]{8,100}$/.test(ccId))) {
+    return c.json({ error: 'Claude Code のセッションを選んでください' }, 400);
+  }
+  if (ccId) {
+    const other = await repo.findSessionByClaudeCodeSessionId(ccId);
+    if (other && other.id !== id) return c.json({ error: 'この Claude Code のセッションはすでに別の Claude と連携しています' }, 409);
+  }
+  const candidate = ccId ? hookCandidates(recentHooks).find((h) => h.claudeCodeSessionId === ccId) : undefined;
+  const status = candidate?.status || 'idle';
+  const session = await repo.linkClaudeCode(id, ccId, status, candidate?.hostSessionId ?? null);
+  if (!session) return c.json({ error: 'セッションが見つかりません' }, 404);
+  // 一覧の「連携済み」を更新する
+  for (const h of recentHooks) {
+    if (h.sessionId === ccId) h.matched = session.id;
+    else if (h.matched === session.id) h.matched = null;
+  }
+  return c.json(session);
 });
 
 app.delete('/sessions/:id', async (c) =>

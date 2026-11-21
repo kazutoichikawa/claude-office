@@ -4,9 +4,14 @@ import { createAgentFx, type AgentFx } from '../world/officeLayout';
 
 /**
  * 仕草。typing=キーボードを叩く / raise=手を挙げて振る（承認待ち）/ ponder=ゆっくり首をかしげる（回答待ち）
- * / still=じっとしている（待機中）
+ * / still=じっとしている（待機中）/ hop=ぴょんと跳ねる（セッション未作成）
  */
-export type Pose = 'still' | 'typing' | 'raise' | 'ponder';
+export type Pose = 'still' | 'typing' | 'raise' | 'ponder' | 'hop';
+
+/** hop：1.4 秒ごとに 0.36 秒かけて 4 ドット跳ぶ */
+const HOP_EVERY = 1400;
+const HOP_DUR = 360;
+const HOP_HEIGHT = 4;
 
 export interface AgentOptions {
   id: string;
@@ -117,14 +122,22 @@ export class Agent {
         bodyDy = Math.floor(now / 600) % 2;
         rh = [x0 + 3, y0 - 2];
         break;
+      case 'hop': {
+        // ぴょんと跳ねる（席ごとに少しずらす）。腕と手も一緒に上がる
+        const t = (now + this.seat * 170) % HOP_EVERY;
+        bodyDy = t < HOP_DUR ? Math.round(Math.sin((t / HOP_DUR) * Math.PI) * HOP_HEIGHT) : 0;
+        break;
+      }
       case 'still':
         break;
     }
+    // hop は腕と手も体と一緒に動かす
+    const lift = pose === 'hop' ? bodyDy : 0;
     this.body.setPosition(x0 - 6, y0 - 11 - bodyDy);
-    this.armL.setPosition(x0 - 5, y0);
-    this.armR.setPosition(ra[0], ra[1]);
-    this.handL.setPosition(lh[0], lh[1]);
-    this.handR.setPosition(rh[0], rh[1]);
+    this.armL.setPosition(x0 - 5, y0 - lift);
+    this.armR.setPosition(ra[0], ra[1] - lift);
+    this.handL.setPosition(lh[0], lh[1] - lift);
+    this.handR.setPosition(rh[0], rh[1] - lift);
     const depth = 100 + this.y;
     for (const o of this.parts()) o.setDepth(depth);
   }

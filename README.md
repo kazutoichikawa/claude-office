@@ -33,6 +33,8 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
+| GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
+| PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
 | GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
@@ -51,12 +53,18 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 | 状態 | 切り替えに使うイベント | 見た目 |
 | --- | --- | --- |
-| 処理中 | UserPromptSubmit、PreToolUse / PostToolUse | 部署の台本どおりに作業（調べる・書く・確認する…） |
-| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 手を挙げて振る |
-| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ ゆっくり考える |
-| 待機中 | Stop、SessionStart | ☕ じっとしている |
-| Claude Code 未連携 | （フックのイベントをまだ受け取っていない） | セッション未紐づけ（`url` なし）なら赤い ❗ で紐づけを促して静止。紐づけ済みなら吹き出しなしでずっとタイピング |
+| 処理中 | UserPromptSubmit / PreToolUse / PostToolUse | 部署の台本どおりに作業する（タイピング、本棚、ボードなど） |
+| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 右手を挙げて振る |
+| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ ゆっくり上下して、手をあごに当てる |
+| 待機中 | Stop / SessionStart | ☕ じっとしている |
+| セッション未作成 | セッションの URL がない（Claude Code とも未連携） | 赤い ❗ の吹き出しで、ぴょんと跳ねる |
+| Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 吹き出しなしでずっとタイピング |
 
+- **Claude Code との連携**：Claude のメニュー（アバターか部署カードの Claude を押す）→「Claude Code と連携」で、直近にフックを送ってきた Claude Code のセッション（作業フォルダ・状態・時刻）から選ぶ。選んだセッションの `session_id` を `sessions.claude_code_session_id` に保存し、以降そのセッションのフックでこの Claude の見た目がリアルタイムに変わる。
+  - フックが送る `session_id` はローカルの Claude Code のセッション ID で、claude.ai の URL（`/code/cshk_…`）には含まれないため、URL だけでは結びつけられない。
+  - 一覧はサーバーが覚えている直近のフック（再起動で空になる）。出てこないときは、そのセッションで何か操作する。
+  - 同じ Claude Code のセッションは1体の Claude にだけ連携できる。「連携を解除」で未連携に戻る。
+- フックの対象は `?session=` → 連携した Claude Code のセッション ID → `session_id` を URL に含むセッション、の順に探す。
 - フックのイベントを一度でも受け取ったセッションは「連携済み」（`sessions.last_hook_at`）になり、以降は上の状態どおりに動く。
 - 部署カードの Claude の一覧にも状態を表示する（未連携は「セッション未紐づけ」または「Claude Code 未連携」）。
 - 直近に届いたフックは `GET /api/hooks/recent` で確認できる（デバッグ用）。
@@ -64,6 +72,16 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 - フックの設定例は `hooks/claude-code-hooks.example.json`。Claude Code の設定（`~/.claude/settings.json` やプロジェクトの `.claude/settings.json`）の `hooks` に入れると、各イベントの JSON が `POST /api/hooks` に届く。
 - どの Claude の状態かは、フックの `session_id` を URL に含むセッションで決める。合わない場合は `http://localhost:8787/api/hooks?session=<このアプリのセッション ID>` のように明示する。
 - 試すとき: `curl -X POST 'localhost:8787/api/hooks?session=planning-1' -H 'content-type: application/json' -d '{"hook_event_name":"PermissionRequest"}'`
+
+## 吹き出し（押すと Claude Desktop のセッションへ）
+
+| Claude | 吹き出し | 押したとき |
+| --- | --- | --- |
+| Claude Code 連携済み | 💻（承認待ちは 🙋、回答待ちは ❓） | その Code セッションを開く。Desktop のセッションなら `claude://code/continue?session=local_…`、ターミナルのセッションなら `claude://resume?session=<ID>` |
+| チャット / Cowork に紐づけ済み | 💬 | そのセッションを開く |
+| 未紐づけ | ❗（赤） | Claude のメニュー（紐づけ）を開く |
+
+Desktop の Code セッション ID（`local_…`）は、フックの送信先 URL の `?host_session=${CLAUDE_CODE_HOST_SESSION_ID}` で届き、`sessions.claude_desktop_session_id` に保存する。
 
 ## セッションの種類による見た目
 

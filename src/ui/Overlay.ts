@@ -19,6 +19,7 @@ interface AgentUI {
  */
 export class Overlay {
   private items = new Map<string, AgentUI>();
+  private bubbleHandler: ((agentId: string, el: HTMLElement) => void) | null = null;
   private zoneLabels: { el: HTMLElement; x: number; y: number }[] = [];
   private scrollbars!: { v: { track: HTMLElement; thumb: HTMLElement }; h: { track: HTMLElement; thumb: HTMLElement } };
   private zoneNames = new Map<string, Text>();
@@ -104,8 +105,21 @@ export class Overlay {
     if (ui) return ui;
     const root = document.createElement('div');
     root.className = 'av';
+    // 吹き出しはボタン：押すと紐づいたセッションへ（onBubbleClick）
     const emote = document.createElement('div');
     emote.className = 'em';
+    emote.setAttribute('role', 'button');
+    emote.tabIndex = 0;
+    emote.setAttribute('aria-label', `${agent.name}のセッションを開く`);
+    emote.title = 'セッションを開く';
+    const activate = () => this.bubbleHandler?.(agent.id, emote);
+    emote.addEventListener('click', activate);
+    emote.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activate();
+      }
+    });
     const tag = document.createElement('div');
     tag.className = 'tag';
     const dot = document.createElement('i');
@@ -154,7 +168,14 @@ export class Overlay {
 
   /** 名札の名前を変える */
   setAgentName(agent: Agent): void {
-    this.ensure(agent).name.textContent = agent.name;
+    const ui = this.ensure(agent);
+    ui.name.textContent = agent.name;
+    ui.emote.setAttribute('aria-label', `${agent.name}のセッションを開く`);
+  }
+
+  /** 吹き出しを押したときの処理 */
+  onBubbleClick(fn: (agentId: string, el: HTMLElement) => void): void {
+    this.bubbleHandler = fn;
   }
 
   setZoneName(zoneId: string, name: string): void {

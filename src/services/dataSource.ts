@@ -1,3 +1,4 @@
+import type { HookCandidate } from '../domain/sessionState';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '../domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
 import { SCENARIOS } from '../domain/scenarios';
@@ -28,6 +29,10 @@ export interface CompanyDataSource {
   linkSessionUrl(sessionId: string, url: string): Promise<Session>;
   /** セッションを削除する（このアプリの記録だけ。Claude Desktop 側は消えない） */
   deleteSession(sessionId: string): Promise<void>;
+  /** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） */
+  getClaudeCodeCandidates(): Promise<HookCandidate[]>;
+  /** Claude（セッション）を Claude Code のセッションと連携する。null で解除 */
+  linkClaudeCode(sessionId: string, claudeCodeSessionId: string | null): Promise<Session>;
   /** プロダクトを作る（費用・売上実績は空） */
   createProduct(departmentId: string, input: ProductInput): Promise<Product>;
   /** プロダクトを編集して、編集後のプロダクト（費用・売上実績つき）を返す */
@@ -91,6 +96,9 @@ export class MockDataSource implements CompanyDataSource {
 
   /** モックは保存しない（再読み込みで元に戻る） */
   async deleteSession(): Promise<void> {}
+
+  async getClaudeCodeCandidates(): Promise<HookCandidate[]> { return []; }
+  async linkClaudeCode(): Promise<Session> { throw new Error('API に接続できないため、Claude Code と連携できません'); }
 
   /** モックではプロダクトを保存できない */
   async createProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
@@ -221,6 +229,18 @@ export class HttpDataSource implements CompanyDataSource {
   private rowsPath(kind: LedgerKind, productId: string, rowId?: string): string {
     const base = `/products/${encodeURIComponent(productId)}/${kind}`;
     return rowId ? `${base}/${encodeURIComponent(rowId)}` : base;
+  }
+
+  getClaudeCodeCandidates() {
+    return this.get<HookCandidate[]>('/hooks/candidates');
+  }
+
+  linkClaudeCode(sessionId: string, claudeCodeSessionId: string | null) {
+    return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}/claude-code`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ claudeCodeSessionId }),
+    });
   }
 
   createProduct(departmentId: string, input: ProductInput) {
