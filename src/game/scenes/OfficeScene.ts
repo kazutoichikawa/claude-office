@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Agent } from '../objects/Agent';
-import { RoomRenderer } from '../world/RoomRenderer';
+import { Floor } from '../world/Floor';
 import { MAX_SEATS, SEAT_OFFSET_X, SEAT_Y, SEATS, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
 import type { SessionKind } from '../../domain/sessionState';
@@ -30,7 +30,7 @@ export class OfficeScene extends Phaser.Scene {
   world!: WorldLayout;
   readonly agents = new Map<string, Agent>();
 
-  private room!: RoomRenderer;
+  private floor!: Floor;
   private onReady?: (scene: OfficeScene) => void;
   private frameListeners = new Set<(scene: OfficeScene) => void>();
 
@@ -44,7 +44,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.room = new RoomRenderer(this.add.graphics().setDepth(0), this.world);
+    this.floor = new Floor(this.add.graphics().setDepth(0), this.world);
     // 表示枠（カメラ）だけを動かす。原点を左上にして scrollX/Y＝表示枠の左上にする（範囲は scrollBy で自前で制限）
     this.cameras.main.setOrigin(0, 0);
     this.onReady?.(this);
@@ -52,7 +52,7 @@ export class OfficeScene extends Phaser.Scene {
 
   update(): void {
     const now = performance.now();
-    this.room.draw((id) => this.agentsIn(id), now);
+    this.floor.draw((id) => this.agentsIn(id), now);
     this.agents.forEach((a) => a.update(now));
     this.frameListeners.forEach((fn) => fn(this));
   }
@@ -63,7 +63,7 @@ export class OfficeScene extends Phaser.Scene {
    */
   setWorld(world: WorldLayout): void {
     this.world = world;
-    this.room.setWorld(world);
+    this.floor.setWorld(world);
     for (const a of [...this.agents.values()]) {
       const z = this.zone(a.zoneId);
       if (!z) {

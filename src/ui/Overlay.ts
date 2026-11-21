@@ -26,7 +26,7 @@ export class Overlay {
   private toastTimer = 0;
 
   constructor(private readonly root: HTMLElement, wrap: HTMLElement, private readonly scene: OfficeScene) {
-    this.toastEl = root.querySelector('#toast')!;
+    this.toastEl = root.querySelector('.toast')!;
     this.updateUnit = () => wrap.style.setProperty('--u', ((wrap.clientWidth / this.scene.world.view.width) * this.scene.zoom).toFixed(3));
     new ResizeObserver(this.updateUnit).observe(wrap);
     this.scrollbars = this.mountScrollbars();

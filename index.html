@@ -16,23 +16,12 @@
   </header>
 
   <div class="main">
-    <section>
-      <div class="wrap" id="wrap">
-        <div class="stage" id="stage" role="img" aria-label="ドット絵のオフィス。部署の部屋それぞれでロボットのClaudeが作業している"></div>
-        <div class="ui" id="overlay">
-          <div class="toast" id="toast" role="status"></div>
-        </div>
-      </div>
-      <div class="zones" id="zones"></div>
-    </section>
+    <!-- フロアの表示枠（Area）と部署カードの一覧（DepartmentCardList）は main.ts で入れる -->
+    <section id="office"></section>
 
     <aside class="side">
-      <div class="sidein">
-        <div class="sec prod">
-          <h2>プロダクト一覧 <span id="productCount"></span></h2>
-          <ul class="plist" id="products"></ul>
-        </div>
-      </div>
+      <!-- プロダクト一覧（ProductList）は main.ts で入れる -->
+      <div class="sidein" id="side"></div>
     </aside>
   </div>
 

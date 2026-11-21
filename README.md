@@ -149,11 +149,20 @@ src/
 │  ├─ objects/Agent.ts        机の奥で手前を向いて座る Claude
 │  └─ world/
 │     ├─ officeLayout.ts      部署の col/row からオフィスの大きさ・部屋位置を計算。席・家具の座標
-│     ├─ RoomRenderer.ts      廊下と各部屋のドット絵描画、ハイライト・点線
+│     ├─ Floor.ts             フロア：外壁・廊下を描き、部署の部屋を並べる
+│     ├─ DepartmentRoom.ts    部署の部屋1つ：家具・机の描画、使用中の家具のハイライト・点線
+│     ├─ paint.ts             ドット描画の共通ヘルパー
 │     └─ sprites.ts           Claude のドット配列
 └─ ui/                        DOM 側（文字・パネル類）
+   ├─ components/
+   │  ├─ Area.ts              フロアの表示枠：キャンバス＋Overlay、ホイール／ピンチでの移動・拡大縮小
+   │  ├─ DepartmentCardList.ts 部署カードの一覧（最後に「部署を追加」）
+   │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧
+   │  ├─ ProductList.ts       プロダクト一覧（部署ごとの見出し付き）
+   │  └─ ProductCard.ts       プロダクト1件
    ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト
-   └─ Panels.ts               部署カード（最後に「部署を追加」）/ プロダクト一覧
+   ├─ scrollControls.ts       ホイール・トラックパッドの入力
+   └─ dom.ts                  DOM 要素を作るヘルパー
 ```
 
 ## 今後の拡張ポイント

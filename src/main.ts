@@ -1,12 +1,11 @@
 import './style.css';
-import { createGame } from './game/createGame';
 import { computeWorld } from './game/world/officeLayout';
 import { loadData } from './services/dataSource';
 import { Director } from './services/Director';
-import { Overlay } from './ui/Overlay';
-import { ZoneCards, renderProducts, setActiveCount } from './ui/Panels';
+import { Area } from './ui/components/Area';
+import { DepartmentCardList } from './ui/components/DepartmentCardList';
+import { ProductList } from './ui/components/ProductList';
 import { OfficeDialogs } from './ui/OfficeDialogs';
-import { attachScrollControls } from './ui/scrollControls';
 import type { Department, Product, Session } from './domain/types';
 import { toClaudeDesktopUrl } from './domain/rules';
 import { agentStateOf, sessionKindOf } from './domain/sessionState';
@@ -20,34 +19,46 @@ async function main(): Promise<void> {
   const scenarioById = new Map(scenarios.map((s) => [s.id, s]));
 
   let world = computeWorld(departments);
-  const stage = document.getElementById('stage')!;
-  stage.style.aspectRatio = `${world.view.width} / ${world.view.height}`;
 
-  renderProducts(products, world.zones);
+  const productList = new ProductList();
+  document.getElementById('side')!.append(productList.el);
+  productList.render(products, world.zones);
 
-  const scene = await createGame(stage, world);
+  const office = document.getElementById('office')!;
+  const area = await Area.mount(office, world);
+  const { scene, overlay } = area;
   if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene } });
-  const overlay = new Overlay(document.getElementById('overlay')!, document.getElementById('wrap')!, scene);
-  attachScrollControls(document.getElementById('wrap')!, scene);
   if (fallback) overlay.toast('DBに接続できないため、モックデータで表示しています');
 
+  const activeCount = document.getElementById('activeCount')!;
+  const setActiveCount = (n: number) => {
+    activeCount.textContent = `${n}人のClaudeが稼働中`;
+  };
+
   // 部署名の変更 → DB に保存して、カード・看板・トーストに反映
-  const cards = new ZoneCards(world.zones, async (zoneId, name) => {
-    try {
-      const updated = await source.renameDepartment(zoneId, name);
-      const zone = scene.zone(zoneId);
-      if (zone) zone.dept.name = updated.name;
-      overlay.setZoneName(zoneId, updated.name);
-      renderProducts(products, world.zones);
-      overlay.toast(fallback ? 'DB未接続のため、この変更は保存されません' : `部署名を「${updated.name}」に変更しました`);
-      return { ok: true, name: updated.name };
-    } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : '保存に失敗しました' };
-    }
-  },
-  (zoneId, opener) => dialogs.openMenu(zoneId, opener),
-  (agentId, opener) => dialogs.openAgentMenu(agentId, opener),
-  (opener) => dialogs.openCreateDepartment(opener));
+  const cards = new DepartmentCardList(
+    world.zones,
+    {
+      onRename: async (zoneId, name) => {
+        try {
+          const updated = await source.renameDepartment(zoneId, name);
+          const zone = scene.zone(zoneId);
+          if (zone) zone.dept.name = updated.name;
+          overlay.setZoneName(zoneId, updated.name);
+          productList.render(products, world.zones);
+          overlay.toast(fallback ? 'DB未接続のため、この変更は保存されません' : `部署名を「${updated.name}」に変更しました`);
+          return { ok: true, name: updated.name };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : '保存に失敗しました' };
+        }
+      },
+      // 部署カードの ⋯ → 部署メニュー、Claude → Claude メニュー
+      onMenu: (zoneId, opener) => dialogs.openMenu(zoneId, opener),
+      onAgent: (agentId, opener) => dialogs.openAgentMenu(agentId, opener),
+    },
+    (opener) => dialogs.openCreateDepartment(opener),
+  );
+  office.append(cards.el);
 
   const sessionOf = (sessionId?: string) => sessions.find((s) => s.id === sessionId);
 
@@ -66,11 +77,9 @@ async function main(): Promise<void> {
     // サーバーと同じ並び（上の行から、左の列から）
     departments = [...next].sort((a, b) => a.row - b.row || a.col - b.col);
     world = computeWorld(departments);
-    stage.style.aspectRatio = `${world.view.width} / ${world.view.height}`;
-    scene.setWorld(world); // 無くなった部署の Claude はここで退席する
-    overlay.relayout();
+    area.setWorld(world); // 無くなった部署の Claude はここで退席する
     cards.render(world.zones);
-    renderProducts(products, world.zones);
+    productList.render(products, world.zones);
     world.zones.forEach((z) => refreshZone(z.dept.id));
   };
 
