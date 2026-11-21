@@ -5,9 +5,9 @@ import { streamSSE } from 'hono/streaming';
 import { EventEmitter } from 'node:events';
 import { pool, redactedUrl } from './db/client';
 import * as repo from './repository';
-import type { SessionStatus } from '../src/domain/types';
+import type { LedgerKind, ProductInput, SessionStatus } from '../src/domain/types';
 import { stateFromHook, type HookInput } from '../src/domain/sessionState';
-import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName } from '../src/domain/rules';
+import { CLAUDE_COLORS, DEPARTMENT_COLORS, nextFreeCell, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName, validateDepartmentName, validateLedgerInput, validateProductInput } from '../src/domain/rules';
 
 const app = new Hono().basePath('/api');
 app.use(logger());
@@ -80,6 +80,68 @@ app.patch('/departments/:id', async (c) => {
 });
 app.get('/scenarios', async (c) => c.json(await repo.listScenarios()));
 app.get('/products', async (c) => c.json(await repo.listProducts()));
+
+const DUPLICATE_PRODUCT = 'この部署には同じ名前のプロダクトがあります';
+
+/** プロダクトの作成 { departmentId, name, description?, targetRevenue?, url? } */
+app.post('/products', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (typeof body?.departmentId !== 'string') return c.json({ error: 'departmentId は必須です' }, 400);
+  const check = validateProductInput(body, false);
+  if (!check.ok) return c.json({ error: check.error }, 400);
+  const res = await repo.createProduct(body.departmentId, check.value as ProductInput);
+  if (res === 'no-department') return c.json({ error: '部署が見つかりません' }, 404);
+  if (res === 'duplicate') return c.json({ error: DUPLICATE_PRODUCT }, 409);
+  return c.json(res, 201);
+});
+
+/** プロダクトの編集（送った項目だけ更新） */
+app.patch('/products/:id', async (c) => {
+  const check = validateProductInput(await c.req.json().catch(() => null), true);
+  if (!check.ok) return c.json({ error: check.error }, 400);
+  const res = await repo.updateProduct(c.req.param('id'), check.value);
+  if (res === 'duplicate') return c.json({ error: DUPLICATE_PRODUCT }, 409);
+  return res ? c.json(res) : c.json({ error: 'プロダクトが見つかりません' }, 404);
+});
+
+/** プロダクトの削除（費用・売上実績も消える） */
+app.delete('/products/:id', async (c) =>
+  (await repo.deleteProduct(c.req.param('id'))) ? c.body(null, 204) : c.json({ error: 'プロダクトが見つかりません' }, 404),
+);
+
+/** 費用（costs）・売上実績（sales）の行。kind がそれ以外なら null */
+const ledgerKind = (k: string): LedgerKind | null => (k === 'costs' || k === 'sales' ? k : null);
+const ledgerLabel = (k: LedgerKind) => (k === 'costs' ? '費用項目' : '売上項目');
+const ROW_NOT_FOUND = '行が見つかりません';
+
+/** 行の追加 { item, amount } */
+app.post('/products/:id/:kind', async (c) => {
+  const kind = ledgerKind(c.req.param('kind'));
+  if (!kind) return c.json({ error: 'Not Found' }, 404);
+  const check = validateLedgerInput(await c.req.json().catch(() => null), ledgerLabel(kind));
+  if (!check.ok) return c.json({ error: check.error }, 400);
+  const row = await repo.addLedgerRow(kind, c.req.param('id'), check.value);
+  return row ? c.json(row, 201) : c.json({ error: 'プロダクトが見つかりません' }, 404);
+});
+
+/** 行の編集 { item, amount } */
+app.patch('/products/:id/:kind/:rowId', async (c) => {
+  const kind = ledgerKind(c.req.param('kind'));
+  if (!kind) return c.json({ error: 'Not Found' }, 404);
+  const check = validateLedgerInput(await c.req.json().catch(() => null), ledgerLabel(kind));
+  if (!check.ok) return c.json({ error: check.error }, 400);
+  const row = await repo.updateLedgerRow(kind, c.req.param('id'), c.req.param('rowId'), check.value);
+  return row ? c.json(row) : c.json({ error: ROW_NOT_FOUND }, 404);
+});
+
+/** 行の削除 */
+app.delete('/products/:id/:kind/:rowId', async (c) => {
+  const kind = ledgerKind(c.req.param('kind'));
+  if (!kind) return c.json({ error: 'Not Found' }, 404);
+  return (await repo.deleteLedgerRow(kind, c.req.param('id'), c.req.param('rowId')))
+    ? c.body(null, 204)
+    : c.json({ error: ROW_NOT_FOUND }, 404);
+});
 app.get('/sessions', async (c) => c.json(await repo.listSessions()));
 
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];

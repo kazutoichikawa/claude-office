@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import type { ScenarioStep, SessionStatus } from '../../src/domain/types';
-import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX } from '../../src/domain/rules';
+import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../src/domain/rules';
 
 /*
  * DB スキーマ（Drizzle）。ここを編集したら `npm run db:generate` でマイグレーションを作り、
@@ -66,21 +66,56 @@ export const scenarios = pgTable('scenarios', {
   steps: jsonb('steps').$type<ScenarioStep[]>().notNull(),
 });
 
-/** プロダクト = 部署の子（部署1つに複数）。部署を削除すると一緒に消える */
+/** プロダクト = 部署の子（部署1つに複数）。部署を削除すると一緒に消える。費用・売上実績を子に持つ */
 export const products = pgTable(
   'products',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     departmentId: text('department_id').notNull(),
     name: text('name').notNull(),
-    icon: text('icon').notNull(),
-    description: text('description').notNull(),
+    icon: text('icon').notNull().default('📦'),
+    /** 詳細（長文）。空でもよい */
+    description: text('description').notNull().default(''),
+    /** 目標売上（円） */
+    targetRevenue: integer('target_revenue').notNull().default(0),
+    /** プロダクトの URL（http(s)）。無ければ null */
+    url: text('url'),
     sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     foreignKey({ name: 'products_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] })
       .onDelete('cascade'),
     index('products_department_id_idx').on(t.departmentId),
     unique('products_department_id_name_key').on(t.departmentId, t.name),
+    check('products_name_check', sql`char_length(${t.name}) BETWEEN 1 AND ${sql.raw(String(PRODUCT_NAME_MAX))}`),
+    check('products_description_check', sql`char_length(${t.description}) <= ${sql.raw(String(PRODUCT_DESCRIPTION_MAX))}`),
+    check('products_target_revenue_check', sql`${t.targetRevenue} >= 0`),
   ],
 );
+
+/** プロダクトの費用・売上実績の1行（同じ形の子テーブル2つ） */
+const ledgerTable = (name: 'product_costs' | 'product_sales') =>
+  pgTable(
+    name,
+    {
+      id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+      productId: text('product_id').notNull(),
+      /** 費用項目 / 売上項目 */
+      item: text('item').notNull(),
+      /** 金額（円） */
+      amount: integer('amount').notNull(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    },
+    (t) => [
+      foreignKey({ name: `${name}_product_id_fkey`, columns: [t.productId], foreignColumns: [products.id] }).onDelete('cascade'),
+      index(`${name}_product_id_idx`).on(t.productId),
+      check(`${name}_item_check`, sql`char_length(${t.item}) BETWEEN 1 AND ${sql.raw(String(LEDGER_ITEM_MAX))}`),
+      check(`${name}_amount_check`, sql`${t.amount} >= 0`),
+    ],
+  );
+
+/** 費用（プロダクトの子、1対多） */
+export const productCosts = ledgerTable('product_costs');
+/** 売上実績（プロダクトの子、1対多） */
+export const productSales = ledgerTable('product_sales');

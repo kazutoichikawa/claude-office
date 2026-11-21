@@ -85,6 +85,13 @@
       "when": 1795174953238,
       "tag": "0011_claude_color_and_name",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795225636625,
+      "tag": "0012_product_ledgers",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
-import { asc, count, eq, ilike } from 'drizzle-orm';
-import type { Department, Product, Scenario, Session, SessionStatus } from '../src/domain/types';
+import { and, asc, count, eq, ilike, inArray } from 'drizzle-orm';
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
-import { departments, products, scenarios, sessions } from './db/schema';
+import { departments, productCosts, products, productSales, scenarios, sessions } from './db/schema';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
 
@@ -122,17 +122,112 @@ export async function listScenarios(): Promise<Scenario[]> {
   return db.select().from(scenarios).orderBy(asc(scenarios.id));
 }
 
-/** プロダクト一覧（部署 ID 付き。部署の並び → 部署内の並び順） */
+const ledgerTables = { costs: productCosts, sales: productSales } as const;
+
+const toLedgerRow = (r: { id: string; item: string; amount: number }): LedgerRow => ({ id: r.id, item: r.item, amount: r.amount });
+
+/** 同じ部署に同名のプロダクトがある（UNIQUE 違反） */
+const isDuplicate = (e: unknown) => (e as { code?: string; cause?: { code?: string } })?.code === '23505'
+  || (e as { cause?: { code?: string } })?.cause?.code === '23505';
+
+/** プロダクトの子の行（費用・売上実績）を集める。追加順 */
+async function ledgersOf(productIds: string[]): Promise<Record<LedgerKind, Map<string, LedgerRow[]>>> {
+  const out = { costs: new Map<string, LedgerRow[]>(), sales: new Map<string, LedgerRow[]>() };
+  if (!productIds.length) return out;
+  for (const kind of ['costs', 'sales'] as const) {
+    const t = ledgerTables[kind];
+    const rows = await db.select().from(t).where(inArray(t.productId, productIds)).orderBy(asc(t.createdAt), asc(t.id));
+    for (const r of rows) {
+      const list = out[kind].get(r.productId) ?? [];
+      list.push(toLedgerRow(r));
+      out[kind].set(r.productId, list);
+    }
+  }
+  return out;
+}
+
+type ProductRow = typeof products.$inferSelect;
+const toProduct = (r: ProductRow, ledgers: Record<LedgerKind, Map<string, LedgerRow[]>>): Product => ({
+  id: r.id,
+  departmentId: r.departmentId,
+  icon: r.icon,
+  name: r.name,
+  description: r.description,
+  targetRevenue: r.targetRevenue,
+  url: r.url,
+  costs: ledgers.costs.get(r.id) ?? [],
+  sales: ledgers.sales.get(r.id) ?? [],
+});
+
+/** プロダクト一覧（費用・売上実績つき。部署の並び → 部署内の並び順 → 名前） */
 export async function listProducts(): Promise<Product[]> {
-  return db
-    .select({
-      id: products.id,
-      departmentId: products.departmentId,
-      icon: products.icon,
-      name: products.name,
-      description: products.description,
-    })
+  const rows = await db
+    .select({ p: products })
     .from(products)
     .innerJoin(departments, eq(products.departmentId, departments.id))
     .orderBy(asc(departments.gridRow), asc(departments.gridCol), asc(products.sortOrder), asc(products.name));
+  const ledgers = await ledgersOf(rows.map((r) => r.p.id));
+  return rows.map((r) => toProduct(r.p, ledgers));
+}
+
+async function getProduct(id: string): Promise<Product | null> {
+  const [row] = await db.select().from(products).where(eq(products.id, id));
+  return row ? toProduct(row, await ledgersOf([id])) : null;
+}
+
+/** プロダクトを作る。部署が無ければ 'no-department'、同名があれば 'duplicate' */
+export async function createProduct(departmentId: string, input: ProductInput): Promise<Product | 'no-department' | 'duplicate'> {
+  if (!(await departmentExists(departmentId))) return 'no-department';
+  try {
+    const [row] = await db.insert(products).values({ departmentId, ...input }).returning();
+    return toProduct(row, await ledgersOf([]));
+  } catch (e) {
+    if (isDuplicate(e)) return 'duplicate';
+    throw e;
+  }
+}
+
+/** プロダクトを編集（送った項目だけ）。無ければ null、同名があれば 'duplicate' */
+export async function updateProduct(id: string, patch: Partial<ProductInput>): Promise<Product | null | 'duplicate'> {
+  if (!Object.keys(patch).length) return getProduct(id);
+  try {
+    const [row] = await db.update(products).set(patch).where(eq(products.id, id)).returning({ id: products.id });
+    return row ? getProduct(id) : null;
+  } catch (e) {
+    if (isDuplicate(e)) return 'duplicate';
+    throw e;
+  }
+}
+
+/** プロダクトを削除（費用・売上実績も消える：ON DELETE CASCADE）。無ければ false */
+export async function deleteProduct(id: string): Promise<boolean> {
+  const rows = await db.delete(products).where(eq(products.id, id)).returning({ id: products.id });
+  return rows.length > 0;
+}
+
+/** 費用・売上実績の行を追加。プロダクトが無ければ null */
+export async function addLedgerRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<LedgerRow | null> {
+  const [p] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId));
+  if (!p) return null;
+  const [r] = await db.insert(ledgerTables[kind]).values({ productId, ...row }).returning();
+  return toLedgerRow(r);
+}
+
+/** 費用・売上実績の行を編集。行（そのプロダクトの）が無ければ null */
+export async function updateLedgerRow(
+  kind: LedgerKind, productId: string, rowId: string, row: { item?: string; amount?: number },
+): Promise<LedgerRow | null> {
+  const t = ledgerTables[kind];
+  const where = and(eq(t.id, rowId), eq(t.productId, productId));
+  const [r] = Object.keys(row).length
+    ? await db.update(t).set(row).where(where).returning()
+    : await db.select().from(t).where(where);
+  return r ? toLedgerRow(r) : null;
+}
+
+/** 費用・売上実績の行を削除。無ければ false */
+export async function deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<boolean> {
+  const t = ledgerTables[kind];
+  const rows = await db.delete(t).where(and(eq(t.id, rowId), eq(t.productId, productId))).returning({ id: t.id });
+  return rows.length > 0;
 }
