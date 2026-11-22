@@ -1,7 +1,7 @@
 import type { CompanyDataSource, FlowInfo } from '../services/dataSource';
 import { isNotFound } from '../services/dataSource';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
-import type { Department, LedgerKind, NewSessionKind, Product, ProductInput, Session } from '../domain/types';
+import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '../domain/types';
 import type { DepartmentFlow, FlowRun } from '../domain/flow';
 import type { HookCandidate } from '../domain/sessionState';
 import { desktopOpenUrl, newSessionOpenUrl } from '../domain/sessionState';
@@ -342,4 +342,3 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
   };
 }
 
-export type { Product };
