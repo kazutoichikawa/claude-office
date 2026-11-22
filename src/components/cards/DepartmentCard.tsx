@@ -252,6 +252,7 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
         aria-haspopup="dialog"
         disabled={full}
         data-zone-id={zoneId}
+        data-role="add-session"
         onClick={() => open({ kind: 'addSession', zoneId }, { zoneId })}
       >
         {full ? `満席です（${SEATS_PER_DEPARTMENT}席）` : '＋ セッションを追加'}

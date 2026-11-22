@@ -6,7 +6,8 @@ export type DialogState =
   // 部署・Claude
   | { kind: 'createDepartment'; value?: string; error?: string }
   | { kind: 'departmentDetail'; zoneId: string; error?: string }
-  | { kind: 'projectForm'; zoneId: string; error?: string }
+  /** agentId あり：Claude のメニューから（戻るでメニュー、紐づけたら続けてセッションの紐づけへ） */
+  | { kind: 'projectForm'; zoneId: string; agentId?: string; error?: string }
   | { kind: 'deleteDepartment'; zoneId: string; error?: string }
   | { kind: 'agentMenu'; agentId: string; error?: string }
   | { kind: 'renameAgent'; agentId: string; value?: string; error?: string }

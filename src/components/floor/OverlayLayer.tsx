@@ -255,6 +255,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
             <div
               className="em"
+              data-agent-id={a.id}
               role="button"
               tabIndex={0}
               aria-label={`${name}のセッションを開く`}
