@@ -261,6 +261,7 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
       <button
         type="button"
         className="padd pflow"
+        data-role="flow"
         aria-haspopup="dialog"
         data-zone-id={zoneId}
         onClick={() => open({ kind: 'flow', zoneId }, { zoneId })}
