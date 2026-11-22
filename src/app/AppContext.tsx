@@ -26,15 +26,10 @@ export function AppProvider(props: {
   const [state, dispatch] = useReducer(reducer, undefined, () => initialState(data, fallback));
   const stateRef = useRef(state);
   stateRef.current = state;
-  const sceneRef = useRef<OfficeScene | null>(null);
-  const [scene, setSceneState] = useState<OfficeScene | null>(null);
-  const setScene = (s: OfficeScene | null) => {
-    sceneRef.current = s;
-    setSceneState(s);
-  };
+  const [scene, setScene] = useState<OfficeScene | null>(null);
 
   const actions = useMemo(
-    () => makeActions(source, () => stateRef.current, dispatch, sceneRef, fallback),
+    () => makeActions(source, () => stateRef.current, dispatch, fallback),
     [source, fallback],
   );
 

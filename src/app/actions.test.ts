@@ -18,7 +18,7 @@ function setup(source: Partial<CompanyDataSource>) {
     false,
   );
   const dispatch = (a: Action) => { state = reducer(state, a); };
-  const actions = makeActions(source as CompanyDataSource, () => state, dispatch, { current: null }, false);
+  const actions = makeActions(source as CompanyDataSource, () => state, dispatch, false);
   return { actions, get: () => state };
 }
 

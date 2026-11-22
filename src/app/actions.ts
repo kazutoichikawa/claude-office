@@ -1,6 +1,5 @@
 import type { CompanyDataSource, FlowInfo } from '../services/dataSource';
 import { isNotFound } from '../services/dataSource';
-import type { OfficeScene } from '../game/scenes/OfficeScene';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '../domain/types';
 import type { DepartmentFlow, FlowRun } from '../domain/flow';
 import type { HookCandidate } from '../domain/sessionState';
@@ -51,7 +50,6 @@ export function makeActions(
   source: CompanyDataSource,
   getState: () => AppState,
   dispatch: (a: Action) => void,
-  sceneRef: { current: OfficeScene | null },
   fallback: boolean,
 ): Actions {
   const toast = (text: string) => dispatch({ type: 'toast/show', text });
@@ -98,8 +96,7 @@ export function makeActions(
       try {
         const dept: Department = await source.createDepartment(name);
         dispatch({ type: 'departments/set', departments: [...getState().departments, dept] });
-        // 区画は描き直しのあとに生えるので、少し待ってから視点を動かす
-        setTimeout(() => sceneRef.current?.scrollToZone(dept.id), 0);
+        // 新しい部署への視点の移動は useOfficeScene が描き直しのあとに行う
         toast(`部署「${dept.name}」を追加しました`);
         void loadFlowEdges(dept.id);
         return { ok: true };
