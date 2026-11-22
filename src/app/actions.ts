@@ -1,0 +1,345 @@
+import type { CompanyDataSource, FlowInfo } from '../services/dataSource';
+import { isNotFound } from '../services/dataSource';
+import type { OfficeScene } from '../game/scenes/OfficeScene';
+import type { Department, LedgerKind, NewSessionKind, Product, ProductInput, Session } from '../domain/types';
+import type { DepartmentFlow, FlowRun } from '../domain/flow';
+import type { HookCandidate } from '../domain/sessionState';
+import { desktopOpenUrl, newSessionOpenUrl } from '../domain/sessionState';
+import { toClaudeDesktopUrl } from '../domain/rules';
+import type { Action, AppState } from './store';
+
+export type Result = { ok: true } | { ok: false; error: string };
+
+export interface Actions {
+  // 部署
+  renameDepartment(zoneId: string, name: string): Promise<{ ok: true; name: string } | { ok: false; error: string }>;
+  reorderDepartments(ids: string[]): Promise<boolean>;
+  createDepartment(name: string): Promise<Result>;
+  deleteDepartment(zoneId: string): Promise<Result>;
+  linkProject(zoneId: string, url: string): Promise<Result>;
+  // Claude（セッション）。agentId は `claude:${session.id}`
+  addSession(zoneId: string, name: string, kind?: NewSessionKind): Promise<{ ok: true; agentId: string; openUrl: string } | { ok: false; error: string }>;
+  renameSession(agentId: string, name: string): Promise<Result>;
+  deleteSession(agentId: string): Promise<Result>;
+  linkSession(agentId: string, url: string, open?: boolean): Promise<Result>;
+  linkClaudeCode(agentId: string, claudeCodeSessionId: string | null): Promise<Result>;
+  claudeCodeCandidates(): Promise<HookCandidate[]>;
+  suggestName(zoneId: string): string;
+  // プロダクト
+  createProduct(zoneId: string, input: ProductInput): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  updateProduct(productId: string, input: ProductInput): Promise<Result>;
+  deleteProduct(productId: string): Promise<Result>;
+  addRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<Result>;
+  updateRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<Result>;
+  removeRow(kind: LedgerKind, productId: string, rowId: string): Promise<Result>;
+  // フロー
+  loadFlowEdges(zoneId: string): Promise<void>;
+  getFlow(zoneId: string): Promise<FlowInfo>;
+  getSkills(zoneId: string): Promise<string[]>;
+  getFlowRuns(zoneId: string): Promise<FlowRun[]>;
+  saveFlow(zoneId: string, flow: DepartmentFlow): Promise<Result>;
+  runFlow(zoneId: string): Promise<Result>;
+  // 共通
+  openUrl(url: string): void;
+  toast(text: string): void;
+}
+
+const failure = (e: unknown, fallbackMsg: string) => ({ ok: false as const, error: e instanceof Error ? e.message : fallbackMsg });
+const agentIdOf = (s: Session) => `claude:${s.id}`;
+
+export function makeActions(
+  source: CompanyDataSource,
+  getState: () => AppState,
+  dispatch: (a: Action) => void,
+  sceneRef: { current: OfficeScene | null },
+  fallback: boolean,
+): Actions {
+  const toast = (text: string) => dispatch({ type: 'toast/show', text });
+  const openUrl = (url: string) => {
+    window.location.href = url; // claude:// → Claude Desktop が開く
+  };
+  const sessionOfAgent = (agentId: string) => getState().sessions.find((s) => agentIdOf(s) === agentId);
+  const productOf = (id: string) => getState().products.find((p) => p.id === id);
+  const noSession = { ok: false as const, error: 'この Claude のセッションが見つかりません' };
+  /** 別の画面などで先に消されていたプロダクトを、画面のデータからも外す */
+  const dropProduct = (productId: string) => dispatch({ type: 'products/remove', id: productId });
+
+  const loadFlowEdges = async (zoneId: string) => {
+    try {
+      dispatch({ type: 'flowEdges/set', zoneId, edges: (await source.getFlow(zoneId)).edges });
+    } catch {
+      // 矢印が出ないだけなので無視する
+    }
+  };
+
+  return {
+    // ---------- 部署 ----------
+    renameDepartment: async (zoneId, name) => {
+      try {
+        const updated = await source.renameDepartment(zoneId, name);
+        dispatch({ type: 'department/patch', id: zoneId, patch: { name: updated.name } });
+        toast(fallback ? 'DB未接続のため、この変更は保存されません' : `部署名を「${updated.name}」に変更しました`);
+        return { ok: true, name: updated.name };
+      } catch (e) {
+        return failure(e, '保存に失敗しました');
+      }
+    },
+    reorderDepartments: async (ids) => {
+      try {
+        dispatch({ type: 'departments/set', departments: await source.reorderDepartments(ids) });
+        toast('部署を並び替えました');
+        return true;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : '並び替えられませんでした');
+        return false;
+      }
+    },
+    createDepartment: async (name) => {
+      try {
+        const dept: Department = await source.createDepartment(name);
+        dispatch({ type: 'departments/set', departments: [...getState().departments, dept] });
+        // 区画は描き直しのあとに生えるので、少し待ってから視点を動かす
+        setTimeout(() => sceneRef.current?.scrollToZone(dept.id), 0);
+        toast(`部署「${dept.name}」を追加しました`);
+        void loadFlowEdges(dept.id);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '部署を追加できませんでした');
+      }
+    },
+    deleteDepartment: async (zoneId) => {
+      const name = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
+      try {
+        await source.deleteDepartment(zoneId);
+        // サーバーでは部署のセッション・プロダクトも消えている（reducer が画面のデータからも外す）
+        dispatch({ type: 'department/remove', id: zoneId });
+        toast(`部署「${name}」を削除しました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '部署を削除できませんでした');
+      }
+    },
+    linkProject: async (zoneId, url) => {
+      try {
+        const updated = await source.linkClaudeProject(zoneId, url);
+        dispatch({ type: 'department/patch', id: zoneId, patch: { claudeProjectUrl: updated.claudeProjectUrl } });
+        toast(fallback ? 'DB未接続のため、この紐づけは保存されません' : `「${updated.name}」にプロジェクトを紐づけました`);
+        if (updated.claudeProjectUrl) openUrl(toClaudeDesktopUrl(updated.claudeProjectUrl));
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '紐づけに失敗しました');
+      }
+    },
+
+    // ---------- Claude（セッション） ----------
+    addSession: async (zoneId, name, kind) => {
+      try {
+        const { linkToken, ...created } = await source.createSession(zoneId, name, kind);
+        dispatch({ type: 'sessions/upsert', session: created });
+        const dept = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
+        toast(fallback ? 'DB未接続のため、この追加は保存されません' : `${dept}に「${created.title}」が着席しました`);
+        return {
+          ok: true,
+          agentId: agentIdOf(created),
+          openUrl: newSessionOpenUrl(kind ?? 'code', { department: dept, name: created.title, token: linkToken }),
+        };
+      } catch (e) {
+        return failure(e, '追加に失敗しました');
+      }
+    },
+    renameSession: async (agentId, name) => {
+      const session = sessionOfAgent(agentId);
+      if (!session) return noSession;
+      try {
+        const updated = await source.renameSession(session.id, name);
+        dispatch({ type: 'sessions/upsert', session: { ...session, title: updated.title } });
+        toast(fallback ? 'DB未接続のため、この変更は保存されません' : `名前を「${updated.title}」に変更しました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '名前を変更できませんでした');
+      }
+    },
+    deleteSession: async (agentId) => {
+      const session = sessionOfAgent(agentId);
+      if (!session) return noSession;
+      try {
+        await source.deleteSession(session.id);
+        dispatch({ type: 'sessions/remove', id: session.id });
+        if (session.url) {
+          toast(`「${session.title}」を削除しました。Claude Desktop 側のセッションは開いた画面で削除してください`);
+          openUrl(desktopOpenUrl(session.url));
+        } else {
+          toast(fallback ? 'DB未接続のため、この削除は保存されません' : `「${session.title}」を削除しました`);
+        }
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '削除に失敗しました');
+      }
+    },
+    linkSession: async (agentId, url, open = true) => {
+      const session = sessionOfAgent(agentId);
+      if (!session) return noSession;
+      try {
+        const updated = await source.linkSessionUrl(session.id, url);
+        dispatch({ type: 'sessions/upsert', session: { ...session, url: updated.url } });
+        toast(fallback ? 'DB未接続のため、この紐づけは保存されません' : `「${session.title}」にセッションを紐づけました`);
+        if (open && updated.url) openUrl(desktopOpenUrl(updated.url));
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '紐づけに失敗しました');
+      }
+    },
+    linkClaudeCode: async (agentId, claudeCodeSessionId) => {
+      const session = sessionOfAgent(agentId);
+      if (!session) return noSession;
+      try {
+        const updated = await source.linkClaudeCode(session.id, claudeCodeSessionId);
+        dispatch({ type: 'sessions/upsert', session: updated });
+        toast(
+          claudeCodeSessionId
+            ? `「${session.title}」を Claude Code と連携しました`
+            : `「${session.title}」の Claude Code 連携を解除しました`,
+        );
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '連携できませんでした');
+      }
+    },
+    claudeCodeCandidates: () => source.getClaudeCodeCandidates(),
+    suggestName: (zoneId) => {
+      const names = new Set(getState().sessions.filter((s) => s.departmentId === zoneId).map((s) => s.title));
+      if (!names.has('Claude')) return 'Claude';
+      let n = 2;
+      while (names.has(`Claude ${n}`)) n++;
+      return `Claude ${n}`;
+    },
+
+    // ---------- プロダクト（作成・編集・削除と、費用・売上実績の行） ----------
+    createProduct: async (zoneId, input) => {
+      try {
+        const p = await source.createProduct(zoneId, input);
+        dispatch({ type: 'products/upsert', product: p });
+        toast(`プロダクト「${p.name}」を追加しました`);
+        return { ok: true, id: p.id };
+      } catch (e) {
+        return failure(e, 'プロダクトを追加できませんでした');
+      }
+    },
+    updateProduct: async (productId, input) => {
+      try {
+        const p = await source.updateProduct(productId, input);
+        dispatch({ type: 'products/upsert', product: p });
+        toast(`プロダクト「${p.name}」を保存しました`);
+        return { ok: true };
+      } catch (e) {
+        if (isNotFound(e)) dropProduct(productId);
+        return failure(e, 'プロダクトを保存できませんでした');
+      }
+    },
+    deleteProduct: async (productId) => {
+      const name = productOf(productId)?.name ?? '';
+      try {
+        await source.deleteProduct(productId);
+        dropProduct(productId);
+        toast(`プロダクト「${name}」を削除しました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'プロダクトを削除できませんでした');
+      }
+    },
+    addRow: async (kind, productId, row) => {
+      try {
+        const r = await source.addLedgerRow(kind, productId, row);
+        dispatch({ type: 'ledger/upsert', productId, ledger: kind, row: r });
+        return { ok: true };
+      } catch (e) {
+        if (isNotFound(e)) dropProduct(productId); // 行の追加の 404 はプロダクトが無いとき
+        return failure(e, '保存できませんでした');
+      }
+    },
+    updateRow: async (kind, productId, rowId, row) => {
+      try {
+        const r = await source.updateLedgerRow(kind, productId, rowId, row);
+        dispatch({ type: 'ledger/upsert', productId, ledger: kind, row: r });
+        return { ok: true };
+      } catch (e) {
+        if (isNotFound(e)) dispatch({ type: 'ledger/remove', productId, ledger: kind, rowId });
+        return failure(e, '保存できませんでした');
+      }
+    },
+    removeRow: async (kind, productId, rowId) => {
+      try {
+        await source.deleteLedgerRow(kind, productId, rowId);
+        dispatch({ type: 'ledger/remove', productId, ledger: kind, rowId });
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '削除できませんでした');
+      }
+    },
+
+    // ---------- フロー ----------
+    loadFlowEdges,
+    getFlow: (zoneId) => source.getFlow(zoneId),
+    getSkills: (zoneId) => source.getSkills(zoneId),
+    getFlowRuns: (zoneId) => source.getFlowRuns(zoneId),
+    saveFlow: async (zoneId, flow) => {
+      try {
+        const saved = await source.saveFlow(zoneId, flow);
+        dispatch({ type: 'flowEdges/set', zoneId, edges: saved.edges });
+        toast('フローを保存しました');
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'フローを保存できませんでした');
+      }
+    },
+    runFlow: async (zoneId) => {
+      try {
+        await source.runFlow(zoneId);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'フローを実行できませんでした');
+      }
+    },
+
+    // ---------- 共通 ----------
+    openUrl,
+    toast,
+  };
+}
+
+/** サーバーから届くイベント（SSE）の処理。EventSource には AppProvider が繋ぐ */
+export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action) => void) {
+  const toast = (text: string) => dispatch({ type: 'toast/show', text });
+  return {
+    /** 作成した Code のセッションが送信されて結びついた → url・連携・状態をまとめて差し替える */
+    sessionLinked(session: Session): void {
+      if (!getState().sessions.some((s) => s.id === session.id)) return;
+      dispatch({ type: 'sessions/upsert', session });
+      toast(`「${session.title}」が Claude Code のセッションに紐づきました`);
+    },
+    /** フックで変わったセッションの状態 */
+    sessionStatus(d: { sessionId: string; status: Session['status']; claudeDesktopSessionId?: string }): void {
+      const s = getState().sessions.find((x) => x.id === d.sessionId);
+      if (!s) return;
+      dispatch({
+        type: 'sessions/upsert',
+        session: { ...s, status: d.status, claudeCodeConnected: true, ...(d.claudeDesktopSessionId ? { claudeDesktopSessionId: d.claudeDesktopSessionId } : {}) },
+      });
+    },
+    /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
+    flowRun(run: FlowRun): void {
+      const name = getState().sessions.find((s) => s.id === run.sessionId)?.title ?? 'Claude';
+      dispatch({ type: 'flowRun/received', run });
+      if (run.status === 'waiting') toast(`「${name}」の /${run.skill} が承認待ちです（スマホに通知しました）`);
+      else if (run.status === 'running') toast(`「${name}」が /${run.skill} を始めました`);
+      else
+        toast(
+          run.status === 'succeeded'
+            ? `「${name}」の /${run.skill} が終わりました（${run.outputDir ?? ''}）`
+            : `「${name}」の /${run.skill} が失敗したため、フローを止めました：${run.error ?? ''}`,
+        );
+    },
+  };
+}
+
+export type { Product };

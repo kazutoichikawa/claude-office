@@ -1,0 +1,67 @@
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react';
+import type { CompanyDataSource } from '../services/dataSource';
+import type { OfficeScene } from '../game/scenes/OfficeScene';
+import type { Department, Product, Session } from '../domain/types';
+import type { FlowRun } from '../domain/flow';
+import { reducer, initialState, type Action, type AppState } from './store';
+import { makeActions, makeEventHandlers, type Actions } from './actions';
+
+interface AppValue {
+  state: AppState;
+  dispatch: Dispatch<Action>;
+  actions: Actions;
+  scene: OfficeScene | null;
+  setScene: (scene: OfficeScene | null) => void;
+}
+
+const AppContext = createContext<AppValue | null>(null);
+
+export function AppProvider(props: {
+  data: { departments: Department[]; sessions: Session[]; products: Product[] };
+  source: CompanyDataSource;
+  fallback: boolean;
+  children: ReactNode;
+}) {
+  const { data, source, fallback, children } = props;
+  const [state, dispatch] = useReducer(reducer, undefined, () => initialState(data, fallback));
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const sceneRef = useRef<OfficeScene | null>(null);
+  const [scene, setSceneState] = useState<OfficeScene | null>(null);
+  const setScene = (s: OfficeScene | null) => {
+    sceneRef.current = s;
+    setSceneState(s);
+  };
+
+  const actions = useMemo(
+    () => makeActions(source, () => stateRef.current, dispatch, sceneRef, fallback),
+    [source, fallback],
+  );
+
+  // 起動時：モック表示の知らせと、各部署のフローの矢印
+  useEffect(() => {
+    if (fallback) actions.toast('DBに接続できないため、モックデータで表示しています');
+    for (const d of stateRef.current.departments) void actions.loadFlowEdges(d.id);
+  }, [actions, fallback]);
+
+  // フックで変わったセッションの状態などを、サーバーからリアルタイムに受け取る
+  useEffect(() => {
+    if (fallback) return;
+    const h = makeEventHandlers(() => stateRef.current, dispatch);
+    const events = new EventSource('/api/events');
+    const parse = <T,>(ev: Event) => JSON.parse((ev as MessageEvent<string>).data) as T;
+    events.addEventListener('session-linked', (ev) => h.sessionLinked(parse<{ session: Session }>(ev).session));
+    events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
+    events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
+    return () => events.close();
+  }, [fallback]);
+
+  const value = useMemo(() => ({ state, dispatch, actions, scene, setScene }), [state, actions, scene]);
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppValue {
+  const v = useContext(AppContext);
+  if (!v) throw new Error('useApp は AppProvider の中で使います');
+  return v;
+}
