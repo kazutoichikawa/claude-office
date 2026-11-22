@@ -70,6 +70,8 @@ export function Modal({ open, labelledBy, className, onClose, returnFocus, child
     const dlg = ref.current;
     if (!dlg) return;
     const onNativeClose = () => {
+      // 遅れて届いた close イベント：その間に開き直していたら何もしない
+      if (dlg.open) return;
       const byUser = shown.current;
       afterClose();
       if (byUser) onCloseRef.current();
