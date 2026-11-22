@@ -11,7 +11,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .wrap{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#000}
-/* aspect-ratio は main.ts でオフィスの大きさから設定 */
+/* aspect-ratio は Area でオフィスの大きさから設定 */
 .stage{position:relative;width:100%}
 .stage canvas{display:block;image-rendering:pixelated}
 .ui{position:absolute;inset:0;pointer-events:none;z-index:1}

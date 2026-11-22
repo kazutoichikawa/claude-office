@@ -28,7 +28,7 @@ const POSE: Record<AgentState, Pose> = {
  * - 承認待ち=🙋 手を振る、回答待ち=❓ 考える、待機中=💻 じっとしている
  * - セッション未作成（URL なし）：赤い ❗（仕草は POSE の unlinked）
  * - チャット / Cowork に紐づけ済みで Claude Code と未連携：💬 で、画面をつけたままずっとタイピング
- * - 吹き出しを押すと、紐づいたセッションを Claude Desktop で開く（main.ts）
+ * - 吹き出しを押すと、紐づいたセッションを Claude Desktop で開く（OverlayLayer）
  */
 export class Director {
   private states = new Map<string, AgentState>();

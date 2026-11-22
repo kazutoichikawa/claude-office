@@ -219,9 +219,14 @@ npm run db:migrate                      # 3. 未適用のマイグレーショ�
 
 ```
 src/
-├─ main.ts                    起動・各モジュールの配線
+├─ main.tsx                   起動：データを読み込み、<App> を描く
+├─ app/                       画面の状態と操作（React）
+│  ├─ store.ts                アプリの状態と reducer（部署・セッション・プロダクト・ダイアログ・本棚・トースト）
+│  ├─ actions.ts              操作（API を呼び、成功したら dispatch・トースト）と SSE の受け取り
+│  ├─ AppContext.tsx          AppProvider / useApp（状態・操作・scene を配る。SSE の購読）
+│  └─ useOfficeScene.ts       ストアの変化を Phaser のフロアへ送る（部屋・着席・状態・フローの矢印）
 ├─ core/
-│  ├─ EventBus.ts             Phaser ⇄ DOM UI 間の型付きイベント（agent:click / agent:added / agent:removed）
+│  ├─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:click / agent:added / agent:removed）
 │  └─ settings.ts             再生速度など共有設定
 ├─ domain/
 │  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
@@ -242,17 +247,23 @@ src/
 │     ├─ DepartmentRoom.ts    部署の部屋1つ：家具・机の描画、使用中の家具のハイライト・点線
 │     ├─ paint.ts             ドット描画の共通ヘルパー
 │     └─ sprites.ts           Claude のドット配列
-└─ ui/                        DOM 側（文字・パネル類）
-   ├─ components/
-   │  ├─ Area.ts              フロアの表示枠：キャンバス＋Overlay、ホイール／ピンチでの移動・拡大縮小
-   │  ├─ DepartmentCardList.ts 部署カードの一覧（最後に「部署を追加」）
-   │  ├─ DepartmentCard.ts    部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
-   │  └─ ProductCard.ts       プロダクト1件（部署カードの中に並ぶ。押すと詳細）
-   ├─ ProductDialogs.ts       プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル
-   ├─ FlowDialogs.ts          部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
-   ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・トースト
-   ├─ scrollControls.ts       ホイール・トラックパッドの入力
-   └─ dom.ts                  DOM 要素を作るヘルパー
+└─ components/                DOM 側（React）
+   ├─ App.tsx                 画面全体（ヘッダー・フロア・部署カード・フッター・ダイアログ・本棚）
+   ├─ Header.tsx / Footer.tsx ヘッダー（稼働中の人数）とフッター
+   ├─ Bookshelf.tsx           部署の本棚パネル（プロダクトの資料フォルダを Obsidian で開く）
+   ├─ floor/
+   │  ├─ Area.tsx             フロアの表示枠：Phaser のキャンバス＋重ね表示、ホイール／ピンチでの移動・拡大縮小
+   │  ├─ OverlayLayer.tsx     部署の看板・本棚のボタン・名札・絵文字吹き出し・トースト
+   │  └─ scrollControls.ts    ホイール・トラックパッドの入力
+   ├─ cards/
+   │  ├─ DepartmentCardList.tsx 部署カードの一覧（最後に「部署を追加」）
+   │  ├─ DepartmentCard.tsx   部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
+   │  └─ ProductCard.tsx      プロダクト1件（部署カードの中に並ぶ。押すと詳細）
+   └─ dialogs/
+      ├─ Modal.tsx            <dialog> の土台（開閉・フォーカスの戻し先）
+      ├─ OfficeDialog.tsx     部署・Claude のメニューのモーダル（画面は office/）
+      ├─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
+      └─ FlowDialog.tsx       部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
 ```
 
 ## 今後の拡張ポイント
@@ -261,8 +272,8 @@ src/
 | --- | --- |
 | 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` で配置）。オフィスの大きさは自動計算 |
 | セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。空席（各部屋10席）に座り、名札・カード件数も自動更新 |
-| クリックでセッションへジャンプ | `Session.url` を入れると `main.ts` の `agent:click` ハンドラで開く |
+| クリックでセッションへジャンプ | `Session.url` を入れると、吹き出しを押したとき（`OverlayLayer.tsx`）に Claude Desktop で開く |
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
-開発時は `window.__claudeCompany.scene`（シーン）、`cards`（部署カードの一覧）、`dialogs`（メニューのダイアログ）、`flowDialogs`、`onFlowRun`（フローの通知の処理）を触れます。
+開発時は `window.__claudeCompany.scene`（シーン）、`state`（ストアの今の状態）、`actions`（操作。`actions.toast('…')` など）を触れます。

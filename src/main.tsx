@@ -1,0 +1,18 @@
+import './style.css';
+import { createRoot } from 'react-dom/client';
+import { loadData } from './services/dataSource';
+import { AppProvider } from './app/AppContext';
+import { App } from './components/App';
+
+// StrictMode は使わない（開発時に effect が2回走り、Phaser・SSE・トーストが二重になる）
+async function main(): Promise<void> {
+  // API（= Postgres）から読み込む。繋がらなければモックデータ（fallback）。モックの知らせは AppProvider がトーストで出す
+  const { departments, sessions, scenarios, products, source, fallback } = await loadData();
+  createRoot(document.getElementById('root')!).render(
+    <AppProvider data={{ departments, sessions, products }} source={source} fallback={fallback}>
+      <App scenarios={scenarios} />
+    </AppProvider>,
+  );
+}
+
+void main();

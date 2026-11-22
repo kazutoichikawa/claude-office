@@ -6,22 +6,7 @@
   <title>Claudeのオフィス</title>
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <div class="space">
-      <div class="logo" aria-hidden="true">🏢</div>
-      <div><b>Claudeのオフィス</b></div>
-    </div>
-    <div class="online"><i class="dot"></i><span id="activeCount"></span></div>
-  </header>
-
-  <div class="main">
-    <!-- フロアの表示枠（Area）と部署カードの一覧（DepartmentCardList）は main.ts で入れる -->
-    <section id="office"></section>
-  </div>
-
-  <p class="foot">各部屋の 本棚=調べ物、PC=コード、キャビネット=ファイル、ボード=確認。実際の内部処理ではなく、仕組みのイメージです。プロダクトの情報は変わることがあります。</p>
-</div>
-<script type="module" src="/src/main.ts"></script>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
