@@ -14,14 +14,14 @@ const KIND_HINT: Record<NewSessionKind, string> = {
 };
 
 /** ＋ セッションを追加：名前と種類を決め、Claude Desktop で始める */
-export function AddSession(props: { nav: Nav; zone: ZoneLayout; initialValue?: string; initialKind?: NewSessionKind; initialError?: string }) {
+export function AddSession(props: { nav: Nav; zone: ZoneLayout }) {
   const { nav, zone } = props;
   const zoneId = zone.dept.id;
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
-  const [value, setValue] = useState(() => props.initialValue ?? actions.suggestName(zoneId));
-  const [kind, setKind] = useState<NewSessionKind>(props.initialKind ?? 'code');
-  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(props.initialError, true);
+  const [value, setValue] = useState(() => actions.suggestName(zoneId));
+  const [kind, setKind] = useState<NewSessionKind>('code');
+  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(true);
 
   const onSubmit = async () => {
     const check = validateClaudeName(value);

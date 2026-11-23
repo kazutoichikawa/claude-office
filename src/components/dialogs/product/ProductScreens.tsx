@@ -17,7 +17,7 @@ import { KIND, sum, type ProductNav as Nav } from './shared';
 const TITLE_ID = 'pdlg-title';
 
 /** プロダクトの詳細 */
-export function ProductDetail({ nav, zone, product: p, initialError }: { nav: Nav; zone: ZoneLayout; product: Product; initialError?: string }) {
+export function ProductDetail({ nav, zone, product: p }: { nav: Nav; zone: ZoneLayout; product: Product }) {
   const costsRef = useFocusOnMount<HTMLButtonElement>();
   const zoneId = zone.dept.id;
   const total = (kind: 'costs' | 'sales', ref?: typeof costsRef) => {
@@ -90,7 +90,7 @@ export function ProductDetail({ nav, zone, product: p, initialError }: { nav: Na
         {total('costs', costsRef)}
         {total('sales')}
       </div>
-      <ErrorLine error={initialError} />
+      <ErrorLine />
       <div className="dfoot">
         <button type="button" className="dbtn danger" onClick={() => nav.go({ kind: 'deleteProduct', productId: p.id })}>
           削除
@@ -104,11 +104,11 @@ export function ProductDetail({ nav, zone, product: p, initialError }: { nav: Na
 }
 
 /** プロダクトの作成（product なし）・編集 */
-export function ProductForm({ nav, zone, product: p, initialError }: { nav: Nav; zone: ZoneLayout; product?: Product; initialError?: string }) {
+export function ProductForm({ nav, zone, product: p }: { nav: Nav; zone: ZoneLayout; product?: Product }) {
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
   const zoneId = zone.dept.id;
-  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(initialError);
+  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
   const [name, setName] = useState(p?.name ?? '');
   const [desc, setDesc] = useState(p?.description ?? '');
   const [target, setTarget] = useState(p ? String(p.targetRevenue) : '');
@@ -229,9 +229,9 @@ export function ProductForm({ nav, zone, product: p, initialError }: { nav: Nav;
 }
 
 /** プロダクト削除の確認 */
-export function DeleteProduct({ nav, zone, product: p, initialError }: { nav: Nav; zone: ZoneLayout; product: Product; initialError?: string }) {
+export function DeleteProduct({ nav, zone, product: p }: { nav: Nav; zone: ZoneLayout; product: Product }) {
   const { actions } = useApp();
-  const [error, setError] = useState(initialError ?? '');
+  const [error, setError] = useState('');
   const rows = p.costs.length + p.sales.length;
   return (
     <>

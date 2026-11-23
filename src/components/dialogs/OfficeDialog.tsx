@@ -174,7 +174,7 @@ export function OfficeDialog() {
 }
 
 function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: Nav; zone?: ZoneLayout; agent?: AgentInfo }) {
-  if (dialog.kind === 'createDepartment') return <CreateDepartment nav={nav} initialValue={dialog.value} initialError={dialog.error} />;
+  if (dialog.kind === 'createDepartment') return <CreateDepartment nav={nav} />;
   if (!zone) return null;
   switch (dialog.kind) {
     case 'departmentDetail':
@@ -182,22 +182,22 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
     case 'projectForm':
       return <ProjectForm nav={nav} zone={zone} agentId={dialog.agentId} />;
     case 'deleteDepartment':
-      return <DeleteDepartment nav={nav} zone={zone} initialError={dialog.error} />;
+      return <DeleteDepartment nav={nav} zone={zone} />;
     case 'addSession':
       return (
-        <AddSession nav={nav} zone={zone} initialValue={dialog.value} initialKind={dialog.sessionKind} initialError={dialog.error} />
+        <AddSession nav={nav} zone={zone} />
       );
   }
   if (!agent) return null;
   switch (dialog.kind) {
     case 'agentMenu':
-      return <AgentMenu nav={nav} zone={zone} agent={agent} initialError={dialog.error} />;
+      return <AgentMenu nav={nav} zone={zone} agent={agent} />;
     case 'renameAgent':
-      return <RenameAgent nav={nav} zone={zone} agent={agent} initialValue={dialog.value} initialError={dialog.error} />;
+      return <RenameAgent nav={nav} zone={zone} agent={agent} />;
     case 'deleteSession':
-      return <DeleteSession nav={nav} zone={zone} agent={agent} initialError={dialog.error} />;
+      return <DeleteSession nav={nav} zone={zone} agent={agent} />;
     case 'claudeCodePicker':
-      return <ClaudeCodePicker nav={nav} zone={zone} agent={agent} initialError={dialog.error} />;
+      return <ClaudeCodePicker nav={nav} zone={zone} agent={agent} />;
     case 'sessionUrl':
       return <SessionUrl nav={nav} zone={zone} agent={agent} />;
     case 'codeWaiting':

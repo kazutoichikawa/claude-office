@@ -6,11 +6,11 @@ import { useUntilClosed } from '../Modal';
 import { ConfirmFooter, DialogHeader, ErrorLine, UrlForm, useFieldForm, type Nav } from './parts';
 
 /** 部署の追加 */
-export function CreateDepartment({ nav, initialValue, initialError }: { nav: Nav; initialValue?: string; initialError?: string }) {
+export function CreateDepartment({ nav }: { nav: Nav }) {
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
-  const [value, setValue] = useState(initialValue ?? '');
-  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(initialError);
+  const [value, setValue] = useState('');
+  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
 
   const onSubmit = async () => {
     const check = validateDepartmentName(value);
@@ -67,9 +67,9 @@ export function CreateDepartment({ nav, initialValue, initialError }: { nav: Nav
 }
 
 /** 部署削除の確認 */
-export function DeleteDepartment({ nav, zone, initialError }: { nav: Nav; zone: ZoneLayout; initialError?: string }) {
+export function DeleteDepartment({ nav, zone }: { nav: Nav; zone: ZoneLayout }) {
   const { state, actions } = useApp();
-  const [error, setError] = useState(initialError ?? '');
+  const [error, setError] = useState('');
   const zoneId = zone.dept.id;
   const list = state.sessions.filter((s) => s.departmentId === zoneId);
   const linked = !!zone.dept.claudeProjectUrl || list.some((s) => s.url);

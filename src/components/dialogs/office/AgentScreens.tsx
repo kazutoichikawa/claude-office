@@ -10,13 +10,12 @@ interface AgentScreenProps {
   nav: Nav;
   zone: ZoneLayout;
   agent: AgentInfo;
-  initialError?: string;
 }
 
 const titleOf = (agent: AgentInfo, zone: ZoneLayout) => `${agent.name}（${zone.dept.name}）`;
 
 /** Claude のメニュー */
-export function AgentMenu({ nav, zone, agent, initialError }: AgentScreenProps) {
+export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
   const { actions } = useApp();
   const firstRef = useFocusOnMount<HTMLButtonElement>();
   const agentId = agent.id;
@@ -69,17 +68,17 @@ export function AgentMenu({ nav, zone, agent, initialError }: AgentScreenProps) 
           onClick={() => nav.go({ kind: 'deleteSession', agentId })}
         />
       </div>
-      <ErrorLine error={initialError} />
+      <ErrorLine />
     </>
   );
 }
 
 /** Claude の名前の変更 */
-export function RenameAgent({ nav, zone, agent, initialValue, initialError }: AgentScreenProps & { initialValue?: string }) {
+export function RenameAgent({ nav, zone, agent }: AgentScreenProps) {
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
-  const [value, setValue] = useState(initialValue ?? agent.name);
-  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(initialError, true);
+  const [value, setValue] = useState(agent.name);
+  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(true);
   const back = () => nav.go({ kind: 'agentMenu', agentId: agent.id });
 
   const onSubmit = async () => {
@@ -136,9 +135,9 @@ export function RenameAgent({ nav, zone, agent, initialValue, initialError }: Ag
 }
 
 /** セッション削除の確認 */
-export function DeleteSession({ nav, zone, agent, initialError }: AgentScreenProps) {
+export function DeleteSession({ nav, zone, agent }: AgentScreenProps) {
   const { actions } = useApp();
-  const [error, setError] = useState(initialError ?? '');
+  const [error, setError] = useState('');
   const linked = !!agent.session?.url;
   return (
     <>
@@ -180,13 +179,13 @@ export function SessionUrl({ nav, zone, agent }: AgentScreenProps) {
 type PickerData = { phase: 'loading' } | { phase: 'failed'; message: string } | { phase: 'ready'; list: HookCandidate[] };
 
 /** Claude Code のセッションを選んで連携する（直近にフックを送ってきたセッションの一覧） */
-export function ClaudeCodePicker({ nav, zone, agent, initialError }: AgentScreenProps) {
+export function ClaudeCodePicker({ nav, zone, agent }: AgentScreenProps) {
   const { state, actions } = useApp();
   const untilClosed = useUntilClosed();
   const [data, setData] = useState<PickerData>({ phase: 'loading' });
   /** 読み直すたびに増やす（更新ボタン・保存の失敗） */
   const [reload, setReload] = useState(0);
-  const [error, setError] = useState(initialError ?? '');
+  const [error, setError] = useState('');
   /** 保存中の候補（null は連携の解除） */
   const [saving, setSaving] = useState<string | null | undefined>(undefined);
   const session = agent.session;

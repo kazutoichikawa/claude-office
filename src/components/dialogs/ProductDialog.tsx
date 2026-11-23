@@ -97,18 +97,18 @@ export function ProductDialog() {
 }
 
 function Screen({ dialog, nav, zone, product }: { dialog: ProductDialogState; nav: ProductNav; zone: ZoneLayout; product?: Product }) {
-  if (dialog.kind === 'productForm') return <ProductForm nav={nav} zone={zone} product={product} initialError={dialog.error} />;
+  if (dialog.kind === 'productForm') return <ProductForm nav={nav} zone={zone} product={product} />;
   if (!product) return null;
   switch (dialog.kind) {
     case 'productDetail':
-      return <ProductDetail nav={nav} zone={zone} product={product} initialError={dialog.error} />;
+      return <ProductDetail nav={nav} zone={zone} product={product} />;
     case 'deleteProduct':
-      return <DeleteProduct nav={nav} zone={zone} product={product} initialError={dialog.error} />;
+      return <DeleteProduct nav={nav} zone={zone} product={product} />;
     case 'ledger':
-      return <Ledger nav={nav} zone={zone} product={product} kind={dialog.ledger} focusRowId={dialog.focusRowId} initialError={dialog.error} />;
+      return <Ledger nav={nav} zone={zone} product={product} kind={dialog.ledger} focusRowId={dialog.focusRowId} />;
     case 'ledgerRowForm':
-      return <LedgerRowForm nav={nav} zone={zone} product={product} kind={dialog.ledger} rowId={dialog.rowId} initialError={dialog.error} />;
+      return <LedgerRowForm nav={nav} zone={zone} product={product} kind={dialog.ledger} rowId={dialog.rowId} />;
     case 'deleteLedgerRow':
-      return <DeleteLedgerRow nav={nav} zone={zone} product={product} kind={dialog.ledger} rowId={dialog.rowId} initialError={dialog.error} />;
+      return <DeleteLedgerRow nav={nav} zone={zone} product={product} kind={dialog.ledger} rowId={dialog.rowId} />;
   }
 }

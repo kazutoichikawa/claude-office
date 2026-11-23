@@ -1,29 +1,29 @@
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '../domain/types';
 import type { FlowEdge, FlowRun } from '../domain/flow';
 
-/** 開いているモーダルの画面。error / value は入力フォームの再表示用 */
+/** 開いているモーダルの画面 */
 export type DialogState =
   // 部署・Claude
-  | { kind: 'createDepartment'; value?: string; error?: string }
-  | { kind: 'departmentDetail'; zoneId: string; error?: string }
+  | { kind: 'createDepartment' }
+  | { kind: 'departmentDetail'; zoneId: string }
   /** agentId あり：Claude のメニューから（戻るでメニュー、紐づけたら続けてセッションの紐づけへ） */
-  | { kind: 'projectForm'; zoneId: string; agentId?: string; error?: string }
-  | { kind: 'deleteDepartment'; zoneId: string; error?: string }
-  | { kind: 'agentMenu'; agentId: string; error?: string }
-  | { kind: 'renameAgent'; agentId: string; value?: string; error?: string }
-  | { kind: 'deleteSession'; agentId: string; error?: string }
-  | { kind: 'claudeCodePicker'; agentId: string; error?: string }
-  | { kind: 'addSession'; zoneId: string; value?: string; sessionKind?: NewSessionKind; error?: string }
+  | { kind: 'projectForm'; zoneId: string; agentId?: string }
+  | { kind: 'deleteDepartment'; zoneId: string }
+  | { kind: 'agentMenu'; agentId: string }
+  | { kind: 'renameAgent'; agentId: string }
+  | { kind: 'deleteSession'; agentId: string }
+  | { kind: 'claudeCodePicker'; agentId: string }
+  | { kind: 'addSession'; zoneId: string }
   | { kind: 'codeWaiting'; agentId: string; openUrl: string }
-  | { kind: 'newChatUrl'; agentId: string; sessionKind: NewSessionKind; openUrl: string; value?: string; error?: string }
-  | { kind: 'sessionUrl'; agentId: string; value?: string; error?: string }
+  | { kind: 'newChatUrl'; agentId: string; sessionKind: NewSessionKind; openUrl: string }
+  | { kind: 'sessionUrl'; agentId: string }
   // プロダクト
-  | { kind: 'productDetail'; productId: string; error?: string }
-  | { kind: 'productForm'; zoneId: string; productId?: string; error?: string }
-  | { kind: 'deleteProduct'; productId: string; error?: string }
-  | { kind: 'ledger'; ledger: LedgerKind; productId: string; focusRowId?: string; error?: string }
-  | { kind: 'ledgerRowForm'; ledger: LedgerKind; productId: string; rowId?: string; error?: string }
-  | { kind: 'deleteLedgerRow'; ledger: LedgerKind; productId: string; rowId: string; error?: string }
+  | { kind: 'productDetail'; productId: string }
+  | { kind: 'productForm'; zoneId: string; productId?: string }
+  | { kind: 'deleteProduct'; productId: string }
+  | { kind: 'ledger'; ledger: LedgerKind; productId: string; focusRowId?: string }
+  | { kind: 'ledgerRowForm'; ledger: LedgerKind; productId: string; rowId?: string }
+  | { kind: 'deleteLedgerRow'; ledger: LedgerKind; productId: string; rowId: string }
   // フロー
   | { kind: 'flow'; zoneId: string };
 

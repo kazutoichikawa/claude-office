@@ -16,7 +16,6 @@ export function Ledger(props: {
   product: Product;
   kind: LedgerKind;
   focusRowId?: string;
-  initialError?: string;
 }) {
   const { nav, zone, product: p, kind } = props;
   const rows = p[kind];
@@ -67,7 +66,7 @@ export function Ledger(props: {
       >
         {`＋ ${KIND[kind].name}を追加`}
       </button>
-      <ErrorLine error={props.initialError} />
+      <ErrorLine />
       <div className="dfoot">
         <button type="button" className="dbtn" onClick={() => nav.go({ kind: 'productDetail', productId: p.id })}>
           ← 戻る
@@ -88,13 +87,12 @@ export function LedgerRowForm(props: {
   product: Product;
   kind: LedgerKind;
   rowId?: string;
-  initialError?: string;
 }) {
   const { nav, zone, product: p, kind, rowId } = props;
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
   const row = rowId ? p[kind].find((r) => r.id === rowId) : undefined;
-  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(props.initialError);
+  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
   const [item, setItem] = useState(row?.item ?? '');
   const [amount, setAmount] = useState(row ? String(row.amount) : '');
   const back = () => nav.go({ kind: 'ledger', ledger: kind, productId: p.id });
@@ -170,11 +168,10 @@ export function DeleteLedgerRow(props: {
   product: Product;
   kind: LedgerKind;
   rowId: string;
-  initialError?: string;
 }) {
   const { nav, zone, product: p, kind, rowId } = props;
   const { actions } = useApp();
-  const [error, setError] = useState(props.initialError ?? '');
+  const [error, setError] = useState('');
   const row = p[kind].find((r) => r.id === rowId);
   const back = () => nav.go({ kind: 'ledger', ledger: kind, productId: p.id });
   if (!row) return null;

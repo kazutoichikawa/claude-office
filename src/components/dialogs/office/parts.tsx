@@ -115,9 +115,9 @@ export function ConfirmFooter(props: { backLabel: string; onBack: () => void; on
 }
 
 /** 入力欄1つのフォームの状態（エラー・保存中）と、エラー時に入力欄へ戻すフォーカス */
-export function useFieldForm(initialError?: string, select = false) {
+export function useFieldForm(select = false) {
   const inputRef = useFocusOnMount<HTMLInputElement>(select);
-  const [error, setError] = useState(initialError ?? '');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   /** エラーを出し、入力欄にフォーカスを戻す（selectAll なら全選択） */
   const fail = (msg: string, selectAll = select) => {
