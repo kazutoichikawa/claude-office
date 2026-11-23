@@ -346,12 +346,10 @@ export async function saveFlow(departmentId: string, flow: DepartmentFlow): Prom
     }
     if (flow.steps.length) {
       await tx.insert(flowSteps).values(
-        flow.steps.map((s) => ({
-          sessionId: s.sessionId,
-          skill: s.skill,
-          args: s.args,
-          ...(tokens.has(s.sessionId) ? { webhookToken: tokens.get(s.sessionId)! } : {}),
-        })),
+        flow.steps.map((s) => {
+          const webhookToken = tokens.get(s.sessionId);
+          return { sessionId: s.sessionId, skill: s.skill, args: s.args, ...(webhookToken ? { webhookToken } : {}) };
+        }),
       );
     }
     if (flow.edges.length) {

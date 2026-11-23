@@ -23,9 +23,11 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
 
   // Phaser を一度だけ起動し、アンマウントで止める
   useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
     let cancelled = false;
     let created: OfficeScene | null = null;
-    void createGame(stageRef.current!, initialWorld).then((s) => {
+    void createGame(stage, initialWorld).then((s) => {
       if (cancelled) {
         s.game.destroy(true);
         return;

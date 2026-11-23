@@ -25,7 +25,7 @@ export function attachScrollControls(wrap: HTMLElement, scene: OfficeScene): () 
     'wheel',
     (e) => {
       const canvas = wrap.querySelector('canvas');
-      if (!canvas || !canvas.clientWidth) return;
+      if (!canvas?.clientWidth) return;
       let dx = e.deltaX;
       let dy = e.deltaY;
       if (e.deltaMode === 1) {

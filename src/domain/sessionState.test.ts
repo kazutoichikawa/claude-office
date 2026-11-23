@@ -73,18 +73,18 @@ test('linkMarker and findLinkToken round-trip; other text is ignored', () => {
 
 test('newSessionOpenUrl builds the Desktop deep link for each kind', () => {
   const code = new URL(newSessionOpenUrl('code', { department: '企画部', name: 'Claude 2', token: 'abcd1234' }));
-  assert.equal(code.protocol + '//' + code.host + code.pathname, 'claude://code/new');
-  assert.match(code.searchParams.get('q')!, /企画部の「Claude 2」/);
-  assert.match(code.searchParams.get('q')!, /\[claude-company:abcd1234\]$/);
+  assert.equal(`${code.protocol}//${code.host}${code.pathname}`, 'claude://code/new');
+  assert.match(code.searchParams.get('q') ?? '', /企画部の「Claude 2」/);
+  assert.match(code.searchParams.get('q') ?? '', /\[claude-company:abcd1234\]$/);
 
   const chat = new URL(newSessionOpenUrl('chat', { department: '企画部', name: 'A' }));
-  assert.equal(chat.protocol + '//' + chat.host + chat.pathname, 'claude://claude.ai/new');
+  assert.equal(`${chat.protocol}//${chat.host}${chat.pathname}`, 'claude://claude.ai/new');
   assert.equal(chat.searchParams.get('surface'), 'chat');
-  assert.match(chat.searchParams.get('q')!, /URL をコピーして、claude-company の画面に貼り付けてください/);
+  assert.match(chat.searchParams.get('q') ?? '', /URL をコピーして、claude-company の画面に貼り付けてください/);
 
   const cowork = new URL(newSessionOpenUrl('cowork', { department: '企画部', name: 'A' }));
-  assert.equal(cowork.protocol + '//' + cowork.host + cowork.pathname, 'claude://cowork/new');
-  assert.match(cowork.searchParams.get('q')!, /claude-company の画面に貼り付けてください/);
+  assert.equal(`${cowork.protocol}//${cowork.host}${cowork.pathname}`, 'claude://cowork/new');
+  assert.match(cowork.searchParams.get('q') ?? '', /claude-company の画面に貼り付けてください/);
 });
 
 test('sessionKindOf: URL first, then Claude Code link, then the chosen kind', () => {

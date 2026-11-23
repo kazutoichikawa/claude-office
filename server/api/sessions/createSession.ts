@@ -1,31 +1,39 @@
 import type { RouterContext } from '@koa/router';
 import * as repo from '../../repository';
 import { readJsonBody, sendError, sendJson } from '../../lib/http';
-import type { SessionStatus } from '../../../src/domain/types';
+import type { NewSessionKind, SessionStatus } from '../../../src/domain/types';
 import { CLAUDE_COLORS, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName } from '../../../src/domain/rules';
 
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];
+const KINDS: NewSessionKind[] = ['code', 'chat', 'cowork'];
+const isStatus = (v: unknown): v is SessionStatus => STATUSES.includes(v as SessionStatus);
+const isKind = (v: unknown): v is NewSessionKind => KINDS.includes(v as NewSessionKind);
 
-/** POST /api/sessions — セッション作成。部署の席（SEATS_PER_DEPARTMENT 席）が埋まっていたら 409 */
+/** POST /api/sessions — セッション作成 { departmentId, title, kind?, status?, url? }。部署の席（SEATS_PER_DEPARTMENT 席）が埋まっていたら 409 */
 export async function createSession(ctx: RouterContext): Promise<void> {
   const body = readJsonBody(ctx);
-  if (!body || typeof body.departmentId !== 'string') return sendError(ctx, 400, 'departmentId は必須です');
+  const departmentId = body?.departmentId;
+  if (!body || typeof departmentId !== 'string') return sendError(ctx, 400, 'departmentId は必須です');
   const name = validateClaudeName(body.title);
   if (!name.ok) return sendError(ctx, 400, name.error);
-  body.title = name.name;
   // 色は指定が候補色ならそれ、なければランダム
-  body.color = typeof body.color === 'string' && CLAUDE_COLORS.includes(body.color) ? body.color : randomClaudeColor();
+  const color = typeof body.color === 'string' && CLAUDE_COLORS.includes(body.color) ? body.color : randomClaudeColor();
+  let url: string | undefined;
   if (body.url !== undefined && body.url !== null) {
     const check = parseClaudeUrl(body.url);
     if (!check.ok) return sendError(ctx, 400, check.error);
-    body.url = check.url;
+    url = check.url;
   }
-  if (body.status !== undefined && !STATUSES.includes(body.status)) {
+  const status = body.status;
+  if (status !== undefined && !isStatus(status)) {
     return sendError(ctx, 400, `status は ${STATUSES.join(' / ')} のいずれか`);
   }
-  if (!(await repo.departmentExists(body.departmentId))) return sendError(ctx, 404, '部署が見つかりません');
-  if ((await repo.countSessions(body.departmentId)) >= SEATS_PER_DEPARTMENT) {
+  const kind = body.kind;
+  if (kind !== undefined && !isKind(kind)) return sendError(ctx, 400, `kind は ${KINDS.join(' / ')} のいずれか`);
+  if (!(await repo.departmentExists(departmentId))) return sendError(ctx, 404, '部署が見つかりません');
+  if ((await repo.countSessions(departmentId)) >= SEATS_PER_DEPARTMENT) {
     return sendError(ctx, 409, `この部署は満席です（${SEATS_PER_DEPARTMENT}席）`);
   }
-  sendJson(ctx, 201, await repo.createSession(body));
+  // 受け取った項目のうち、使うものだけを渡す（id など任意の項目を DB に入れない）
+  sendJson(ctx, 201, await repo.createSession({ title: name.name, color, departmentId, status, url, kind }));
 }

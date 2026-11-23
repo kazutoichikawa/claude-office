@@ -8,7 +8,9 @@ import { App } from './components/App';
 async function main(): Promise<void> {
   // API（= Postgres）から読み込む。繋がらなければモックデータ（fallback）。モックの知らせは AppProvider がトーストで出す
   const { departments, sessions, scenarios, products, source, fallback } = await loadData();
-  createRoot(document.getElementById('root')!).render(
+  const root = document.getElementById('root');
+  if (!root) throw new Error('#root の要素がありません（index.html を確認してください）');
+  createRoot(root).render(
     <AppProvider data={{ departments, sessions, products }} source={source} fallback={fallback}>
       <App scenarios={scenarios} />
     </AppProvider>,

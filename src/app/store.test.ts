@@ -85,15 +85,17 @@ test('dialog/open は returnTo を保持し close で消える。toast は id �
   assert.equal(s.dialog, null);
   assert.equal(s.returnTo, null);
   s = reducer(s, { type: 'toast/show', text: 'a' });
-  const id1 = s.toast!.id;
+  assert.ok(s.toast);
+  const id1 = s.toast.id;
   s = reducer(s, { type: 'toast/show', text: 'b' });
-  assert.equal(s.toast!.id, id1 + 1);
+  assert.equal(s.toast?.id, id1 + 1);
 });
 
 test('session/patch は他のフィールドを残して一部だけ書き換える', () => {
   const start = reducer(base(), { type: 'sessions/upsert', session: { ...sess('a', 'd1'), status: 'processing', claudeCodeConnected: true } });
   const s = reducer(start, { type: 'session/patch', id: 'a', patch: { title: '新しい名前' } });
-  const a = s.sessions.find((x) => x.id === 'a')!;
+  const a = s.sessions.find((x) => x.id === 'a');
+  assert.ok(a);
   assert.equal(a.title, '新しい名前');
   assert.equal(a.status, 'processing');
   assert.equal(a.claudeCodeConnected, true);

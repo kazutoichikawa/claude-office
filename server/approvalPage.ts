@@ -1,8 +1,8 @@
 import type { FlowRun } from '../src/domain/flow';
 import type { Session } from '../src/domain/types';
 
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const ENTITY: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c] ?? c);
 
 const STATUS: Record<FlowRun['status'], string> = {
   waiting: '承認待ち',

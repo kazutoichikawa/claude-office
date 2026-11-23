@@ -156,7 +156,11 @@ function FlowBody({ zone, onClose }: { zone: ZoneLayout; onClose: () => void }) 
   const code = sessions.filter((s) => eligible.has(s.id));
   const listId = `fskills-${zoneId}`;
 
-  const patch = (id: string, p: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id]!, ...p } }));
+  const patch = (id: string, p: Partial<Draft>) =>
+    setDrafts((d) => {
+      const cur = d[id];
+      return cur ? { ...d, [id]: { ...cur, ...p } } : d;
+    });
   const toggle = (from: string, to: string, on: boolean) => {
     const next = new Set(drafts[from]?.next);
     if (on) next.add(to);
@@ -165,7 +169,10 @@ function FlowBody({ zone, onClose }: { zone: ZoneLayout; onClose: () => void }) 
   };
 
   const collect = (): DepartmentFlow => {
-    const entries = sessions.filter((s) => drafts[s.id]).map((s) => [s.id, drafts[s.id]!] as const);
+    const entries = sessions.flatMap((s) => {
+      const d = drafts[s.id];
+      return d ? [[s.id, d] as const] : [];
+    });
     const steps = entries
       .filter(([, d]) => d.skill.trim())
       .map(([id, d]) => ({ sessionId: id, skill: d.skill.trim().replace(/^\//, ''), args: d.args }));

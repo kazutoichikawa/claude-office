@@ -83,8 +83,7 @@ export function wouldCreateCycle(edges: FlowEdge[], from: string, to: string): b
   if (from === to) return true;
   const seen = new Set<string>();
   const stack = [to];
-  while (stack.length) {
-    const cur = stack.pop()!;
+  for (let cur = stack.pop(); cur !== undefined; cur = stack.pop()) {
     if (cur === from) return true;
     if (seen.has(cur)) continue;
     seen.add(cur);
