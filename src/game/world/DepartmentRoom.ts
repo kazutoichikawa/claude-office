@@ -1,48 +1,28 @@
-import type Phaser from 'phaser';
 import { K } from './sprites';
-import { furnitureRect, M, RH, RW, SEATS, type WorldLayout, type ZoneLayout } from './officeLayout';
+import { furnitureRect, RH, RW, SEATS, type ZoneLayout } from './officeLayout';
+import { fillRect, hex, type G } from './paint';
 import type { Agent } from '../objects/Agent';
-
-type G = Phaser.GameObjects.Graphics;
-
-const colorCache = new Map<string, number>();
-const hex = (s: string): number => {
-  let v = colorCache.get(s);
-  if (v === undefined) colorCache.set(s, (v = parseInt(s.slice(1), 16)));
-  return v;
-};
 
 const BOOKS = ['#d9534f', '#4aa3df', '#f2b84b', '#4fbf8f', '#b06fd8', '#e8ecf5'];
 const CHECK: [number, number][] = [[0, 1], [1, 2], [2, 1], [3, 0]];
 
 /**
- * オフィス全体（廊下 + 各部署の部屋）を毎フレーム Graphics に描く。
- * 元HTMLの drawWorld / drawZone / drawHighlight の移植。
+ * フロアの上の部署の部屋1つ。カーペット・壁・窓・時計・本棚・ホワイトボード・キャビネット・
+ * Claude のいる席の机と PC・観葉植物を描き、使用中の家具をハイライトする。
  */
-export class RoomRenderer {
-  constructor(private readonly g: G, private readonly world: WorldLayout) {}
+export class DepartmentRoom {
+  constructor(private readonly g: G, readonly zone: ZoneLayout) {}
 
-  private R(x: number, y: number, w: number, h: number, col: string, a = 1): void {
-    this.g.fillStyle(hex(col), a);
-    this.g.fillRect(Math.round(x), Math.round(y), w, h);
+  get zoneId(): string {
+    return this.zone.dept.id;
   }
 
-  draw(agentsOf: (zoneId: string) => Agent[], now: number): void {
-    const { width: CW, height: CH } = this.world;
-    const tick = Math.floor(now / 200);
-    this.g.clear();
-    this.R(0, 0, CW, CH, '#2a2f52');
-    for (let ty = 0; ty < Math.ceil((CH - 2 * M) / 16); ty++)
-      for (let tx = 0; tx < Math.ceil((CW - 2 * M) / 16); tx++)
-        this.R(M + tx * 16, M + ty * 16, 16, 16, (tx + ty) & 1 ? '#848db0' : '#8a93b5');
-    this.R(0, 0, CW, M, '#2a2f52'); this.R(0, CH - M, CW, M, '#2a2f52');
-    this.R(0, 0, M, CH, '#2a2f52'); this.R(CW - M, 0, M, CH, '#2a2f52');
+  private readonly R = (x: number, y: number, w: number, h: number, col: string, a = 1): void =>
+    fillRect(this.g, x, y, w, h, col, a);
 
-    for (const z of this.world.zones) this.drawZone(z, agentsOf(z.dept.id), now, tick);
-    for (const z of this.world.zones) for (const a of agentsOf(z.dept.id)) this.drawHighlight(z, a, now);
-  }
-
-  private drawZone(z: ZoneLayout, agents: Agent[], now: number, tick: number): void {
+  /** 部屋（床・壁・家具・机）を描く。Claude 本体は別のスプライト */
+  draw(agents: Agent[], now: number, tick: number): void {
+    const z = this.zone;
     const { ox, oy } = z;
     const color = z.dept.color;
     const r = (x: number, y: number, w: number, h: number, k: string, a = 1) => this.R(ox + x, oy + y, w, h, k, a);
@@ -138,7 +118,8 @@ export class RoomRenderer {
       }
       d(sx + 10, 71, 4, 4, '#ffffff'); d(sx + 11, 72, 2, 2, '#6b3d1e');
     });
-    this.plant(ox + 6, oy + RH - 24); this.plant(ox + 166, oy + RH - 24);
+    this.plant(ox + 6, oy + RH - 24);
+    this.plant(ox + 166, oy + RH - 24);
   }
 
   private boardTicks(agents: Agent[], now: number): number {
@@ -150,13 +131,18 @@ export class RoomRenderer {
   }
 
   private plant(x: number, y: number): void {
-    const R = this.R.bind(this);
+    const R = this.R;
     R(x + 1, y + 10, 10, 8, '#b3563a'); R(x + 4, y + 2, 4, 9, '#3fa86b'); R(x, y + 5, 5, 3, '#3fa86b');
     R(x + 7, y + 4, 5, 3, '#4fbf8f'); R(x + 3, y, 6, 3, '#4fbf8f');
   }
 
   /** 使用中の家具を黄色枠で点滅させ、席から点線で指し示す */
-  private drawHighlight(z: ZoneLayout, a: Agent, now: number): void {
+  drawHighlights(agents: Agent[], now: number): void {
+    for (const a of agents) this.drawHighlight(a, now);
+  }
+
+  private drawHighlight(a: Agent, now: number): void {
+    const z = this.zone;
     const key = a.fx.highlight;
     if (!key) return;
     const [qx, qy, qw, qh] = furnitureRect(key, a.seat);

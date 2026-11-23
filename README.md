@@ -15,6 +15,7 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
+- `npm test` で入力チェック（`src/domain/rules.ts`）のテスト（Node の組み込みテストランナー + tsx）。
 
 ## API（`server/`、Koa + pg）
 
@@ -29,18 +30,35 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 | GET | `/api/health` | DB 接続確認 |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
-| POST | `/api/departments` | 部署の作成 `{ name }`。位置（横2列の空いている区画）・色・台本はサーバーが自動で決める |
+| POST | `/api/departments` | 部署の作成 `{ name }`。位置（縦2段の空いている区画。左の列から上・下の順で、増えると右へ伸びる）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
+| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible, modes, webhooks, notify }`（フローに入れられるセッション・自動か承認か・各工程の Webhook の URL・通知の設定の有無） |
+| PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。フローに入れられないセッション・輪になるつなぎ方は 400。同じセッションの工程は Webhook の URL を引き継ぐ |
+| POST | `/api/departments/:id/flow/run` | フローを実行（入ってくる矢印の無い工程をすべて始める） |
+| GET | `/api/departments/:id/flow/runs` | 工程の実行記録（新しい順） |
+| POST | `/api/flow/hook/:token` | 工程の Webhook。本文（text または `{ result }`）を結果としてその工程を完了にし、次の工程へ進む |
+| GET | `/api/flow/approve/:token` | 承認ページ（スマホ向けの HTML） |
+| POST | `/api/flow/approve/:token/:action` | 承認ページの操作（`start`=開いた / `open-mac`=Mac の Desktop で開く / `complete`=完了にする / `cancel`=取り消す） |
+| GET | `/api/departments/:id/skills` | フローで選べるスキルの候補 |
+| PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。左の列から上・下の区画へ置き直し、部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
-| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。部署が満席=10件なら 409 |
+| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。kind は `code` / `chat` / `cowork`。`code` なら紐づけの目印 `linkToken` を返す。部署が満席=10件なら 409 |
 | PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
+| GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
+| PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
-| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId` 付き） |
+| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、資料フォルダ `docPath`（Obsidian の保管庫「Obsidian Vault」の中のパス）、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
+| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url?, docPath? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)、docPath は300文字以内（前後の / を除く。`..` は不可）。部署の中で最後に並ぶ。部署内で同名なら 409 |
+| PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
+| DELETE | `/api/products/:id` | プロダクトの削除（費用・売上実績も消える） |
+| POST | `/api/products/:id/costs`・`/sales` | 費用・売上実績の行を追加 `{ item, amount }`（項目は1〜40文字、金額は0以上の整数） |
+| PATCH | `/api/products/:id/costs/:rowId`・`/sales/:rowId` | 行の編集 `{ item, amount }` |
+| DELETE | `/api/products/:id/costs/:rowId`・`/sales/:rowId` | 行の削除 |
 
 初期データは `src/domain/seedData.ts` と `src/domain/scenarios.ts`（フロントのモックと共通）。プロダクトの初期データはない。
 
@@ -50,12 +68,18 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 | 状態 | 切り替えに使うイベント | 見た目 |
 | --- | --- | --- |
-| 処理中 | UserPromptSubmit、PreToolUse / PostToolUse | 部署の台本どおりに作業（調べる・書く・確認する…） |
-| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 手を挙げて振る |
-| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ ゆっくり考える |
-| 待機中 | Stop、SessionStart | ☕ じっとしている |
-| Claude Code 未連携 | （フックのイベントをまだ受け取っていない） | セッション未紐づけ（`url` なし）なら赤い ❗ で紐づけを促して静止。紐づけ済みなら吹き出しなしでずっとタイピング |
+| 処理中 | UserPromptSubmit / PreToolUse / PostToolUse | 部署の台本どおりに作業する（タイピング、本棚、ボードなど） |
+| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 右手を挙げて振る |
+| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ ゆっくり上下して、手をあごに当てる |
+| 待機中 | Stop / SessionStart | ☕ じっとしている |
+| セッション未作成 | セッションの URL がない（Claude Code とも未連携） | 赤い ❗ の吹き出しで、ぴょんと跳ねる |
+| Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 吹き出しなしでずっとタイピング |
 
+- **Claude Code との連携**：Claude のメニュー（アバターか部署カードの Claude を押す）→「Claude Code と連携」で、直近にフックを送ってきた Claude Code のセッション（作業フォルダ・状態・時刻）から選ぶ。選んだセッションの `session_id` を `sessions.claude_code_session_id` に保存し、以降そのセッションのフックでこの Claude の見た目がリアルタイムに変わる。
+  - フックが送る `session_id` はローカルの Claude Code のセッション ID で、claude.ai の URL（`/code/cshk_…`）には含まれないため、URL だけでは結びつけられない。
+  - 一覧はサーバーが覚えている直近のフック（再起動で空になる）。出てこないときは、そのセッションで何か操作する。
+  - 同じ Claude Code のセッションは1体の Claude にだけ連携できる。「連携を解除」で未連携に戻る。
+- フックの対象は `?session=` → 連携した Claude Code のセッション ID → `session_id` を URL に含むセッション、の順に探す。
 - フックのイベントを一度でも受け取ったセッションは「連携済み」（`sessions.last_hook_at`）になり、以降は上の状態どおりに動く。
 - 部署カードの Claude の一覧にも状態を表示する（未連携は「セッション未紐づけ」または「Claude Code 未連携」）。
 - 直近に届いたフックは `GET /api/hooks/recent` で確認できる（デバッグ用）。
@@ -64,14 +88,65 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 - どの Claude の状態かは、フックの `session_id` を URL に含むセッションで決める。合わない場合は `http://localhost:8787/api/hooks?session=<このアプリのセッション ID>` のように明示する。
 - 試すとき: `curl -X POST 'localhost:8787/api/hooks?session=planning-1' -H 'content-type: application/json' -d '{"hook_event_name":"PermissionRequest"}'`
 
+## 吹き出し（押すと Claude Desktop のセッションへ）
+
+| Claude | 吹き出し | 押したとき |
+| --- | --- | --- |
+| Claude Code 連携済み | 💻（承認待ちは 🙋、回答待ちは ❓） | その Code セッションを開く。Desktop のセッションなら `claude://code/continue?session=local_…`、ターミナルのセッションなら `claude://resume?session=<ID>` |
+| チャット / Cowork に紐づけ済み | 💬 | そのセッションを開く |
+| 未紐づけ | ❗（赤） | Claude のメニュー（紐づけ）を開く |
+
+Desktop の Code セッション ID（`local_…`）は、フックの送信先 URL の `?host_session=${CLAUDE_CODE_HOST_SESSION_ID}` で届き、`sessions.claude_desktop_session_id` に保存する。
+
+## セッションを増やす（Claude Desktop で始める）
+
+部署カードの「＋ セッションを追加」で、Claude の名前と種類（Code / チャット / Cowork）を選ぶ。
+Claude Desktop に新しいセッションを開き、最初のメッセージを入力欄に入れる（送信は利用者が押す）。
+
+| 種類 | 開くリンク | 紐づけ（DB の `url`） |
+| --- | --- | --- |
+| Code | `claude://code/new?q=…` | 最初のメッセージの末尾に目印 `[claude-company:<token>]` を入れる。送信されると UserPromptSubmit のフックの `prompt` に目印が載るので、そのセッションに自動で紐づけ、`url` に `claude://code/continue?session=local_…`（Desktop の ID が無ければ `claude://resume?session=<session_id>`）を書き込む。連携（`claude_code_session_id` など）と状態も同時に設定し、画面には `session-linked` で通知する |
+| チャット | `claude://claude.ai/new?q=…&surface=chat` | 自動では取れないので、アプリに URL の貼り付け欄（クリップボードから貼るボタン付き）を出す。最初のメッセージで「最初の返答で URL を貼るよう案内して」と頼む |
+| Cowork | `claude://cowork/new?q=…` | チャットと同じ |
+
+- 作業フォルダは指定しない（Desktop 側で選ぶ）。
+- チャットを部署のプロジェクトの中で始めることはできない（Desktop のリンクにプロジェクトを指定する引数が無い）。
+- 目印は紐づいたら消える（`sessions.link_token`）。貼り付け欄を「あとで」で閉じても、Claude のメニューの「作業を確認する」から後で貼れる。
+
+## フロー（部署内のセッションをつないでスキルを順に実行）
+
+部署カードの「⛓ フロー」で、部署のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
+フロアには、つながりを机の手前に点線の矢印で描く（実行中・承認待ちは黄色）。
+
+| 工程の動かし方 | 対象のセッション | 動き |
+| --- | --- | --- |
+| 自動（Code） | Claude Code と連携し、一度フックが届いた（作業フォルダが分かる）セッション | サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行する。終わったら次へ |
+| スマホで承認 | それ以外で `sessions.url` を紐づけたセッション（チャット・Cowork など） | プロンプト（`/スキル 追加の指示`＋前の結果＋その工程の Webhook を叩く一文）を作り、承認待ちにして ntfy でスマホに通知する。承認ページからそのセッション（`sessions.url`）を開いて貼り付け・送信してもらう |
+
+- **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、工程の Webhook が叩かれたとき、Code のセッションが Desktop で手でそのスキルを使い終えたとき
+  （フックの PreToolUse の Skill ツール、または `/スキル名` で始まるプロンプトのあとの Stop で検知）。
+- **Webhook**：工程ごとに `<PUBLIC_BASE_URL>/api/flow/hook/<token>` を発行する（ダイアログの「この工程の Webhook」でコピー）。本文（text、または JSON の `{ result }`）を結果として、その工程を完了にして次へ進む。
+  承認で動かす工程は、プロンプトの最後に「終わったらこの URL に結果を POST して」という一文が入るので、セッション自身が叩く。
+- **承認ページ**（`/api/flow/approve/<token>`、スマホ向け）：プロンプトのコピー、「スマホでセッションを開く」（`sessions.url`）、「Mac の Claude Desktop で開く」、
+  「完了にして次へ進む」（Webhook を叩けないとき。結果を貼る）、「取り消してフローを止める」。開くと記録は「実行中」になる。
+- **通知（ntfy）**：`.env` の `NTFY_TOPIC`（必須。未設定なら通知せず、ダイアログに表示）、`NTFY_SERVER`（既定 https://ntfy.sh）。
+  通知に載せるのは「どのセッションがどのスキルを待っているか」と承認ページのリンクだけ（プロンプトや結果は承認ページにだけ出す）。スマホの ntfy アプリで同じトピックを購読する。
+- **届く範囲**：Webhook と承認ページは同じ Wi-Fi の中から開く。URL の土台は `.env` の `PUBLIC_BASE_URL`、無ければ Mac の LAN の IPv4（Wi-Fi を優先）とポート。推測できないトークン付きの URL だけ受け付ける。
+- **自動の工程の承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
+- **受け渡し**：前の工程の最後の返答（承認で動かす工程は Webhook・承認ページで受け取った結果）を「前の工程の結果：…」として次のプロンプトに添える。
+- **結果のファイル**：工程ごとに `outputs/<部署名>/<セッション名>_<YYYYMMDD-HHmmss>/` に `prompt.md`・`result.md`・`run.json`（記録・断った操作）・`log.jsonl`（自動の工程の出力）を残す（`outputs/` は Git の対象外）。
+- 合流（矢印が2本入る）は、どちらかの前の工程が終わるたびに実行する。自動の工程は 30 分で打ち切る。同じセッションに自動の工程が重なったら順番待ち。
+  サーバーを再起動すると、自動の工程の実行中は失敗になる（承認で動かす工程はそのまま続けられる）。
+- 裏実行に使う CLI は `CLAUDE_BIN` → PATH 上の `claude` → `~/.local/bin/claude` の順に探す。**CLI は Desktop とは別にログインが必要**（ターミナルで `claude` を起動して `/login`。`claude auth status` の `loggedIn` が true になっていること）。未ログインだと工程は「Not logged in」で失敗する。
+
 ## セッションの種類による見た目
 
 | 種類 | 判定 | 見た目 |
 | --- | --- | --- |
-| Claude Code | フックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
-| Claude（チャット） | `url` が claude.ai の URL（Cowork 以外） | 装飾なし。机はノートパソコン |
-| Cowork | `url` に `/cowork/` を含む | 作業着（紺に黄色の反射ライン） |
-| 未紐づけ | `url` なし | 装飾なし |
+| Claude Code | `url` が `https://claude.ai/code/…`・`claude://code/…`・`claude://resume…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
+| Claude（チャット） | `url` が上記以外の claude.ai の URL（`/chat/…` など） | 装飾なし。机はノートパソコン |
+| Cowork | `url` が `https://claude.ai/cowork/…` | 作業着（紺に黄色の反射ライン） |
+| 未紐づけ | `url` なし | 作成時に選んだ種類（`sessions.kind`）の見た目。種類が無ければ装飾なし |
 
 Claude Code と URL の両方に当てはまるときは Claude Code を優先する。体の色は Claude ごとにランダム。
 
@@ -95,13 +170,24 @@ departments
    │      products.department_id  NOT NULL / ON DELETE CASCADE
    │ *
 products（プロダクト = 部署の子）
-      name: 部署内で UNIQUE（department_id, name）
-      icon / description / sort_order
+      name: 部署内で UNIQUE（department_id, name）、1〜40文字
+      description: 詳細（長文、5000文字以内） / target_revenue: 目標売上（円） / url
+      doc_path: 資料フォルダ（Obsidian の保管庫の中のパス。NULL なら未設定）
+      icon（既定 📦） / sort_order
+   │ 1
+   │      product_costs.product_id / product_sales.product_id  NOT NULL / ON DELETE CASCADE
+   │ *
+product_costs（費用）・product_sales（売上実績）
+      item: 費用項目 / 売上項目（1〜40文字） / amount: 金額（円、0以上）
 ```
 
 - 部署を削除すると、その部署のセッションとプロダクトも消える。
-- 画面右側のプロダクト一覧は、部署ごとに見出しを付けてオフィスの並び順で表示する。
-- 部署カードの ⋯ → 「部署の詳細をみる」で、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
+- プロダクトは、その部署の部署カードの中（Claude の一覧の上）に表示する。
+  - 「＋ プロダクトを追加」で作成、プロダクトを押すと詳細（詳細・URL・目標売上・費用合計・売上合計、編集・削除）。
+  - 費用合計・売上合計を押すと内訳。行は1行ずつ追加・編集・削除し、操作のたびに保存する。
+  - DB に繋がらない（モック表示の）ときは保存できない。
+- 部屋の本棚を押すと、その部署の本棚（プロダクトの資料フォルダの一覧）が浮かんで開く。プロダクト名を押すと `obsidian://open?vault=Obsidian%20Vault&file=<資料フォルダ>` で Obsidian のそのフォルダを開く。プロダクトの詳細の「📂 資料を見る」でも同じ。
+- 部署カードの部署名を押すと部署の詳細として、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
 - 部署メニューの「セッションを増やす」で、名前を付けて Claude を追加する（体の色はランダム）。Claude のメニュー → 「名前を変更」で名前を変えられる。
@@ -110,9 +196,10 @@ products（プロダクト = 部署の子）
 - Claude（部屋のアバター、または部署カードの Claude の一覧）を押すとメニュー → 「作業を確認する」で、その Claude に紐づいた chat/cowork のセッションを Claude Desktop で開く。
   - 未紐づけなら部署のプロジェクトを Claude Desktop で開き、アプリに URL の入力欄を出す。そこで始めたチャット（Cowork ならタスク）の URL を貼ると `sessions.url` に保存して開く。
   - 部署のプロジェクトも未紐づけなら、先にプロジェクトの紐づけ（上と同じ）をしてから、続けてセッションの紐づけに進む。
-- 部署カードの ⋯ → 「セッションを増やす」で、空席に Claude が座ってすぐ働き始める（1部署10席まで）。
-- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。横2列で、空いている区画に下へ増えていく。
-- 部署カードの ⋯ → 「部署を削除」で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
+- 部署カードの「＋ セッションを追加」で、空席に Claude が座る（1部署10席まで。満席ならボタンが押せなくなる）。
+- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。縦2段で、空いている区画に左の列から上・下の順に入り、増えると右へ伸びる（部署カードも同じ順に並ぶ）。
+- 部署カードの左上の ⠿ をドラッグする（または ⠿ にフォーカスして ← → キー）と部署を並び替えられる。フロアの部屋も同じ順（左の列から上・下）に置き直す。
+- 部署カードの右上の × で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
 - オフィスの表示枠は最大で2×2部署分。それより大きいときは、マウスホイール／トラックパッドの2本指スワイプで表示位置を動かす（端まで来たらページがスクロール）。細いスクロールバーで今の位置がわかる。
 - 部署名は部署カードの ✎ から変更できる（Enter で保存、Esc で取り消し、外をクリックで保存）。
 
@@ -138,12 +225,19 @@ npm run db:migrate                      # 3. 未適用のマイグレーショ�
 
 ```
 src/
-├─ main.ts                    起動・各モジュールの配線
+├─ main.tsx                   起動：データを読み込み、<App> を描く
+├─ app/                       画面の状態と操作（React）
+│  ├─ store.ts                アプリの状態と reducer（部署・セッション・プロダクト・ダイアログ・本棚・トースト）
+│  ├─ actions.ts              操作（API を呼び、成功したら dispatch・トースト）と SSE の受け取り
+│  ├─ AppContext.tsx          AppProvider / useApp（状態・操作・scene を配る。SSE の購読）
+│  └─ useOfficeScene.ts       ストアの変化を Phaser のフロアへ送る（部屋・着席・状態・フローの矢印）
 ├─ core/
-│  ├─ EventBus.ts             Phaser ⇄ DOM UI 間の型付きイベント（agent:click / agent:added / agent:removed）
+│  ├─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:click / agent:added / agent:removed）
 │  └─ settings.ts             再生速度など共有設定
 ├─ domain/
-│  ├─ types.ts                Department / Session / Scenario / Product の型
+│  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
+│  ├─ flow.ts                 フローの決まり（輪の検出・工程の動かし方・プロンプト・出力フォルダ名）。flow.test.ts がテスト
+│  ├─ rules.ts                画面・API で共通の決まり（入力チェック・上限・金額の表示）。rules.test.ts がテスト
 │  ├─ seedData.ts             部署・セッション・プロダクトの初期データ
 │  └─ scenarios.ts            デモ用の台本（部署ごとの仕事）
 ├─ services/
@@ -155,11 +249,27 @@ src/
 │  ├─ objects/Agent.ts        机の奥で手前を向いて座る Claude
 │  └─ world/
 │     ├─ officeLayout.ts      部署の col/row からオフィスの大きさ・部屋位置を計算。席・家具の座標
-│     ├─ RoomRenderer.ts      廊下と各部屋のドット絵描画、ハイライト・点線
+│     ├─ Floor.ts             フロア：外壁・廊下を描き、部署の部屋を並べる
+│     ├─ DepartmentRoom.ts    部署の部屋1つ：家具・机の描画、使用中の家具のハイライト・点線
+│     ├─ paint.ts             ドット描画の共通ヘルパー
 │     └─ sprites.ts           Claude のドット配列
-└─ ui/                        DOM 側（文字・パネル類）
-   ├─ Overlay.ts              部署の看板・名札・絵文字吹き出し・家具プロンプト・トースト
-   └─ Panels.ts               部署カード（最後に「部署を追加」）/ プロダクト一覧
+└─ components/                DOM 側（React）
+   ├─ App.tsx                 画面全体（ヘッダー・フロア・部署カード・フッター・ダイアログ・本棚）
+   ├─ Header.tsx / Footer.tsx ヘッダー（稼働中の人数）とフッター
+   ├─ Bookshelf.tsx           部署の本棚パネル（プロダクトの資料フォルダを Obsidian で開く）
+   ├─ floor/
+   │  ├─ Area.tsx             フロアの表示枠：Phaser のキャンバス＋重ね表示、ホイール／ピンチでの移動・拡大縮小
+   │  ├─ OverlayLayer.tsx     部署の看板・本棚のボタン・名札・絵文字吹き出し・トースト
+   │  └─ scrollControls.ts    ホイール・トラックパッドの入力
+   ├─ cards/
+   │  ├─ DepartmentCardList.tsx 部署カードの一覧（最後に「部署を追加」）
+   │  ├─ DepartmentCard.tsx   部署カード1枚：部署名の編集・メニュー・依頼文・Claude の一覧・プロダクト
+   │  └─ ProductCard.tsx      プロダクト1件（部署カードの中に並ぶ。押すと詳細）
+   └─ dialogs/
+      ├─ Modal.tsx            <dialog> の土台（開閉・フォーカスの戻し先）
+      ├─ OfficeDialog.tsx     部署・Claude のメニューのモーダル（画面は office/）
+      ├─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
+      └─ FlowDialog.tsx       部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
 ```
 
 ## 今後の拡張ポイント
@@ -168,8 +278,8 @@ src/
 | --- | --- |
 | 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` で配置）。オフィスの大きさは自動計算 |
 | セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。空席（各部屋10席）に座り、名札・カード件数も自動更新 |
-| クリックでセッションへジャンプ | `Session.url` を入れると `main.ts` の `agent:click` ハンドラで開く |
+| クリックでセッションへジャンプ | `Session.url` を入れると、吹き出しを押したとき（`OverlayLayer.tsx`）に Claude Desktop で開く |
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
-開発時は `window.__claudeCompany.scene` からシーンを触れます。
+開発時は `window.__claudeCompany.scene`（シーン）、`state`（ストアの今の状態）、`actions`（操作。`actions.toast('…')` など）を触れます。

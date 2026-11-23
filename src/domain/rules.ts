@@ -1,17 +1,20 @@
 /** 1部署（1部屋）の席数 = 部署に置けるセッションの上限（画面・API で共通） */
 export const SEATS_PER_DEPARTMENT = 10;
 
-/** オフィスの横の部屋数。部署は左上から右・下の順に空いている場所へ置く */
-export const OFFICE_COLUMNS = 2;
+/** オフィスの縦の部屋数（段数）。部署は左の列から、上の段・下の段の順に空いている場所へ置き、増えると右へ伸びる */
+export const OFFICE_ROWS = 2;
 
 /** 新しい部署に順に割り当てる色 */
 export const DEPARTMENT_COLORS = ['#4aa3df', '#4fbf8f', '#f2b84b', '#e0705a', '#b06fd8', '#e86fa6', '#5fc6c1', '#c9a15b'];
 
-/** 空いている最初の区画（左上から右・下の順） */
+/** 並び順で i 番目（0 始まり）の部署の区画。左の列から、上の段・下の段の順 */
+export const cellOf = (i: number): { col: number; row: number } => ({ col: Math.floor(i / OFFICE_ROWS), row: i % OFFICE_ROWS });
+
+/** 空いている最初の区画（左の列から、上の段・下の段の順） */
 export function nextFreeCell(taken: { col: number; row: number }[]): { col: number; row: number } {
   const used = new Set(taken.map((t) => `${t.col},${t.row}`));
   for (let i = 0; ; i++) {
-    const cell = { col: i % OFFICE_COLUMNS, row: Math.floor(i / OFFICE_COLUMNS) };
+    const cell = cellOf(i);
     if (!used.has(`${cell.col},${cell.row}`)) return cell;
   }
 }
@@ -81,3 +84,151 @@ export function toClaudeDesktopUrl(webUrl: string): string {
 
 /** Claude Desktop でプロジェクト一覧（「新規プロジェクト」ボタンがある画面）を開く URL */
 export const CLAUDE_PROJECTS_URL = 'claude://claude.ai/projects';
+
+/** プロダクト名・費用項目・売上項目・詳細の上限文字数、金額の上限（画面・API・DB で共通） */
+export const PRODUCT_NAME_MAX = 40;
+export const PRODUCT_DESCRIPTION_MAX = 5000;
+export const LEDGER_ITEM_MAX = 40;
+/** Postgres の integer の上限 */
+export const AMOUNT_MAX = 2147483647;
+
+export type Check<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** 前後の空白を除いて 1〜max 文字の文字列か */
+function checkText(raw: unknown, label: string, max: number): Check<string> {
+  const v = typeof raw === 'string' ? raw.trim() : '';
+  if (!v) return { ok: false, error: `${label}を入力してください` };
+  if ([...v].length > max) return { ok: false, error: `${label}は${max}文字以内にしてください` };
+  return { ok: true, value: v };
+}
+
+export const validateProductName = (raw: unknown): Check<string> => checkText(raw, 'プロダクト名', PRODUCT_NAME_MAX);
+
+export const validateLedgerItem = (raw: unknown, label: string): Check<string> => checkText(raw, label, LEDGER_ITEM_MAX);
+
+/** 詳細（長文）。空でもよい。字下げや空行は入力のまま残し、空白だけなら空にする */
+export function validateProductDescription(raw: unknown): Check<string> {
+  if (raw === undefined || raw === null) return { ok: true, value: '' };
+  if (typeof raw !== 'string') return { ok: false, error: '詳細は文字で入力してください' };
+  const v = raw.trim() ? raw : '';
+  if ([...v].length > PRODUCT_DESCRIPTION_MAX) {
+    return { ok: false, error: `詳細は${PRODUCT_DESCRIPTION_MAX}文字以内にしてください` };
+  }
+  return { ok: true, value: v };
+}
+
+/** 0 以上の整数（円）。数字の文字列も受け付け、全角数字は半角に、桁区切りの「,」は取り除く */
+export function validateAmount(raw: unknown, label: string): Check<number> {
+  const bad: Check<number> = { ok: false, error: `${label}は0以上の整数で入力してください` };
+  let n: number;
+  if (typeof raw === 'number') n = raw;
+  else if (typeof raw === 'string') {
+    const s = raw.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[,，]/g, '').trim();
+    if (!/^\d+$/.test(s)) return bad;
+    n = Number(s);
+  } else return bad;
+  if (!Number.isInteger(n) || n < 0) return bad;
+  if (n > AMOUNT_MAX) return { ok: false, error: `${label}が大きすぎます` };
+  return { ok: true, value: n };
+}
+
+/** プロダクトの URL。空なら null、それ以外は http(s) の URL のみ */
+export function validateProductUrl(raw: unknown): Check<string | null> {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'string') return { ok: false, error: 'URL を確認してください' };
+  const v = raw.trim();
+  if (!v) return { ok: true, value: null };
+  try {
+    const u = new URL(v);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return { ok: true, value: v };
+  } catch {
+    // 下でエラーにする
+  }
+  return { ok: false, error: 'URL は http:// か https:// で始まる形で入力してください' };
+}
+
+/** 資料を置く Obsidian の保管庫の名前（保管庫は1つ） */
+export const OBSIDIAN_VAULT = 'Obsidian Vault';
+export const DOC_PATH_MAX = 300;
+
+/**
+ * プロダクトの資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。
+ * 空なら null。区切りは / にそろえ、前後の空白と先頭・末尾の / を除く。.. は不可
+ */
+export function validateDocPath(raw: unknown): Check<string | null> {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'string') return { ok: false, error: '資料フォルダのパスを確認してください' };
+  const v = raw.trim().replaceAll('\\', '/').replace(/^\/+|\/+$/g, '').trim();
+  if (!v) return { ok: true, value: null };
+  if (v.split('/').some((s) => s.trim() === '..')) return { ok: false, error: '資料フォルダのパスに .. は使えません' };
+  if ([...v].length > DOC_PATH_MAX) return { ok: false, error: `資料フォルダのパスは${DOC_PATH_MAX}文字以内にしてください` };
+  return { ok: true, value: v };
+}
+
+/** 資料フォルダを Obsidian で開く URL */
+export const obsidianFolderUrl = (docPath: string): string =>
+  `obsidian://open?vault=${encodeURIComponent(OBSIDIAN_VAULT)}&file=${encodeURIComponent(docPath)}`;
+
+type ProductFields = { name?: string; description?: string; targetRevenue?: number; url?: string | null; docPath?: string | null };
+
+/**
+ * プロダクトの作成・編集の入力。partial=false（作成）なら name 必須で、省略した項目は既定値。
+ * partial=true（編集）なら送られた項目だけを返す。
+ */
+export function validateProductInput(raw: unknown, partial: boolean): Check<ProductFields> {
+  if (typeof raw !== 'object' || raw === null) return { ok: false, error: '入力を確認してください' };
+  const r = raw as Record<string, unknown>;
+  const out: ProductFields = {};
+  const has = (k: string) => k in r && r[k] !== undefined;
+  if (!partial || has('name')) {
+    const c = validateProductName(r.name);
+    if (!c.ok) return c;
+    out.name = c.value;
+  }
+  if (!partial || has('description')) {
+    const c = validateProductDescription(r.description);
+    if (!c.ok) return c;
+    out.description = c.value;
+  }
+  if (!partial || has('targetRevenue')) {
+    const c = has('targetRevenue') ? validateAmount(r.targetRevenue, '目標売上') : ({ ok: true, value: 0 } as const);
+    if (!c.ok) return c;
+    out.targetRevenue = c.value;
+  }
+  if (!partial || has('url')) {
+    const c = validateProductUrl(r.url);
+    if (!c.ok) return c;
+    out.url = c.value;
+  }
+  if (!partial || has('docPath')) {
+    const c = validateDocPath(r.docPath);
+    if (!c.ok) return c;
+    out.docPath = c.value;
+  }
+  return { ok: true, value: out };
+}
+
+/** 費用・売上実績の1行の入力 */
+export function validateLedgerInput(raw: unknown, label: '費用項目' | '売上項目'): Check<{ item: string; amount: number }> {
+  if (typeof raw !== 'object' || raw === null) return { ok: false, error: '入力を確認してください' };
+  const r = raw as Record<string, unknown>;
+  const item = validateLedgerItem(r.item, label);
+  if (!item.ok) return item;
+  const amount = validateAmount(r.amount, '金額');
+  if (!amount.ok) return amount;
+  return { ok: true, value: { item: item.value, amount: amount.value } };
+}
+
+const yen = new Intl.NumberFormat('ja-JP');
+/** 120000 → ¥120,000 */
+export const formatYen = (n: number): string => `¥${yen.format(n)}`;
+
+/** 部署の並び順（部署 ID の配列）。今ある部署をちょうど1回ずつ含むこと */
+export function validateDepartmentOrder(raw: unknown, existingIds: string[]): Check<string[]> {
+  const bad: Check<string[]> = { ok: false, error: '部署の並び順が正しくありません。画面を読み込み直してください' };
+  if (!Array.isArray(raw) || raw.length !== existingIds.length || !raw.every((x) => typeof x === 'string')) return bad;
+  const ids = raw as string[];
+  const known = new Set(existingIds);
+  if (new Set(ids).size !== ids.length || !ids.every((id) => known.has(id))) return bad;
+  return { ok: true, value: ids };
+}

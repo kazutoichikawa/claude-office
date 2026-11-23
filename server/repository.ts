@@ -1,7 +1,9 @@
-import { asc, count, eq, ilike } from 'drizzle-orm';
-import type { Department, Product, Scenario, Session, SessionStatus } from '../src/domain/types';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, max, or, sql } from 'drizzle-orm';
+import { cellOf } from '../src/domain/rules';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
-import { departments, products, scenarios, sessions } from './db/schema';
+import { departments, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from './db/schema';
+import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '../src/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
 
@@ -10,13 +12,8 @@ const toDepartment = (d: typeof departments.$inferSelect): Department => ({
 });
 
 export async function listDepartments(): Promise<Department[]> {
-  const rows = await db.select().from(departments).orderBy(asc(departments.gridRow), asc(departments.gridCol));
+  const rows = await db.select().from(departments).orderBy(asc(departments.gridCol), asc(departments.gridRow));
   return rows.map(toDepartment);
-}
-
-export async function getDepartment(id: string): Promise<Department | null> {
-  const [row] = await db.select().from(departments).where(eq(departments.id, id));
-  return row ? toDepartment(row) : null;
 }
 
 /** Claude プロジェクトの紐づけ（null で解除）。部署が無ければ null */
@@ -47,6 +44,21 @@ export async function deleteDepartment(id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * 部署を並び替える（ids の順に、左の列から上・下の区画へ置き直す）。並び替え後の部署一覧を返す。
+ * (grid_col, grid_row) の UNIQUE とぶつからないよう、先に全部を下へずらしてから置き直す
+ */
+export async function reorderDepartments(ids: string[]): Promise<Department[]> {
+  await db.transaction(async (tx) => {
+    await tx.update(departments).set({ gridRow: sql`${departments.gridRow} + 1000000` });
+    for (const [i, id] of ids.entries()) {
+      const { col, row } = cellOf(i);
+      await tx.update(departments).set({ gridCol: col, gridRow: row }).where(eq(departments.id, id));
+    }
+  });
+  return listDepartments();
+}
+
 /** 部署名を変更。部署が無ければ null */
 export async function renameDepartment(id: string, name: string): Promise<Department | null> {
   const [row] = await db.update(departments).set({ name }).where(eq(departments.id, id)).returning();
@@ -56,7 +68,16 @@ export async function renameDepartment(id: string, name: string): Promise<Depart
 const toSession = (r: typeof sessions.$inferSelect): Session => ({
   id: r.id, title: r.title, color: r.color, departmentId: r.departmentId, status: r.status, ...(r.url ? { url: r.url } : {}),
   claudeCodeConnected: r.lastHookAt !== null,
+  ...(r.claudeCodeSessionId ? { claudeCodeSessionId: r.claudeCodeSessionId } : {}),
+  ...(r.claudeDesktopSessionId ? { claudeDesktopSessionId: r.claudeDesktopSessionId } : {}),
+  ...(r.kind ? { kind: r.kind } : {}),
+  ...(r.claudeCodeCwd ? { claudeCodeCwd: r.claudeCodeCwd } : {}),
 });
+
+/** Claude Code のセッションの作業フォルダ（フックの cwd）を記録する */
+export async function setSessionCwd(id: string, cwd: string): Promise<void> {
+  await db.update(sessions).set({ claudeCodeCwd: cwd }).where(eq(sessions.id, id));
+}
 
 export async function listSessions(): Promise<Session[]> {
   const rows = await db.select().from(sessions).orderBy(asc(sessions.createdAt), asc(sessions.id));
@@ -75,12 +96,38 @@ export async function countSessions(departmentId: string): Promise<number> {
 
 export async function createSession(input: {
   id?: string; title: string; color: string; departmentId: string; status?: SessionStatus; url?: string;
+  kind?: NewSessionKind; linkToken?: string;
 }): Promise<Session> {
   const [row] = await db
     .insert(sessions)
-    .values({ id: input.id, title: input.title, color: input.color, departmentId: input.departmentId, status: input.status, url: input.url })
+    .values({
+      id: input.id, title: input.title, color: input.color, departmentId: input.departmentId, status: input.status, url: input.url,
+      kind: input.kind, linkToken: input.linkToken,
+    })
     .returning();
   return toSession(row);
+}
+
+/** Code の紐づけ待ちの目印でセッションを探す */
+export async function findSessionByLinkToken(linkToken: string): Promise<Session | null> {
+  const [row] = await db.select().from(sessions).where(eq(sessions.linkToken, linkToken));
+  return row ? toSession(row) : null;
+}
+
+/**
+ * 作成した Code のセッションを、送信された Claude Code のセッションに結びつける。
+ * 連携（session_id・Desktop の ID・状態）と url を一度に設定し、目印を消す。無ければ null
+ */
+export async function completeCodeLink(
+  id: string,
+  link: { claudeCodeSessionId: string; claudeDesktopSessionId: string | null; url: string; status: SessionStatus },
+): Promise<Session | null> {
+  const [row] = await db
+    .update(sessions)
+    .set({ ...link, lastHookAt: new Date(), linkToken: null })
+    .where(eq(sessions.id, id))
+    .returning();
+  return row ? toSession(row) : null;
 }
 
 /** セッションに Claude（chat/cowork）のセッション URL を紐づける（null で解除）。無ければ null */
@@ -112,9 +159,33 @@ export async function findSessionByClaudeSessionId(claudeSessionId: string): Pro
   return row ? toSession(row) : null;
 }
 
+/** Claude Code のセッション ID（フックの session_id）で連携したセッションを探す */
+export async function findSessionByClaudeCodeSessionId(claudeCodeSessionId: string): Promise<Session | null> {
+  const [row] = await db.select().from(sessions).where(eq(sessions.claudeCodeSessionId, claudeCodeSessionId));
+  return row ? toSession(row) : null;
+}
+
+/**
+ * Claude Code のセッションと連携する（status は連携時点の状態）。null で解除し、未連携に戻す。
+ * セッションが無ければ null
+ */
+export async function linkClaudeCode(
+  id: string,
+  claudeCodeSessionId: string | null,
+  status: SessionStatus,
+  claudeDesktopSessionId: string | null = null,
+): Promise<Session | null> {
+  const set = claudeCodeSessionId
+    ? { claudeCodeSessionId, claudeDesktopSessionId, status, lastHookAt: new Date() }
+    : { claudeCodeSessionId: null, claudeDesktopSessionId: null, status: 'idle' as const, lastHookAt: null };
+  const [row] = await db.update(sessions).set(set).where(eq(sessions.id, id)).returning();
+  return row ? toSession(row) : null;
+}
+
 /** フックで状態を更新し、受け取った時刻（= Claude Code と連携済みの印）を記録する */
-export async function setSessionStatus(id: string, status: SessionStatus): Promise<Session | null> {
-  const [row] = await db.update(sessions).set({ status, lastHookAt: new Date() }).where(eq(sessions.id, id)).returning();
+export async function setSessionStatus(id: string, status: SessionStatus, claudeDesktopSessionId?: string): Promise<Session | null> {
+  const set = { status, lastHookAt: new Date(), ...(claudeDesktopSessionId ? { claudeDesktopSessionId } : {}) };
+  const [row] = await db.update(sessions).set(set).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
 }
 
@@ -127,17 +198,269 @@ export async function listScenarios(): Promise<Scenario[]> {
   return db.select().from(scenarios).orderBy(asc(scenarios.id));
 }
 
-/** プロダクト一覧（部署 ID 付き。部署の並び → 部署内の並び順） */
+const ledgerTables = { costs: productCosts, sales: productSales } as const;
+
+const toLedgerRow = (r: { id: string; item: string; amount: number }): LedgerRow => ({ id: r.id, item: r.item, amount: r.amount });
+
+/** Postgres のエラーコード（Drizzle は元のエラーを cause に包む） */
+const pgCode = (e: unknown) => (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+/** 同じ部署に同名のプロダクトがある（UNIQUE 違反） */
+const isDuplicate = (e: unknown) => pgCode(e) === '23505';
+/** 親（プロダクト）が無い（外部キー違反） */
+const isMissingParent = (e: unknown) => pgCode(e) === '23503';
+
+/** プロダクトの子の行（費用・売上実績）を集める。追加順 */
+async function ledgersOf(productIds: string[]): Promise<Record<LedgerKind, Map<string, LedgerRow[]>>> {
+  const out = { costs: new Map<string, LedgerRow[]>(), sales: new Map<string, LedgerRow[]>() };
+  if (!productIds.length) return out;
+  for (const kind of ['costs', 'sales'] as const) {
+    const t = ledgerTables[kind];
+    const rows = await db.select().from(t).where(inArray(t.productId, productIds)).orderBy(asc(t.createdAt), asc(t.id));
+    for (const r of rows) {
+      const list = out[kind].get(r.productId) ?? [];
+      list.push(toLedgerRow(r));
+      out[kind].set(r.productId, list);
+    }
+  }
+  return out;
+}
+
+type ProductRow = typeof products.$inferSelect;
+const toProduct = (r: ProductRow, ledgers: Record<LedgerKind, Map<string, LedgerRow[]>>): Product => ({
+  id: r.id,
+  departmentId: r.departmentId,
+  icon: r.icon,
+  name: r.name,
+  description: r.description,
+  targetRevenue: r.targetRevenue,
+  url: r.url,
+  docPath: r.docPath,
+  costs:ledgers.costs.get(r.id) ?? [],
+  sales: ledgers.sales.get(r.id) ?? [],
+});
+
+/** プロダクト一覧（費用・売上実績つき。部署の並び → 部署内の並び順 → 名前） */
 export async function listProducts(): Promise<Product[]> {
-  return db
-    .select({
-      id: products.id,
-      departmentId: products.departmentId,
-      icon: products.icon,
-      name: products.name,
-      description: products.description,
-    })
+  const rows = await db
+    .select({ p: products })
     .from(products)
     .innerJoin(departments, eq(products.departmentId, departments.id))
-    .orderBy(asc(departments.gridRow), asc(departments.gridCol), asc(products.sortOrder), asc(products.name));
+    .orderBy(asc(departments.gridCol), asc(departments.gridRow), asc(products.sortOrder), asc(products.name));
+  const ledgers = await ledgersOf(rows.map((r) => r.p.id));
+  return rows.map((r) => toProduct(r.p, ledgers));
+}
+
+async function getProduct(id: string): Promise<Product | null> {
+  const [row] = await db.select().from(products).where(eq(products.id, id));
+  return row ? toProduct(row, await ledgersOf([id])) : null;
+}
+
+/** プロダクトを作る（部署の中で最後に並ぶ）。部署が無ければ 'no-department'、同名があれば 'duplicate' */
+export async function createProduct(departmentId: string, input: ProductInput): Promise<Product | 'no-department' | 'duplicate'> {
+  if (!(await departmentExists(departmentId))) return 'no-department';
+  const [{ last }] = await db.select({ last: max(products.sortOrder) }).from(products).where(eq(products.departmentId, departmentId));
+  try {
+    const [row] = await db.insert(products).values({ departmentId, ...input, sortOrder: (last ?? -1) + 1 }).returning();
+    return toProduct(row, await ledgersOf([]));
+  } catch (e) {
+    if (isDuplicate(e)) return 'duplicate';
+    throw e;
+  }
+}
+
+/** プロダクトを編集（送った項目だけ）。無ければ null、同名があれば 'duplicate' */
+export async function updateProduct(id: string, patch: Partial<ProductInput>): Promise<Product | null | 'duplicate'> {
+  if (!Object.keys(patch).length) return getProduct(id);
+  try {
+    const [row] = await db.update(products).set(patch).where(eq(products.id, id)).returning({ id: products.id });
+    return row ? getProduct(id) : null;
+  } catch (e) {
+    if (isDuplicate(e)) return 'duplicate';
+    throw e;
+  }
+}
+
+/** プロダクトを削除（費用・売上実績も消える：ON DELETE CASCADE）。無ければ false */
+export async function deleteProduct(id: string): Promise<boolean> {
+  const rows = await db.delete(products).where(eq(products.id, id)).returning({ id: products.id });
+  return rows.length > 0;
+}
+
+/** 費用・売上実績の行を追加。プロダクトが無ければ null */
+export async function addLedgerRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<LedgerRow | null> {
+  try {
+    const [r] = await db.insert(ledgerTables[kind]).values({ productId, ...row }).returning();
+    return toLedgerRow(r);
+  } catch (e) {
+    // プロダクトが無い（先に消された）なら外部キー違反になる
+    if (isMissingParent(e)) return null;
+    throw e;
+  }
+}
+
+/** 費用・売上実績の行を編集。行（そのプロダクトの）が無ければ null */
+export async function updateLedgerRow(
+  kind: LedgerKind, productId: string, rowId: string, row: { item?: string; amount?: number },
+): Promise<LedgerRow | null> {
+  const t = ledgerTables[kind];
+  const where = and(eq(t.id, rowId), eq(t.productId, productId));
+  const [r] = Object.keys(row).length
+    ? await db.update(t).set(row).where(where).returning()
+    : await db.select().from(t).where(where);
+  return r ? toLedgerRow(r) : null;
+}
+
+/** 費用・売上実績の行を削除。無ければ false */
+export async function deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<boolean> {
+  const t = ledgerTables[kind];
+  const rows = await db.delete(t).where(and(eq(t.id, rowId), eq(t.productId, productId))).returning({ id: t.id });
+  return rows.length > 0;
+}
+
+// ---------- フロー ----------
+
+/** 部署のフロー（その部署のセッションの工程と矢印） */
+export async function getFlow(departmentId: string): Promise<DepartmentFlow> {
+  const ids = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.departmentId, departmentId))).map((r) => r.id);
+  if (!ids.length) return { steps: [], edges: [] };
+  const steps = await db.select().from(flowSteps).where(inArray(flowSteps.sessionId, ids));
+  const edges = await db.select().from(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
+  return {
+    steps: steps.map((s) => ({ sessionId: s.sessionId, skill: s.skill, args: s.args, webhookToken: s.webhookToken })),
+    edges: edges.map((e) => ({ from: e.fromSessionId, to: e.toSessionId })),
+  };
+}
+
+/** 部署のフローをまとめて置き換える（検証は呼び出し側）。同じセッションの工程は Webhook の URL を引き継ぐ */
+export async function saveFlow(departmentId: string, flow: DepartmentFlow): Promise<DepartmentFlow> {
+  const ids = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.departmentId, departmentId))).map((r) => r.id);
+  const tokens = new Map(
+    ids.length
+      ? (await db.select().from(flowSteps).where(inArray(flowSteps.sessionId, ids))).map((s) => [s.sessionId, s.webhookToken])
+      : [],
+  );
+  await db.transaction(async (tx) => {
+    if (ids.length) {
+      await tx.delete(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
+      await tx.delete(flowSteps).where(inArray(flowSteps.sessionId, ids));
+    }
+    if (flow.steps.length) {
+      await tx.insert(flowSteps).values(
+        flow.steps.map((s) => ({
+          sessionId: s.sessionId,
+          skill: s.skill,
+          args: s.args,
+          ...(tokens.has(s.sessionId) ? { webhookToken: tokens.get(s.sessionId)! } : {}),
+        })),
+      );
+    }
+    if (flow.edges.length) {
+      await tx.insert(flowEdges).values(flow.edges.map((e) => ({ fromSessionId: e.from, toSessionId: e.to })));
+    }
+  });
+  return getFlow(departmentId);
+}
+
+/** セッションの工程（無ければ null） */
+export async function getFlowStep(sessionId: string): Promise<{ skill: string; args: string; webhookToken: string } | null> {
+  const [row] = await db.select().from(flowSteps).where(eq(flowSteps.sessionId, sessionId));
+  return row ? { skill: row.skill, args: row.args, webhookToken: row.webhookToken } : null;
+}
+
+/** Webhook のトークンから工程のセッション */
+export async function findStepByWebhookToken(token: string): Promise<{ sessionId: string; skill: string } | null> {
+  const [row] = await db.select().from(flowSteps).where(eq(flowSteps.webhookToken, token));
+  return row ? { sessionId: row.sessionId, skill: row.skill } : null;
+}
+
+/** 承認ページのトークンから実行記録 */
+export async function findRunByApprovalToken(token: string): Promise<FlowRun | null> {
+  const [row] = await db.select().from(flowRuns).where(eq(flowRuns.approvalToken, token));
+  return row ? toFlowRun(row) : null;
+}
+
+/** そのセッションの、終わっていない（承認待ち・実行中の）最新の記録 */
+export async function latestOpenRun(sessionId: string): Promise<FlowRun | null> {
+  const [row] = await db
+    .select()
+    .from(flowRuns)
+    .where(and(eq(flowRuns.sessionId, sessionId), or(eq(flowRuns.status, 'waiting'), eq(flowRuns.status, 'running'))))
+    .orderBy(desc(flowRuns.startedAt))
+    .limit(1);
+  return row ? toFlowRun(row) : null;
+}
+
+export async function setFlowRunStatus(id: string, status: FlowRunStatus): Promise<FlowRun | null> {
+  const [row] = await db.update(flowRuns).set({ status }).where(eq(flowRuns.id, id)).returning();
+  return row ? toFlowRun(row) : null;
+}
+
+/** セッションから出る矢印の先 */
+export async function flowSuccessors(sessionId: string): Promise<string[]> {
+  const rows = await db.select({ to: flowEdges.toSessionId }).from(flowEdges).where(eq(flowEdges.fromSessionId, sessionId));
+  return rows.map((r) => r.to);
+}
+
+const toFlowRun = (r: typeof flowRuns.$inferSelect): FlowRun => ({
+  id: r.id,
+  departmentId: r.departmentId,
+  sessionId: r.sessionId,
+  skill: r.skill,
+  trigger: r.trigger,
+  status: r.status,
+  parentRunId: r.parentRunId,
+  outputDir: r.outputDir,
+  resultText: r.resultText,
+  error: r.error,
+  prompt: r.prompt,
+  approvalToken: r.approvalToken,
+  deniedCount: r.permissionDenials.length,
+  startedAt: r.startedAt.toISOString(),
+  finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
+});
+
+export async function createFlowRun(input: {
+  departmentId: string; sessionId: string; skill: string; trigger: FlowTrigger; parentRunId: string | null; outputDir: string;
+  status?: FlowRunStatus; prompt?: string; approvalToken?: string;
+}): Promise<FlowRun> {
+  const [row] = await db.insert(flowRuns).values(input).returning();
+  return toFlowRun(row);
+}
+
+export async function finishFlowRun(
+  id: string,
+  result: { ok: boolean; resultText: string | null; error: string | null; permissionDenials: unknown[] },
+): Promise<FlowRun | null> {
+  const [row] = await db
+    .update(flowRuns)
+    .set({
+      status: result.ok ? 'succeeded' : 'failed',
+      resultText: result.resultText,
+      error: result.error,
+      permissionDenials: result.permissionDenials,
+      finishedAt: new Date(),
+    })
+    .where(eq(flowRuns.id, id))
+    .returning();
+  return row ? toFlowRun(row) : null;
+}
+
+/** 部署の直近の実行記録（新しい順） */
+export async function listFlowRuns(departmentId: string, limit = 30): Promise<FlowRun[]> {
+  const rows = await db
+    .select()
+    .from(flowRuns)
+    .where(eq(flowRuns.departmentId, departmentId))
+    .orderBy(desc(flowRuns.startedAt))
+    .limit(limit);
+  return rows.map(toFlowRun);
+}
+
+/** サーバーの起動時：前回の実行中のまま残った記録を失敗にする */
+export async function failStaleFlowRuns(): Promise<void> {
+  await db
+    .update(flowRuns)
+    .set({ status: 'failed', error: 'サーバーが再起動したため中断しました', finishedAt: new Date() })
+    // アプリが裏で動かしていた工程だけ。承認で動かす工程（approval_token あり）は外で続いているので残す
+    .where(and(eq(flowRuns.status, 'running'), isNull(flowRuns.approvalToken)));
 }

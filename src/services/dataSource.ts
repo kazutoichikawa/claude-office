@@ -1,4 +1,15 @@
-import type { Department, Product, Scenario, Session } from '../domain/types';
+import type { HookCandidate } from '../domain/sessionState';
+import type { NewSessionKind } from '../domain/types';
+import type { DepartmentFlow, FlowRun, StepMode } from '../domain/flow';
+
+/** 部署のフローと、編集に要る情報（フローに入れられるセッション・動かし方・Webhook の URL・通知の設定） */
+export type FlowInfo = DepartmentFlow & {
+  eligible: string[];
+  modes: Record<string, StepMode>;
+  webhooks: Record<string, string>;
+  notify: boolean;
+};
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '../domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
 import { SCENARIOS } from '../domain/scenarios';
 import { DEPARTMENTS, SESSIONS } from '../domain/seedData';
@@ -14,12 +25,24 @@ export interface CompanyDataSource {
   getProducts(): Promise<Product[]>;
   /** 部署を作る（位置・色・台本はサーバーが決める） */
   createDepartment(name: string): Promise<Department>;
+  /** 部署のフロー。eligible はフローに入れられるセッション（Claude Code と連携済み） */
+  getFlow(departmentId: string): Promise<FlowInfo>;
+  /** 部署のフローを保存する */
+  saveFlow(departmentId: string, flow: DepartmentFlow): Promise<DepartmentFlow>;
+  /** フローを実行する（開始点の工程を始める） */
+  runFlow(departmentId: string): Promise<void>;
+  /** 部署の直近の実行記録 */
+  getFlowRuns(departmentId: string): Promise<FlowRun[]>;
+  /** フローで選べるスキルの候補 */
+  getSkills(departmentId: string): Promise<string[]>;
+  /** 部署を並び替える（今ある部署の ID をすべて、新しい順に）。並び替え後の部署一覧を返す */
+  reorderDepartments(ids: string[]): Promise<Department[]>;
   /** 部署を削除する（その部署のセッションも消える） */
   deleteDepartment(departmentId: string): Promise<void>;
   /** 部署名を変更して、変更後の部署を返す */
   renameDepartment(id: string, name: string): Promise<Department>;
   /** 部署にセッション（Claude）を1つ追加して返す。title は Claude の名前、色はサーバーがランダムに決める */
-  createSession(departmentId: string, title: string): Promise<Session>;
+  createSession(departmentId: string, title: string, kind?: NewSessionKind): Promise<CreatedSession>;
   /** Claude の名前を変える */
   renameSession(sessionId: string, title: string): Promise<Session>;
   /** 部署に Claude プロジェクトを紐づける（https://claude.ai/… の URL）。紐づけ後の部署を返す */
@@ -28,7 +51,28 @@ export interface CompanyDataSource {
   linkSessionUrl(sessionId: string, url: string): Promise<Session>;
   /** セッションを削除する（このアプリの記録だけ。Claude Desktop 側は消えない） */
   deleteSession(sessionId: string): Promise<void>;
+  /** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） */
+  getClaudeCodeCandidates(): Promise<HookCandidate[]>;
+  /** Claude（セッション）を Claude Code のセッションと連携する。null で解除 */
+  linkClaudeCode(sessionId: string, claudeCodeSessionId: string | null): Promise<Session>;
+  /** プロダクトを作る（費用・売上実績は空） */
+  createProduct(departmentId: string, input: ProductInput): Promise<Product>;
+  /** プロダクトを編集して、編集後のプロダクト（費用・売上実績つき）を返す */
+  updateProduct(productId: string, input: ProductInput): Promise<Product>;
+  /** プロダクトを削除する（費用・売上実績も消える） */
+  deleteProduct(productId: string): Promise<void>;
+  /** 費用（costs）・売上実績（sales）の行を追加する */
+  addLedgerRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<LedgerRow>;
+  /** 費用・売上実績の行を編集する */
+  updateLedgerRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<LedgerRow>;
+  /** 費用・売上実績の行を削除する */
+  deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<void>;
 }
+
+/** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く */
+export type CreatedSession = Session & { linkToken?: string };
+
+const PRODUCT_OFFLINE = 'API に接続できないため、プロダクトを保存できません';
 
 export class MockDataSource implements CompanyDataSource {
   async getDepartments() { return DEPARTMENTS; }
@@ -42,6 +86,18 @@ export class MockDataSource implements CompanyDataSource {
   }
 
   /** モックでは部屋を増やせない（オフィスの組み直しに保存が必要なため） */
+  /** モックではフローを使えない（Claude Code を裏で動かすのはサーバーのため） */
+  async getFlow(): Promise<FlowInfo> { return { steps: [], edges: [], eligible: [], modes: {}, webhooks: {}, notify: false }; }
+  async saveFlow(): Promise<DepartmentFlow> { throw new Error('API に接続できないため、フローを使えません'); }
+  async runFlow(): Promise<void> { throw new Error('API に接続できないため、フローを使えません'); }
+  async getFlowRuns(): Promise<FlowRun[]> { return []; }
+  async getSkills(): Promise<string[]> { return []; }
+
+  /** モックでは並び替えられない（区画の置き直しに保存が必要なため） */
+  async reorderDepartments(): Promise<Department[]> {
+    throw new Error('API に接続できないため、部署を並び替えられません');
+  }
+
   async createDepartment(): Promise<Department> {
     throw new Error('API に接続できないため、部署を追加できません');
   }
@@ -54,8 +110,8 @@ export class MockDataSource implements CompanyDataSource {
   }
 
   /** モックは保存しない（再読み込みで消える） */
-  async createSession(departmentId: string, title: string): Promise<Session> {
-    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle' };
+  async createSession(departmentId: string, title: string, kind?: NewSessionKind): Promise<CreatedSession> {
+    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle', ...(kind ? { kind } : {}) };
   }
 
   /** モックは保存しない（再読み込みで元に戻る） */
@@ -78,6 +134,17 @@ export class MockDataSource implements CompanyDataSource {
   /** モックは保存しない（再読み込みで元に戻る） */
   async deleteSession(): Promise<void> {}
 
+  async getClaudeCodeCandidates(): Promise<HookCandidate[]> { return []; }
+  async linkClaudeCode(): Promise<Session> { throw new Error('API に接続できないため、Claude Code と連携できません'); }
+
+  /** モックではプロダクトを保存できない */
+  async createProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
+  async updateProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
+  async deleteProduct(): Promise<void> { throw new Error(PRODUCT_OFFLINE); }
+  async addLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
+  async updateLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
+  async deleteLedgerRow(): Promise<void> { throw new Error(PRODUCT_OFFLINE); }
+
   /** モックは保存しない（再読み込みで元に戻る） */
   async renameSession(sessionId: string, title: string): Promise<Session> {
     const s = SESSIONS.find((x) => x.id === sessionId);
@@ -85,6 +152,16 @@ export class MockDataSource implements CompanyDataSource {
     return { ...s, title };
   }
 }
+
+/** API がエラーを返した（status は HTTP のステータス） */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+/** 相手（プロダクト・行など）がサーバーに無かった */
+export const isNotFound = (e: unknown): boolean => e instanceof ApiError && e.status === 404;
 
 /** API サーバー（server/）から取得する。開発時は Vite が /api をプロキシする */
 export class HttpDataSource implements CompanyDataSource {
@@ -94,7 +171,7 @@ export class HttpDataSource implements CompanyDataSource {
     const res = await fetch(`${this.baseUrl}${path}`, init);
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(body?.error ?? `${res.status} ${res.statusText}: ${path}`);
+      throw new ApiError(body?.error ?? `${res.status} ${res.statusText}: ${path}`, res.status);
     }
     return res.json() as Promise<T>;
   }
@@ -116,11 +193,11 @@ export class HttpDataSource implements CompanyDataSource {
     });
   }
 
-  createSession(departmentId: string, title: string) {
-    return this.request<Session>('/sessions', {
+  createSession(departmentId: string, title: string, kind?: NewSessionKind) {
+    return this.request<CreatedSession>('/sessions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ departmentId, title }),
+      body: JSON.stringify({ departmentId, title, ...(kind ? { kind } : {}) }),
     });
   }
 
@@ -130,6 +207,38 @@ export class HttpDataSource implements CompanyDataSource {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
     }
+  }
+
+  getFlow(departmentId: string) {
+    return this.get<FlowInfo>(`/departments/${encodeURIComponent(departmentId)}/flow`);
+  }
+
+  saveFlow(departmentId: string, flow: DepartmentFlow) {
+    return this.request<DepartmentFlow>(`/departments/${encodeURIComponent(departmentId)}/flow`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(flow),
+    });
+  }
+
+  async runFlow(departmentId: string): Promise<void> {
+    await this.request<unknown>(`/departments/${encodeURIComponent(departmentId)}/flow/run`, { method: 'POST' });
+  }
+
+  getFlowRuns(departmentId: string) {
+    return this.get<FlowRun[]>(`/departments/${encodeURIComponent(departmentId)}/flow/runs`);
+  }
+
+  getSkills(departmentId: string) {
+    return this.get<string[]>(`/departments/${encodeURIComponent(departmentId)}/skills`);
+  }
+
+  reorderDepartments(ids: string[]) {
+    return this.request<Department[]>('/departments/order', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
   }
 
   createDepartment(name: string) {
@@ -170,6 +279,61 @@ export class HttpDataSource implements CompanyDataSource {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ url }),
     });
+  }
+
+  /** JSON を送って JSON を受け取る */
+  private send<T>(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  }
+
+  /** DELETE（204 は本文なし。すでに無い 404 も成功として扱う） */
+  private async remove(path: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}${path}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
+    }
+  }
+
+  private rowsPath(kind: LedgerKind, productId: string, rowId?: string): string {
+    const base = `/products/${encodeURIComponent(productId)}/${kind}`;
+    return rowId ? `${base}/${encodeURIComponent(rowId)}` : base;
+  }
+
+  getClaudeCodeCandidates() {
+    return this.get<HookCandidate[]>('/hooks/candidates');
+  }
+
+  linkClaudeCode(sessionId: string, claudeCodeSessionId: string | null) {
+    return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}/claude-code`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ claudeCodeSessionId }),
+    });
+  }
+
+  createProduct(departmentId: string, input: ProductInput) {
+    return this.send<Product>('POST', '/products', { departmentId, ...input });
+  }
+
+  updateProduct(productId: string, input: ProductInput) {
+    return this.send<Product>('PATCH', `/products/${encodeURIComponent(productId)}`, input);
+  }
+
+  deleteProduct(productId: string) {
+    return this.remove(`/products/${encodeURIComponent(productId)}`);
+  }
+
+  addLedgerRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }) {
+    return this.send<LedgerRow>('POST', this.rowsPath(kind, productId), row);
+  }
+
+  updateLedgerRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }) {
+    return this.send<LedgerRow>('PATCH', this.rowsPath(kind, productId, rowId), row);
+  }
+
+  deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string) {
+    return this.remove(this.rowsPath(kind, productId, rowId));
   }
 }
 

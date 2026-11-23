@@ -6,38 +6,7 @@
   <title>Claudeのオフィス</title>
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <div class="space">
-      <div class="logo" aria-hidden="true">🏢</div>
-      <div><b>Claudeのオフィス</b></div>
-    </div>
-    <div class="online"><i class="dot"></i><span id="activeCount"></span></div>
-  </header>
-
-  <div class="main">
-    <section>
-      <div class="wrap" id="wrap">
-        <div class="stage" id="stage" role="img" aria-label="ドット絵のオフィス。部署の部屋それぞれでロボットのClaudeが作業している"></div>
-        <div class="ui" id="overlay">
-          <div class="toast" id="toast" role="status"></div>
-        </div>
-      </div>
-      <div class="zones" id="zones"></div>
-    </section>
-
-    <aside class="side">
-      <div class="sidein">
-        <div class="sec prod">
-          <h2>プロダクト一覧 <span id="productCount"></span></h2>
-          <ul class="plist" id="products"></ul>
-        </div>
-      </div>
-    </aside>
-  </div>
-
-  <p class="foot">各部屋の 本棚=調べ物、PC=コード、キャビネット=ファイル、ボード=確認。実際の内部処理ではなく、仕組みのイメージです。プロダクトの情報は変わることがあります。</p>
-</div>
-<script type="module" src="/src/main.ts"></script>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

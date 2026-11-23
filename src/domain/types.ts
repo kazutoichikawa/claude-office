@@ -1,6 +1,3 @@
-/** 向き（スプライトは right を左右反転して left を作る） */
-export type Dir = 'up' | 'down' | 'left' | 'right';
-
 /** インタラクトできる家具 */
 export type FurnitureKey = 'shelf' | 'cab' | 'board' | 'desk';
 
@@ -45,6 +42,9 @@ export type SessionStatus = 'idle' | 'processing' | 'awaiting_approval' | 'await
  */
 export type AgentState = SessionStatus | 'unlinked' | 'offline';
 
+/** 作成時に選ぶセッションの種類（Claude Desktop で始めるもの） */
+export type NewSessionKind = 'code' | 'chat' | 'cowork';
+
 /** Claude のセッション。部署の子（多対1）。1セッション = 部署の席に座る Claude 1体 */
 export interface Session {
   id: string;
@@ -58,13 +58,44 @@ export interface Session {
   url?: string;
   /** Claude Code のフックのイベントを受け取ったことがあるか（= Claude Code と連携済み） */
   claudeCodeConnected?: boolean;
+  /** 作成時に選んだ種類（紐づく前の見た目に使う） */
+  kind?: NewSessionKind;
+  /** Claude Code のセッションの作業フォルダ（フックの cwd）。フローで続きを裏実行するのに使う */
+  claudeCodeCwd?: string;
+  /** 連携した Claude Code のセッション ID（フックの session_id） */
+  claudeCodeSessionId?: string;
+  /** Claude Desktop 側の Code セッション ID（local_…）。あれば Desktop のそのセッションを直接開ける */
+  claudeDesktopSessionId?: string;
 }
 
-/** プロダクト。部署の子（部署1つに複数） */
-export interface Product {
+/** プロダクトの費用・売上実績の1行 */
+export interface LedgerRow {
+  id: string;
+  item: string;
+  /** 金額（円） */
+  amount: number;
+}
+
+/** 費用（costs）か売上実績（sales）か */
+export type LedgerKind = 'costs' | 'sales';
+
+/** プロダクトの作成・編集で送る項目 */
+export interface ProductInput {
+  name: string;
+  /** 詳細（長文） */
+  description: string;
+  /** 目標売上（円） */
+  targetRevenue: number;
+  url: string | null;
+  /** 資料フォルダ（Obsidian の保管庫の中のパス）。未設定なら null */
+  docPath: string | null;
+}
+
+/** プロダクト。部署の子（部署1つに複数）。費用・売上実績を子に持つ */
+export interface Product extends ProductInput {
   id: string;
   departmentId: string;
   icon: string;
-  name: string;
-  description: string;
+  costs: LedgerRow[];
+  sales: LedgerRow[];
 }

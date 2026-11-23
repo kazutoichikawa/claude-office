@@ -1,0 +1,289 @@
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
+import type { Agent } from '../../game/objects/Agent';
+import type { OfficeScene } from '../../game/scenes/OfficeScene';
+import { furnitureRect } from '../../game/world/officeLayout';
+import { claudeCodeOpenUrl, desktopOpenUrl } from '../../domain/sessionState';
+import { useApp, useWorld } from '../../app/AppContext';
+import { useAgentsVersion, type EmoteTarget } from '../../app/useOfficeScene';
+
+type Variant = 'alert' | undefined;
+
+/** 吹き出しの絵文字を要素に書く（今の Overlay.emote と同じ） */
+function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): void {
+  e.classList.toggle('alert', variant === 'alert');
+  if (!emoji) {
+    e.style.display = 'none';
+    e.textContent = '';
+    return;
+  }
+  e.textContent = emoji;
+  e.style.display = 'block';
+  e.classList.remove('pop');
+  void e.offsetWidth;
+  e.classList.add('pop');
+}
+
+/**
+ * キャンバスの上に重ねる DOM（部署の看板・本棚のボタン・名札・絵文字吹き出し・スクロールバー・トースト）。
+ * 文字はドット絵の解像度に縛られないよう DOM で描き、--u（1ドットあたりの px）で拡縮する。
+ * 位置は scene.onFrame で毎フレーム ref の style に直接書く（React の再描画は位置では起こさない）。
+ * 吹き出しの絵文字は Director が ref（EmoteTarget）を通して直接書く。
+ */
+export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: Ref<EmoteTarget> }) {
+  const { state, dispatch, actions } = useApp();
+  const { sessions, toast } = state;
+  const version = useAgentsVersion(scene);
+
+  const uiRef = useRef<HTMLDivElement>(null);
+  const sbarV = useRef<HTMLDivElement>(null);
+  const sbarVThumb = useRef<HTMLElement>(null);
+  const sbarH = useRef<HTMLDivElement>(null);
+  const sbarHThumb = useRef<HTMLElement>(null);
+  const labelEls = useRef(new Map<string, HTMLDivElement>()).current;
+  const shelfEls = useRef(new Map<string, HTMLButtonElement>()).current;
+  const agentEls = useRef(new Map<string, HTMLDivElement>()).current;
+  const emoteEls = useRef(new Map<string, HTMLDivElement>()).current;
+  /** Director が最後に出した吹き出し（要素がまだ無いときは、できたときに書く） */
+  const emotes = useRef(new Map<string, { emoji: string | null; variant: Variant }>()).current;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      emote(agent: Agent, emoji: string | null, variant?: 'alert') {
+        emotes.set(agent.id, { emoji, variant });
+        const e = emoteEls.get(agent.id);
+        if (e) applyEmote(e, emoji, variant);
+      },
+    }),
+    [emotes, emoteEls],
+  );
+
+  // 看板・本棚の中身（名前・色・A1 などの記号）はストアの部署から
+  const { zones } = useWorld();
+  // 名札は scene に座っている Claude（着席・退席で読み直す）。名前はセッションのもの
+  const agents = useMemo(
+    () => (scene ? [...scene.agents.values()] : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scene, version],
+  );
+  const titleOf = useMemo(() => new Map(sessions.map((s) => [s.id, s.title])), [sessions]);
+
+  // ---------- 毎フレームの位置合わせ ----------
+
+  const lastUnitKey = useRef('');
+
+  const sync = useCallback(() => {
+    if (!scene) return;
+    const ui = uiRef.current;
+    const wrap = ui?.parentElement;
+    if (!ui || !wrap) return;
+    const { width, height } = scene.visibleSize;
+    const s = scene.scrollPos;
+    /** オフィス全体の座標 → 表示枠の中の位置（%）。表示枠のスクロール分をずらす */
+    const pct = (x: number, y: number) => ({
+      left: `${(((x - s.x) / width) * 100).toFixed(2)}%`,
+      top: `${(((y - s.y) / height) * 100).toFixed(2)}%`,
+    });
+    /** オフィス全体の矩形 → 表示枠の中の位置と大きさ（%） */
+    const pctRect = (x: number, y: number, w: number, h: number) => ({
+      ...pct(x, y),
+      width: `${((w / width) * 100).toFixed(2)}%`,
+      height: `${((h / height) * 100).toFixed(2)}%`,
+    });
+
+    scene.agents.forEach((a) => {
+      const el = agentEls.get(a.id);
+      if (el) Object.assign(el.style, pct(a.x, a.y - 12));
+    });
+    // まだ scene に無い部署（組み直しの前）の看板・本棚は隠しておく
+    for (const [id, el] of labelEls) {
+      const z = scene.zone(id);
+      el.style.visibility = z ? '' : 'hidden';
+      if (z) Object.assign(el.style, pct(z.ox + 6, z.oy + 3));
+    }
+    const [sx, sy, sw, sh] = furnitureRect('shelf', 0);
+    for (const [id, el] of shelfEls) {
+      const z = scene.zone(id);
+      el.style.visibility = z ? '' : 'hidden';
+      if (z) Object.assign(el.style, pctRect(z.ox + sx, z.oy + sy, sw, sh));
+    }
+
+    // 表示枠より広いときだけ出す細いスクロールバー（縦・横）
+    const { width: W, height: H } = scene.world;
+    const v = sbarV.current;
+    const h = sbarH.current;
+    if (v && sbarVThumb.current) {
+      v.hidden = H <= height;
+      if (!v.hidden) {
+        sbarVThumb.current.style.height = `${(height / H) * 100}%`;
+        sbarVThumb.current.style.top = `${(s.y / H) * 100}%`;
+      }
+    }
+    if (h && sbarHThumb.current) {
+      h.hidden = W <= width;
+      if (!h.hidden) {
+        sbarHThumb.current.style.width = `${(width / W) * 100}%`;
+        sbarHThumb.current.style.left = `${(s.x / W) * 100}%`;
+      }
+    }
+
+    // 拡大率・オフィスの幅が変わったら文字の大きさも変える
+    const unitKey = `${scene.zoom}|${scene.world.view.width}`;
+    if (unitKey !== lastUnitKey.current) {
+      lastUnitKey.current = unitKey;
+      updateUnit(scene, wrap);
+    }
+  }, [scene, agentEls, labelEls, shelfEls]);
+
+  useEffect(() => {
+    if (!scene) return;
+    const wrap = uiRef.current?.parentElement;
+    if (!wrap) return;
+    const ro = new ResizeObserver(() => updateUnit(scene, wrap));
+    ro.observe(wrap);
+    const off = scene.onFrame(sync);
+    return () => {
+      ro.disconnect();
+      off();
+    };
+  }, [scene, sync]);
+  // 描き直したら（看板・名札が増えたときなど）次のフレームを待たずに置く
+  useLayoutEffect(() => sync());
+
+  // ---------- クリック ----------
+
+  // 吹き出しを押す → 紐づいたセッションを Claude Desktop で開く
+  //   Claude Code 連携済み（💻 など）→ その Code セッション / チャット・Cowork（💬）→ そのセッション / 未紐づけ（❗）→ Claude のメニュー
+  const onBubble = (agentId: string) => {
+    const a = scene?.agents.get(agentId);
+    const session = sessions.find((s) => s.id === a?.sessionId);
+    if (!a || !session) return;
+    if (session.claudeCodeConnected) {
+      const url = claudeCodeOpenUrl(session);
+      if (url) {
+        actions.toast(`「${a.name}」の Claude Code セッションを開きます`);
+        actions.openUrl(url);
+        return;
+      }
+    }
+    if (session.url) {
+      actions.toast(`「${a.name}」のセッションを開きます`);
+      actions.openUrl(desktopOpenUrl(session.url));
+      return;
+    }
+    dispatch({ type: 'dialog/open', dialog: { kind: 'agentMenu', agentId }, returnTo: { agentId, bubble: true } });
+  };
+  const onBubbleKey = (agentId: string) => (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onBubble(agentId);
+    }
+  };
+
+  // 部屋の本棚 → 本棚パネル（ボタンの位置のそばに出す）
+  const onShelf = (zoneId: string, b: HTMLButtonElement) => {
+    const r = b.getBoundingClientRect();
+    dispatch({ type: 'bookshelf/open', zoneId, anchor: { x: r.left, y: r.top } });
+  };
+
+  // ---------- トースト ----------
+
+  const [toastShown, setToastShown] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    setToastShown(true);
+    const t = window.setTimeout(() => setToastShown(false), 2200);
+    return () => clearTimeout(t);
+  }, [toast?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ref のコールバックは要素ごとに同じ関数を使う（描き直しのたびに付け外しされないように）
+  const refFns = useRef(new Map<string, (el: HTMLElement | null) => void>()).current;
+  const stableRef = (key: string, fn: (el: HTMLElement | null) => void) => {
+    let f = refFns.get(key);
+    if (!f) {
+      f = (el) => {
+        fn(el);
+        if (!el) refFns.delete(key);
+      };
+      refFns.set(key, f);
+    }
+    return f;
+  };
+  const setIn = <T extends HTMLElement>(map: Map<string, T>, kind: string, id: string) =>
+    stableRef(`${kind}:${id}`, (el) => {
+      if (el) map.set(id, el as T);
+      else map.delete(id);
+    });
+
+  return (
+    <div className="ui" ref={uiRef}>
+      <div className={toastShown ? 'toast show' : 'toast'} role="status">
+        {toast?.text}
+      </div>
+      <div className="sbar v" ref={sbarV}>
+        <i ref={sbarVThumb} />
+      </div>
+      <div className="sbar h" ref={sbarH}>
+        <i ref={sbarHThumb} />
+      </div>
+      {/* 名札・吹き出しより下に重なるよう、スクロールバーのすぐ後ろに並べる（本棚 → 看板の順） */}
+      {scene &&
+        zones.map((z) => (
+          <button
+            key={z.dept.id}
+            type="button"
+            className="shelf"
+            aria-haspopup="dialog"
+            data-zone-id={z.dept.id}
+            title={`${z.dept.name}の本棚（資料）`}
+            aria-label={`${z.dept.name}の本棚（資料）を開く`}
+            ref={setIn(shelfEls, 'shelf', z.dept.id)}
+            onClick={(e) => onShelf(z.dept.id, e.currentTarget)}
+          />
+        ))}
+      {scene &&
+        zones.map((z) => (
+          <div key={z.dept.id} className="zlabel" style={{ '--zc': z.dept.color } as CSSProperties} ref={setIn(labelEls, 'label', z.dept.id)}>
+            <i>{z.code}</i>
+            {z.dept.name}
+          </div>
+        ))}
+      {agents.map((a) => {
+        const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;
+        return (
+          <div key={a.id} className="av" ref={setIn(agentEls, 'av', a.id)}>
+            {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
+            <div
+              className="em"
+              data-agent-id={a.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`${name}のセッションを開く`}
+              title="セッションを開く"
+              ref={stableRef(`em:${a.id}`, (el) => {
+                if (!el) {
+                  emoteEls.delete(a.id);
+                  return;
+                }
+                emoteEls.set(a.id, el as HTMLDivElement);
+                const last = emotes.get(a.id);
+                if (last) applyEmote(el, last.emoji, last.variant);
+              })}
+              onClick={() => onBubble(a.id)}
+              onKeyDown={onBubbleKey(a.id)}
+            />
+            <div className="tag">
+              <i className="dot" />
+              <span>{name}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** --u（1ドットあたりの px）を表示枠の幅と拡大率から決める */
+function updateUnit(scene: OfficeScene, wrap: HTMLElement): void {
+  wrap.style.setProperty('--u', ((wrap.clientWidth / scene.world.view.width) * scene.zoom).toFixed(3));
+}

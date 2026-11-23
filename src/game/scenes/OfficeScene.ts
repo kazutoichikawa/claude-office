@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { Agent } from '../objects/Agent';
-import { RoomRenderer } from '../world/RoomRenderer';
+import { Floor, type FlowLink } from '../world/Floor';
 import { MAX_SEATS, SEAT_OFFSET_X, SEAT_Y, SEATS, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
-import { botPalette, botRows, botTexKey, FACINGS, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
+import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
 import type { SessionKind } from '../../domain/sessionState';
 import { bus } from '../../core/EventBus';
 
@@ -30,7 +30,7 @@ export class OfficeScene extends Phaser.Scene {
   world!: WorldLayout;
   readonly agents = new Map<string, Agent>();
 
-  private room!: RoomRenderer;
+  private floor!: Floor;
   private onReady?: (scene: OfficeScene) => void;
   private frameListeners = new Set<(scene: OfficeScene) => void>();
 
@@ -44,17 +44,49 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.room = new RoomRenderer(this.add.graphics().setDepth(0), this.world);
-    // オフィス全体を動ける範囲にして、表示枠（カメラ）だけを動かす
-    this.cameras.main.setBounds(0, 0, this.world.width, this.world.height);
+    this.floor = new Floor(this.add.graphics().setDepth(0), this.world);
+    // 表示枠（カメラ）だけを動かす。原点を左上にして scrollX/Y＝表示枠の左上にする（範囲は scrollBy で自前で制限）
+    this.cameras.main.setOrigin(0, 0);
     this.onReady?.(this);
+  }
+
+  /** フロアに描くフローの矢印 */
+  private flowLinks: FlowLink[] = [];
+
+  setFlowLinks(links: FlowLink[]): void {
+    this.flowLinks = links;
   }
 
   update(): void {
     const now = performance.now();
-    this.room.draw((id) => this.agentsIn(id), now);
+    this.floor.draw((id) => this.agentsIn(id), now, this.flowLinks, (id) => this.agents.get(id));
     this.agents.forEach((a) => a.update(now));
     this.frameListeners.forEach((fn) => fn(this));
+  }
+
+  /**
+   * 部署の追加・削除のあと、オフィスをその場で組み直す（ページの読み込み直しはしない）。
+   * 残る部署の Claude は同じ席のまま新しい部屋の位置へ移し、無くなった部署の Claude は退席させる。
+   */
+  setWorld(world: WorldLayout): void {
+    this.world = world;
+    this.floor.setWorld(world);
+    for (const a of [...this.agents.values()]) {
+      const z = this.zone(a.zoneId);
+      if (!z) {
+        this.removeAgent(a.id);
+        continue;
+      }
+      const st = SEATS[a.seat];
+      a.x = z.ox + st.x + SEAT_OFFSET_X;
+      a.y = z.oy + SEAT_Y + st.dy;
+    }
+    const { width, height } = world.view;
+    this.scale.setGameSize(width, height);
+    this.scale.refresh(); // 表示枠（#stage）の縦横比が変わったので、キャンバスを枠に合わせ直す
+    this.cameras.main.setSize(width, height);
+    this.cameras.main.setZoom(Phaser.Math.Clamp(this.zoom, this.minZoom, OfficeScene.MAX_ZOOM));
+    this.scrollBy(0, 0); // 表示枠をオフィスの内側に収め直す
   }
 
   /** 毎フレーム呼ばれる（DOM オーバーレイの位置同期などに使う） */
@@ -69,13 +101,50 @@ export class OfficeScene extends Phaser.Scene {
     return { x: cam.scrollX, y: cam.scrollY };
   }
 
+  static readonly MAX_ZOOM = 4;
+
+  /** 拡大率（1＝標準） */
+  get zoom(): number {
+    return this.cameras.main.zoom;
+  }
+
+  /** 縮小の下限：オフィス全体が表示枠に収まるまで（標準より広い場合のみ縮小できる） */
+  get minZoom(): number {
+    const { width, height, view } = this.world;
+    return Math.min(1, view.width / width, view.height / height);
+  }
+
+  /** 表示枠に映るオフィスの広さ（ドット） */
+  get visibleSize(): { width: number; height: number } {
+    const z = this.zoom;
+    return { width: this.world.view.width / z, height: this.world.view.height / z };
+  }
+
+  /**
+   * 拡大率を変える。(fx, fy) は表示枠の中の基準点（0〜1）で、その点の下にあるものが動かないように拡縮する。
+   */
+  zoomTo(zoom: number, fx = 0.5, fy = 0.5): void {
+    const cam = this.cameras.main;
+    const next = Phaser.Math.Clamp(zoom, this.minZoom, OfficeScene.MAX_ZOOM);
+    if (next === cam.zoom) return;
+    const before = this.visibleSize;
+    const wx = cam.scrollX + fx * before.width;
+    const wy = cam.scrollY + fy * before.height;
+    cam.setZoom(next);
+    const after = this.visibleSize;
+    cam.setScroll(wx - fx * after.width, wy - fy * after.height);
+    this.scrollBy(0, 0);
+  }
+
   /** 表示枠を動かす（オフィスの外には出ない）。実際に動いた量を返す */
   scrollBy(dx: number, dy: number): { dx: number; dy: number } {
     const cam = this.cameras.main;
     const before = { x: cam.scrollX, y: cam.scrollY };
-    const maxX = Math.max(0, this.world.width - this.world.view.width);
-    const maxY = Math.max(0, this.world.height - this.world.view.height);
-    cam.setScroll(Phaser.Math.Clamp(cam.scrollX + dx, 0, maxX), Phaser.Math.Clamp(cam.scrollY + dy, 0, maxY));
+    const { width: vw, height: vh } = this.visibleSize;
+    // オフィスが表示枠より小さい向きは中央に置く
+    const clamp = (v: number, size: number, total: number) =>
+      total <= size ? (total - size) / 2 : Phaser.Math.Clamp(v, 0, total - size);
+    cam.setScroll(clamp(cam.scrollX + dx, vw, this.world.width), clamp(cam.scrollY + dy, vh, this.world.height));
     return { dx: cam.scrollX - before.x, dy: cam.scrollY - before.y };
   }
 
@@ -114,15 +183,13 @@ export class OfficeScene extends Phaser.Scene {
 
   /** Claude の色・服装のドット絵テクスチャを（まだ無ければ）作る */
   private ensureBotTextures(color: string, outfit: Outfit = 'plain'): void {
-    for (const f of FACINGS) {
-      const key = botTexKey(f, color, outfit);
-      if (this.textures.exists(key)) continue;
-      const rows = botRows(f, outfit);
-      const tex = this.textures.createCanvas(key, SPRITE_W, rows.length);
-      if (!tex) continue;
-      paintRows(tex.getContext(), rows, 0, 0, botPalette(color));
-      tex.refresh();
-    }
+    const key = botTexKey(color, outfit);
+    if (this.textures.exists(key)) return;
+    const rows = botRows(outfit);
+    const tex = this.textures.createCanvas(key, SPRITE_W, rows.length);
+    if (!tex) return;
+    paintRows(tex.getContext(), rows, 0, 0, botPalette(color));
+    tex.refresh();
   }
 
   /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、チャット=ノートパソコン、Cowork=作業着 */

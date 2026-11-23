@@ -85,6 +85,62 @@
       "when": 1795174953238,
       "tag": "0011_claude_color_and_name",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795225636625,
+      "tag": "0012_product_ledgers",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795226457392,
+      "tag": "0013_session_claude_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795227049412,
+      "tag": "0014_session_claude_code_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795228103582,
+      "tag": "0015_session_kind_link_token",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795228578477,
+      "tag": "0016_departments_two_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795242405838,
+      "tag": "0017_session_flows",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795244235930,
+      "tag": "0018_flow_webhooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795253265994,
+      "tag": "0019_material_mongoose",
+      "breakpoints": true
     }
   ]
 }

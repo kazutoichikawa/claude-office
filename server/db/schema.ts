@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
-import type { ScenarioStep, SessionStatus } from '../../src/domain/types';
-import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX } from '../../src/domain/rules';
+import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import type { NewSessionKind, ScenarioStep, SessionStatus } from '../../src/domain/types';
+import type { FlowRunStatus, FlowTrigger } from '../../src/domain/flow';
+import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../src/domain/rules';
 
 /*
  * DB スキーマ（Drizzle）。ここを編集したら `npm run db:generate` でマイグレーションを作り、
@@ -48,6 +49,16 @@ export const sessions = pgTable(
     url: text('url'),
     /** Claude Code のフックのイベントを最後に受け取った時刻。null なら Claude Code と未連携 */
     lastHookAt: timestamp('last_hook_at', { withTimezone: true }),
+    /** Claude Desktop 側の Code セッション ID（local_…）。Desktop のセッションを直接開くのに使う */
+    claudeDesktopSessionId: text('claude_desktop_session_id'),
+    /** 連携した Claude Code のセッション ID（フックの session_id）。このセッション宛てのフックで状態が変わる */
+    claudeCodeSessionId: text('claude_code_session_id'),
+    /** 作成時に選んだ種類（code / chat / cowork）。紐づく前の見た目に使う。古いセッションは null */
+    kind: text('kind').$type<NewSessionKind>(),
+    /** Code の紐づけ待ちの目印（最初のメッセージの [claude-company:<token>]）。紐づいたら null */
+    linkToken: text('link_token'),
+    /** Claude Code のセッションの作業フォルダ（フックの cwd）。フローで続きを裏実行するときに使う */
+    claudeCodeCwd: text('claude_code_cwd'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -55,6 +66,9 @@ export const sessions = pgTable(
       .onDelete('cascade'),
     index('sessions_department_id_idx').on(t.departmentId),
     unique('sessions_url_key').on(t.url),
+    unique('sessions_claude_code_session_id_key').on(t.claudeCodeSessionId),
+    unique('sessions_link_token_key').on(t.linkToken),
+    check('sessions_kind_check', sql`${t.kind} IS NULL OR ${t.kind} IN ('code', 'chat', 'cowork')`),
     check('sessions_title_check', sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(CLAUDE_NAME_MAX))}`),
     check('sessions_status_check', sql`${t.status} IN ('idle', 'processing', 'awaiting_approval', 'awaiting_input')`),
   ],
@@ -66,21 +80,126 @@ export const scenarios = pgTable('scenarios', {
   steps: jsonb('steps').$type<ScenarioStep[]>().notNull(),
 });
 
-/** プロダクト = 部署の子（部署1つに複数）。部署を削除すると一緒に消える */
+/** プロダクト = 部署の子（部署1つに複数）。部署を削除すると一緒に消える。費用・売上実績を子に持つ */
 export const products = pgTable(
   'products',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     departmentId: text('department_id').notNull(),
     name: text('name').notNull(),
-    icon: text('icon').notNull(),
-    description: text('description').notNull(),
+    icon: text('icon').notNull().default('📦'),
+    /** 詳細（長文）。空でもよい */
+    description: text('description').notNull().default(''),
+    /** 目標売上（円） */
+    targetRevenue: integer('target_revenue').notNull().default(0),
+    /** プロダクトの URL（http(s)）。無ければ null */
+    url: text('url'),
+    /** 資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。未設定なら null */
+    docPath: text('doc_path'),
     sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     foreignKey({ name: 'products_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] })
       .onDelete('cascade'),
     index('products_department_id_idx').on(t.departmentId),
     unique('products_department_id_name_key').on(t.departmentId, t.name),
+    check('products_name_check', sql`char_length(${t.name}) BETWEEN 1 AND ${sql.raw(String(PRODUCT_NAME_MAX))}`),
+    check('products_description_check', sql`char_length(${t.description}) <= ${sql.raw(String(PRODUCT_DESCRIPTION_MAX))}`),
+    check('products_target_revenue_check', sql`${t.targetRevenue} >= 0`),
+  ],
+);
+
+/** プロダクトの費用・売上実績の1行（同じ形の子テーブル2つ） */
+const ledgerTable = (name: 'product_costs' | 'product_sales') =>
+  pgTable(
+    name,
+    {
+      id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+      productId: text('product_id').notNull(),
+      /** 費用項目 / 売上項目 */
+      item: text('item').notNull(),
+      /** 金額（円） */
+      amount: integer('amount').notNull(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    },
+    (t) => [
+      foreignKey({ name: `${name}_product_id_fkey`, columns: [t.productId], foreignColumns: [products.id] }).onDelete('cascade'),
+      index(`${name}_product_id_idx`).on(t.productId),
+      check(`${name}_item_check`, sql`char_length(${t.item}) BETWEEN 1 AND ${sql.raw(String(LEDGER_ITEM_MAX))}`),
+      check(`${name}_amount_check`, sql`${t.amount} >= 0`),
+    ],
+  );
+
+/** 費用（プロダクトの子、1対多） */
+export const productCosts = ledgerTable('product_costs');
+/** 売上実績（プロダクトの子、1対多） */
+export const productSales = ledgerTable('product_sales');
+
+/** フローの工程：部署のセッションごとに、実行するスキルと追加の指示。セッションを削除すると消える */
+export const flowSteps = pgTable(
+  'flow_steps',
+  {
+    sessionId: text('session_id').primaryKey(),
+    skill: text('skill').notNull(),
+    args: text('args').notNull().default(''),
+    /** この工程の Webhook（/api/flow/hook/<token>）。叩かれたら工程の完了として次へ進む */
+    webhookToken: text('webhook_token').notNull().$defaultFn(() => crypto.randomUUID().replaceAll('-', '')),
+  },
+  (t) => [
+    unique('flow_steps_webhook_token_key').on(t.webhookToken),
+    foreignKey({ name: 'flow_steps_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
+  ],
+);
+
+/** フローの矢印：from のセッションがスキルの作業を終えたら、to のセッションが実行する（同じ部署内） */
+export const flowEdges = pgTable(
+  'flow_edges',
+  {
+    fromSessionId: text('from_session_id').notNull(),
+    toSessionId: text('to_session_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'flow_edges_pkey', columns: [t.fromSessionId, t.toSessionId] }),
+    foreignKey({ name: 'flow_edges_from_session_id_fkey', columns: [t.fromSessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
+    foreignKey({ name: 'flow_edges_to_session_id_fkey', columns: [t.toSessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
+    index('flow_edges_to_session_id_idx').on(t.toSessionId),
+    check('flow_edges_no_self_loop', sql`${t.fromSessionId} <> ${t.toSessionId}`),
+  ],
+);
+
+/** フローの工程の実行記録。結果は outputs/ のフォルダにもファイルで残す */
+export const flowRuns = pgTable(
+  'flow_runs',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    departmentId: text('department_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    skill: text('skill').notNull(),
+    /** manual=アプリの「フローを実行」/ detected=Desktop で手で使い終えた / flow=前の工程から */
+    trigger: text('trigger').$type<FlowTrigger>().notNull(),
+    status: text('status').$type<FlowRunStatus>().notNull().default('running'),
+    /** この工程を起こした前の工程の実行 */
+    parentRunId: text('parent_run_id'),
+    /** 結果のファイルを置いたフォルダ（アプリのフォルダからの相対パス） */
+    outputDir: text('output_dir'),
+    resultText: text('result_text'),
+    error: text('error'),
+    /** 工程で送る（送った）プロンプト */
+    prompt: text('prompt'),
+    /** 承認ページ（/api/flow/approve/<token>）。承認で動かす工程だけ */
+    approvalToken: text('approval_token'),
+    /** 許可されておらず断った操作（Claude Code の permission_denials） */
+    permissionDenials: jsonb('permission_denials').$type<unknown[]>().notNull().default([]),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({ name: 'flow_runs_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] }).onDelete('cascade'),
+    foreignKey({ name: 'flow_runs_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
+    index('flow_runs_department_id_started_at_idx').on(t.departmentId, t.startedAt),
+    unique('flow_runs_approval_token_key').on(t.approvalToken),
+    check('flow_runs_trigger_check', sql`${t.trigger} IN ('manual', 'detected', 'flow', 'webhook')`),
+    check('flow_runs_status_check', sql`${t.status} IN ('waiting', 'running', 'succeeded', 'failed')`),
   ],
 );

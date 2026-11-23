@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "doc_path" text;
