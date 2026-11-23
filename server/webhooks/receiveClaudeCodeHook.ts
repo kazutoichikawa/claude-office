@@ -3,31 +3,65 @@ import * as repo from '../repository';
 import { readJsonBody, sendJson } from '../lib/http';
 import { logHook } from '../lib/hookLog';
 import { publish } from '../lib/liveEvents';
-import { stateFromHook, type HookInput } from '../../src/domain/sessionState';
+import { flows, seenSkills } from '../lib/flowRunner';
+import { detectSkillUse } from '../../src/domain/flow';
+import { claudeCodeOpenUrl, findLinkToken, isDesktopSessionId, stateFromHook, type HookInput } from '../../src/domain/sessionState';
+
+type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; tool_input?: unknown; transcript_path?: unknown };
 
 /**
  * POST /api/hooks — Claude Code のフックの受け口。フックの JSON（標準入力の中身）をそのまま POST する。
- * 対象のセッションは ?session=<このアプリのセッション ID>、無ければフックの session_id を URL に含むセッション。
+ * 対象のセッション：?session=<このアプリのセッション ID> → 連携した Claude Code のセッション ID → session_id を URL に含むセッション。
+ * 見つからなければ、最初のメッセージの目印 [claude-company:<token>] で、作成した Code のセッションに結びつける。
  * フックを止めないよう、対象が無くても 202 を返す。
  */
 export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
-  const h = readJsonBody(ctx) as (HookInput & { cwd?: unknown }) | null;
+  const h = readJsonBody(ctx) as Hook | null;
   const status = h ? stateFromHook(h) : null;
+  const usedSkill = h ? detectSkillUse(h) : null;
+  if (usedSkill) seenSkills.add(usedSkill);
+  // Claude Desktop の Code セッションなら、フックの URL に ?host_session=local_… が付いてくる
+  const hostQ = ctx.query.host_session;
+  const host = isDesktopSessionId(hostQ) ? hostQ : undefined;
   if (!h || !status) {
-    logHook(h, status, null);
+    logHook(h, status, null, host);
     return sendJson(ctx, 202, { matched: null, status: null });
   }
   const explicit = typeof ctx.query.session === 'string' ? ctx.query.session : undefined;
   const session = explicit
     ? await repo.getSession(explicit)
     : typeof h.session_id === 'string'
-      ? await repo.findSessionByClaudeSessionId(h.session_id)
+      ? ((await repo.findSessionByClaudeCodeSessionId(h.session_id)) ?? (await repo.findSessionByClaudeSessionId(h.session_id)))
       : null;
-  logHook(h, status, session?.id ?? null);
+
+  // 作成した Code のセッション：最初のメッセージの目印で結びつける
+  if (!session && typeof h.session_id === 'string') {
+    const token = findLinkToken(h.prompt);
+    const pending = token ? await repo.findSessionByLinkToken(token) : null;
+    const url = pending && claudeCodeOpenUrl({ claudeCodeSessionId: h.session_id, claudeDesktopSessionId: host });
+    if (pending && url) {
+      const linked = await repo.completeCodeLink(pending.id, {
+        claudeCodeSessionId: h.session_id,
+        claudeDesktopSessionId: host ?? null,
+        url,
+        status,
+      });
+      logHook(h, status, pending.id, host);
+      if (typeof h.cwd === 'string') await repo.setSessionCwd(pending.id, h.cwd);
+      if (linked) publish({ type: 'session-linked', session: linked });
+      return sendJson(ctx, 202, { matched: pending.id, status, linked: true });
+    }
+  }
+
+  logHook(h, status, session?.id ?? null, host);
   if (!session) return sendJson(ctx, 202, { matched: null, status });
-  await repo.setSessionStatus(session.id, status);
-  if (session.status !== status || !session.claudeCodeConnected) {
-    publish({ type: 'session-status', sessionId: session.id, status });
+  await repo.setSessionStatus(session.id, status, host);
+  // 作業フォルダ（フローの裏実行に使う）と、Desktop で手でスキルを使い終えたかの検知
+  if (typeof h.cwd === 'string' && h.cwd !== session.claudeCodeCwd) await repo.setSessionCwd(session.id, h.cwd);
+  await flows.onHook(session.id, h).catch((e) => console.error('[flow] フックの処理に失敗しました', e));
+  const hostChanged = !!host && host !== session.claudeDesktopSessionId;
+  if (session.status !== status || !session.claudeCodeConnected || hostChanged) {
+    publish({ type: 'session-status', sessionId: session.id, status, ...(host ? { claudeDesktopSessionId: host } : {}) });
   }
   sendJson(ctx, 202, { matched: session.id, status });
 }

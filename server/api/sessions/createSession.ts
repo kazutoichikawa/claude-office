@@ -3,13 +3,14 @@ import * as repo from '../../repository';
 import { readJsonBody, sendError, sendJson } from '../../lib/http';
 import type { NewSessionKind, SessionStatus } from '../../../src/domain/types';
 import { CLAUDE_COLORS, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName } from '../../../src/domain/rules';
+import { createLinkToken } from '../../../src/domain/sessionState';
 
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];
 const KINDS: NewSessionKind[] = ['code', 'chat', 'cowork'];
 const isStatus = (v: unknown): v is SessionStatus => STATUSES.includes(v as SessionStatus);
 const isKind = (v: unknown): v is NewSessionKind => KINDS.includes(v as NewSessionKind);
 
-/** POST /api/sessions — セッション作成 { departmentId, title, kind?, status?, url? }。部署の席（SEATS_PER_DEPARTMENT 席）が埋まっていたら 409 */
+/** POST /api/sessions — セッション作成 { departmentId, title, kind?, status?, url? }。Code なら紐づけの目印 linkToken も返す。部署が満席なら 409 */
 export async function createSession(ctx: RouterContext): Promise<void> {
   const body = readJsonBody(ctx);
   const departmentId = body?.departmentId;
@@ -34,6 +35,9 @@ export async function createSession(ctx: RouterContext): Promise<void> {
   if ((await repo.countSessions(departmentId)) >= SEATS_PER_DEPARTMENT) {
     return sendError(ctx, 409, `この部署は満席です（${SEATS_PER_DEPARTMENT}席）`);
   }
+  // Code なら、送信されたセッションと結びつける目印（最初のメッセージの [claude-company:<token>]）を発行する
+  const linkToken = kind === 'code' && !url ? createLinkToken() : undefined;
   // 受け取った項目のうち、使うものだけを渡す（id など任意の項目を DB に入れない）
-  sendJson(ctx, 201, await repo.createSession({ title: name.name, color, departmentId, status, url, kind }));
+  const session = await repo.createSession({ title: name.name, color, departmentId, status, url, kind, linkToken });
+  sendJson(ctx, 201, linkToken ? { ...session, linkToken } : session);
 }
