@@ -149,7 +149,7 @@ export function makeActions(
       if (!session) return noSession;
       try {
         const updated = await source.renameSession(session.id, name);
-        dispatch({ type: 'sessions/upsert', session: { ...session, title: updated.title } });
+        dispatch({ type: 'session/patch', id: session.id, patch: { title: updated.title } });
         toast(fallback ? 'DB未接続のため、この変更は保存されません' : `名前を「${updated.title}」に変更しました`);
         return { ok: true };
       } catch (e) {
@@ -178,7 +178,7 @@ export function makeActions(
       if (!session) return noSession;
       try {
         const updated = await source.linkSessionUrl(session.id, url);
-        dispatch({ type: 'sessions/upsert', session: { ...session, url: updated.url } });
+        dispatch({ type: 'session/patch', id: session.id, patch: { url: updated.url } });
         toast(fallback ? 'DB未接続のため、この紐づけは保存されません' : `「${session.title}」にセッションを紐づけました`);
         if (open && updated.url) openUrl(desktopOpenUrl(updated.url));
         return { ok: true };
@@ -319,8 +319,9 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
       const s = getState().sessions.find((x) => x.id === d.sessionId);
       if (!s) return;
       dispatch({
-        type: 'sessions/upsert',
-        session: { ...s, status: d.status, claudeCodeConnected: true, ...(d.claudeDesktopSessionId ? { claudeDesktopSessionId: d.claudeDesktopSessionId } : {}) },
+        type: 'session/patch',
+        id: s.id,
+        patch: { status: d.status, claudeCodeConnected: true, ...(d.claudeDesktopSessionId ? { claudeDesktopSessionId: d.claudeDesktopSessionId } : {}) },
       });
     },
     /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */

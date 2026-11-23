@@ -56,6 +56,7 @@ export type Action =
   | { type: 'department/patch'; id: string; patch: Partial<Department> }
   | { type: 'department/remove'; id: string }
   | { type: 'sessions/upsert'; session: Session }
+  | { type: 'session/patch'; id: string; patch: Partial<Session> }
   | { type: 'sessions/remove'; id: string }
   | { type: 'products/upsert'; product: Product }
   | { type: 'products/remove'; id: string }
@@ -125,6 +126,8 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'sessions/upsert':
       return { ...state, sessions: upsertById(state.sessions, action.session) };
+    case 'session/patch':
+      return { ...state, sessions: state.sessions.map((x) => (x.id === action.id ? { ...x, ...action.patch } : x)) };
     case 'sessions/remove':
       return {
         ...state,
