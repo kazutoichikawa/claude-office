@@ -171,7 +171,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       actions.openUrl(desktopOpenUrl(session.url));
       return;
     }
-    dispatch({ type: 'dialog/open', dialog: { kind: 'agentMenu', agentId }, returnTo: { agentId } });
+    dispatch({ type: 'dialog/open', dialog: { kind: 'agentMenu', agentId }, returnTo: { agentId, bubble: true } });
   };
   const onBubbleKey = (agentId: string) => (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {

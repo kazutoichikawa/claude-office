@@ -32,6 +32,8 @@ export interface ReturnTarget {
   zoneId?: string;
   productId?: string;
   agentId?: string;
+  /** 吹き出しから開いた（戻り先は名簿のボタンより吹き出しを先に探す） */
+  bubble?: boolean;
 }
 
 export interface AppState {

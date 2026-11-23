@@ -148,7 +148,9 @@ export function OfficeDialog() {
     const t = o.returnTo;
     if (t?.agentId) {
       const id = CSS.escape(t.agentId);
-      return q(`.zagent[data-agent-id="${id}"]`) ?? q(`.em[data-agent-id="${id}"]`);
+      const card = q(`.zagent[data-agent-id="${id}"]`);
+      const bubble = q(`.em[data-agent-id="${id}"]`);
+      return t.bubble ? (bubble ?? card) : (card ?? bubble);
     }
     if (t?.zoneId) {
       const card = `[data-zone-card="${CSS.escape(t.zoneId)}"]`;
