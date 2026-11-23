@@ -16,7 +16,13 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
 
-## API（`server/`、Hono + pg）
+## API（`server/`、Koa + pg）
+
+- `server/index.ts` … Koa アプリ（ログ・エラー処理・JSON ボディ・ルーター）
+- `server/router.ts` … 親ルーター（`/api`）。下の2つを統合する
+  - `server/routes/api_router.ts` … 画面向けの API（実装は `server/api/**`、1ファイル1関数）
+  - `server/routes/webhook_router.ts` … Claude Code のフックなど外部からの Webhook（実装は `server/webhooks/**`）
+- `server/lib/` … 共有部品（SSE の配信ハブ、フックのログ、レスポンスの補助）
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
