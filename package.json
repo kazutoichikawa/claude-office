@@ -17,13 +17,15 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p server"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
+    "@koa/bodyparser": "^6.1.0",
+    "@koa/router": "^15.7.1",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.19",
+    "koa": "^3.3.0",
     "pg": "^8.23.1",
     "phaser": "^4.2.1"
   },
   "devDependencies": {
+    "@types/koa": "^3.0.3",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "concurrently": "^10.0.7",
