@@ -198,6 +198,7 @@ export function ClaudeCodePicker({ nav, zone, agent }: AgentScreenProps) {
     setReload((n) => n + 1);
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload は「更新」を押したときの読み直しの合図
   useEffect(() => {
     let alive = true;
     actions.claudeCodeCandidates().then(

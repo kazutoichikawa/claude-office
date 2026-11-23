@@ -104,6 +104,7 @@ export function OfficeDialog() {
   if (entry.current.key !== key) {
     entry.current = { key, redirect: dialog?.kind === 'departmentDetail' && !!zone?.dept.claudeProjectUrl, done: false };
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 画面に入ったとき（key が変わったとき）だけ動かす
   useEffect(() => {
     const e = entry.current;
     if (!dialog || !zone || missing || e.done) return;
@@ -124,7 +125,6 @@ export function OfficeDialog() {
         break;
     }
     // 画面に入ったときだけ（key が変わったとき）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, !!zone, missing]);
 
   // 対象が消えたら閉じる（部署が別の画面で削除された、など）

@@ -71,7 +71,7 @@ export class DepartmentRoom {
     for (let k = 0; k < 3; k++) {
       const y = 16 + k * 5;
       r(109, y, 4, 4, '#d4d9e6'); r(115, y + 1, 26, 1, '#c0c7d8');
-      if (k < t) CHECK.forEach(([px, py]) => r(109 + px, y + py, 1, 1, '#2f9e6e'));
+      if (k < t) for (const [px, py] of CHECK) r(109 + px, y + py, 1, 1, '#2f9e6e');
     }
     // キャビネット
     r(156, 14, 20, 24, '#6e7788');

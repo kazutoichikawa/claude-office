@@ -42,6 +42,7 @@ export function Bookshelf() {
   };
 
   // 開いたら本棚のボタンの右（入らなければ左）に出し、最初のプロダクト（無ければパネル）にフォーカス
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open が変わる（本棚が押される）たびに動かす。clamp は ref を読むだけ
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!visible || !open || !panel) {
@@ -59,7 +60,6 @@ export function Bookshelf() {
     wasOpen.current = true;
     (listRef.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? panel).focus();
     // open が変わる（本棚が押される）たびに。clamp は ref を読むだけ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, visible]);
 
   // 部署が無くなったら閉じる

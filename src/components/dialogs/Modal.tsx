@@ -95,6 +95,7 @@ export function Modal({ open, labelledBy, className, onClose, returnFocus, child
   );
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: 背景（::backdrop）のクリックで閉じるため。キーボードでは <dialog> が Esc で閉じる
     <dialog
       ref={ref}
       className={className}

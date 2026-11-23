@@ -56,6 +56,7 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
     wasEditing.current = editing;
   }, [editing]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: error・disabled は保存の失敗・完了の合図（そのときだけ入力欄へフォーカスを戻す）
   useEffect(() => {
     if (focusInput.current) {
       focusInput.current = false;

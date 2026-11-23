@@ -15,7 +15,12 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
-- `npm test` で入力チェック（`src/domain/rules.ts`）のテスト（Node の組み込みテストランナー + tsx）。
+- `npm test` で `src/**/*.test.ts` のテスト（Node の組み込みテストランナー + tsx）。
+- `npm run typecheck` で型チェック（`tsconfig.json`＝画面、`server/tsconfig.json`＝サーバー・`src/domain`・`drizzle.config.ts`・`vite.config.ts`）。
+- `npm run lint` で Linter（[Biome](https://biomejs.dev/)、設定は `biome.json`。推奨ルール＋React のルール、整形はしない）。エラーがあると失敗し、警告（`!` の非 null 表明など）は表示だけ。
+  - TypeScript 7（Go 版）はプログラムから呼べる API が無く ESLint の typescript-eslint が使えないため、TypeScript に頼らない Biome を使う。
+  - 意図的にルールから外す行は `// biome-ignore <ルール>: <理由>` を書く（JSX の中は `{/* biome-ignore … */}`）。
+- `npm run check` で Linter → 型チェック → テストをまとめて実行。
 
 ## API（`server/`、Koa + pg）
 

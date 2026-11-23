@@ -61,9 +61,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   // 看板・本棚の中身（名前・色・A1 などの記号）はストアの部署から
   const { zones } = useWorld();
   // 名札は scene に座っている Claude（着席・退席で読み直す）。名前はセッションのもの
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version は着席・退席の合図（そのたびに scene の Claude を読み直す）
   const agents = useMemo(
     () => (scene ? [...scene.agents.values()] : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [scene, version],
   );
   const titleOf = useMemo(() => new Map(sessions.map((s) => [s.id, s.title])), [sessions]);
@@ -189,12 +189,13 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   // ---------- トースト ----------
 
   const [toastShown, setToastShown] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 新しいトースト（id）が来たときだけ出し直す
   useEffect(() => {
     if (!toast) return;
     setToastShown(true);
     const t = window.setTimeout(() => setToastShown(false), 2200);
     return () => clearTimeout(t);
-  }, [toast?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [toast?.id]);
 
   // ref のコールバックは要素ごとに同じ関数を使う（描き直しのたびに付け外しされないように）
   const refFns = useRef(new Map<string, (el: HTMLElement | null) => void>()).current;
@@ -253,6 +254,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
         return (
           <div key={a.id} className="av" ref={setIn(agentEls, 'av', a.id)}>
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
+            {/* biome-ignore lint/a11y/useSemanticElements: 吹き出しの見た目（表示の切り替え・三角）を div で作っているため。role=button・tabIndex・Enter/Space で同じ働きにしている */}
             <div
               className="em"
               data-agent-id={a.id}

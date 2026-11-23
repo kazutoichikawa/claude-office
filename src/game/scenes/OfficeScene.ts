@@ -60,8 +60,8 @@ export class OfficeScene extends Phaser.Scene {
   update(): void {
     const now = performance.now();
     this.floor.draw((id) => this.agentsIn(id), now, this.flowLinks, (id) => this.agents.get(id));
-    this.agents.forEach((a) => a.update(now));
-    this.frameListeners.forEach((fn) => fn(this));
+    for (const a of this.agents.values()) a.update(now);
+    for (const fn of this.frameListeners) fn(this);
   }
 
   /**

@@ -24,7 +24,6 @@ export function Ledger(props: {
   useEffect(() => {
     (focusRef.current ?? addRef.current)?.focus();
     // 画面に入ったときだけ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <>

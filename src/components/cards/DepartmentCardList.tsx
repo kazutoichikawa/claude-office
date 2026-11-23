@@ -71,6 +71,7 @@ export function DepartmentCardList() {
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: ドラッグで落とす先の受け皿。キーボードでは各カードの ⠿ で ← → を使って並び替える
     <div ref={listRef} className={saving.current || optimistic ? 'zones busy' : 'zones'} onDragOver={onDragOver} onDrop={onDrop}>
       {zones.map((z) => {
         const id = z.dept.id;

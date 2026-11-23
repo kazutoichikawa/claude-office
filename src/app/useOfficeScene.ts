@@ -32,6 +32,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
   const [director, setDirector] = useState<Director | null>(null);
 
   // scene ができたら Director を作り、Claude のクリックを受ける
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scene ができたときだけ Director を作り直す（scenarios・emoteTarget は起動時に一度渡すだけ、dispatch は変わらない）
   useEffect(() => {
     if (!scene) return;
     // 新しい scene には誰も座っていない：全セッションを着席させ直す
@@ -48,7 +49,6 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       setDirector(null);
     };
     // scenarios・emoteTarget は起動時に一度渡すだけ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
 
   // 部署・セッション → フロアの部屋と Claude
@@ -99,6 +99,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
 /** Claude の着席・退席（bus の agent:added / agent:removed）で増える番号。座席の並びを読み直すきっかけ */
 export function useAgentsVersion(scene: OfficeScene | null): number {
   const [version, setVersion] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scene が変わったら購読と番号を取り直す
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
     const offAdded = bus.on('agent:added', bump);
@@ -126,13 +127,16 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
   const { scene, state } = useApp();
   const version = useAgentsVersion(scene);
   const { sessions } = state;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version は scene.agents が変わったことの合図
   return useMemo(() => {
     const byZone: Record<string, SeatedAgent[]> = {};
     if (!scene) return { byZone, activeCount: 0 };
     const titles = new Map(sessions.map((s) => [s.id, s.title]));
     const agents = [...scene.agents.values()].sort((a, b) => a.seat - b.seat);
     for (const a of agents) {
-      (byZone[a.zoneId] ??= []).push({
+      const list = byZone[a.zoneId] ?? [];
+      byZone[a.zoneId] = list;
+      list.push({
         id: a.id,
         name: (a.sessionId && titles.get(a.sessionId)) || a.name,
         ...(a.sessionId ? { sessionId: a.sessionId } : {}),
@@ -140,6 +144,5 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
     }
     return { byZone, activeCount: scene.agents.size };
     // version は scene.agents が変わったことの合図
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, version, sessions]);
 }

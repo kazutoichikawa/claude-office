@@ -6,13 +6,16 @@ export class EventBus<E extends object> {
 
   on<K extends keyof E>(type: K, h: Handler<E[K]>): () => void {
     let set = this.handlers.get(type);
-    if (!set) this.handlers.set(type, (set = new Set()));
+    if (!set) {
+      set = new Set();
+      this.handlers.set(type, set);
+    }
     set.add(h as Handler<never>);
     return () => set.delete(h as Handler<never>);
   }
 
   emit<K extends keyof E>(type: K, payload: E[K]): void {
-    this.handlers.get(type)?.forEach((h) => (h as Handler<E[K]>)(payload));
+    for (const h of this.handlers.get(type) ?? []) (h as Handler<E[K]>)(payload);
   }
 }
 

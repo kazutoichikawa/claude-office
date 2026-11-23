@@ -24,12 +24,12 @@ export interface Nav {
 /** 画面が出たとき（と、エラーで出し直すとき）に入力欄などへフォーカスする */
 export function useFocusOnMount<T extends HTMLElement>(select = false) {
   const ref = useRef<T>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 最初に出たときだけフォーカスする
   useEffect(() => {
     const el = ref.current;
     el?.focus();
     if (select && el instanceof HTMLInputElement) el.select();
     // 最初に出たときだけ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return ref;
 }

@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": [".", "../src/domain", "../drizzle.config.ts"]
+  "include": [".", "../src/domain", "../drizzle.config.ts", "../vite.config.ts"]
 }

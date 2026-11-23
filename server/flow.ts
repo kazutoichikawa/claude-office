@@ -253,8 +253,7 @@ export class FlowRunner {
       child.stdout.on('data', (chunk: Buffer) => {
         log.write(chunk);
         buf += chunk.toString('utf8');
-        let i: number;
-        while ((i = buf.indexOf('\n')) >= 0) {
+        for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
           result = parseResultLine(buf.slice(0, i)) ?? result;
           buf = buf.slice(i + 1);
         }

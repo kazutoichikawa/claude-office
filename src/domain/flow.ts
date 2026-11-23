@@ -130,6 +130,7 @@ export function buildStepPrompt(skill: string, args: string, prevResult: string 
 
 /** フォルダ名に使えない文字を _ にする（. だけの名前も _ にする） */
 function safeName(s: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: ファイル名から制御文字を取り除くため、わざと制御文字を指定している
   const v = s.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '_').trim();
   if (!v) return '_';
   return /^\.+$/.test(v) ? v.replace(/\./g, '_') : v;
