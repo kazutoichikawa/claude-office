@@ -20,6 +20,7 @@ const TITLE_ID = 'pdlg-title';
 export function ProductDetail({ nav, zone, product: p }: { nav: Nav; zone: ZoneLayout; product: Product }) {
   const costsRef = useFocusOnMount<HTMLButtonElement>();
   const zoneId = zone.dept.id;
+  const docPath = p.docPath;
   const total = (kind: 'costs' | 'sales', ref?: typeof costsRef) => {
     const rows = p[kind];
     return (
@@ -66,17 +67,17 @@ export function ProductDetail({ nav, zone, product: p }: { nav: Nav; zone: ZoneL
               </a>,
             )
           : null}
-        {p.docPath
+        {docPath
           ? fact(
               '資料',
               <div className="pddoc">
-                <span className="pddocpath">{p.docPath}</span>
+                <span className="pddocpath">{docPath}</span>
                 <button
                   type="button"
                   className="dbtn"
                   title="Obsidian で資料フォルダを開く"
                   onClick={() => {
-                    window.location.href = obsidianFolderUrl(p.docPath!);
+                    window.location.href = obsidianFolderUrl(docPath);
                   }}
                 >
                   📂 資料を見る
