@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../app/AppContext';
+import { agentIdOf } from '../../app/ids';
 import type { DialogState, ReturnTarget } from '../../app/store';
 import { computeWorld, type ZoneLayout } from '../../game/world/officeLayout';
 import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '../../domain/rules';
 import { Modal } from './Modal';
-import type { AgentInfo, Nav } from './office/parts';
+import type { AgentInfo, Nav } from './parts';
 import { CreateDepartment, DeleteDepartment, ProjectForm } from './office/DepartmentScreens';
 import { AgentMenu, ClaudeCodePicker, DeleteSession, RenameAgent, SessionUrl } from './office/AgentScreens';
 import { AddSession, CodeWaiting, NewChatUrl } from './office/AddSessionScreens';
@@ -40,7 +41,6 @@ const OFFICE_KINDS = new Set<string>([
 ]);
 const isOffice = (d: DialogState | null): d is OfficeDialogState => !!d && OFFICE_KINDS.has(d.kind);
 
-const agentIdOf = (sessionId: string) => `claude:${sessionId}`;
 
 /** 画面の種類と対象（部署・Claude）。これが変わったら別の画面に入ったとみなす */
 function screenKey(d: OfficeDialogState): string {

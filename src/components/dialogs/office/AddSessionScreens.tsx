@@ -4,7 +4,7 @@ import type { ZoneLayout } from '../../../game/world/officeLayout';
 import type { NewSessionKind } from '../../../domain/types';
 import { CLAUDE_NAME_MAX, validateClaudeName } from '../../../domain/rules';
 import { useUntilClosed } from '../Modal';
-import { DialogHeader, ErrorLine, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from './parts';
+import { DialogHeader, ErrorLine, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '../parts';
 
 const KIND_LABEL: Record<NewSessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork' };
 const KIND_HINT: Record<NewSessionKind, string> = {

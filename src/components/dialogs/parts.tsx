@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
-import type { ZoneLayout } from '../../../game/world/officeLayout';
-import type { Session } from '../../../domain/types';
-import type { DialogState } from '../../../app/store';
-import { useUntilClosed } from '../Modal';
-
-export type Result = { ok: true } | { ok: false; error: string };
+import type { ZoneLayout } from '../../game/world/officeLayout';
+import type { Session } from '../../domain/types';
+import type { DialogState } from '../../app/store';
+import type { Result } from '../../app/actions';
+import { useUntilClosed } from './Modal';
 
 /** メニューに出す Claude（画面のアバター）の情報 */
 export interface AgentInfo {

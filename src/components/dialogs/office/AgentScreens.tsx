@@ -4,7 +4,8 @@ import type { ZoneLayout } from '../../../game/world/officeLayout';
 import { CLAUDE_NAME_MAX, validateClaudeName } from '../../../domain/rules';
 import { desktopOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
 import { useUntilClosed } from '../Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav, type Result } from './parts';
+import type { Result } from '../../../app/actions';
+import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '../parts';
 
 interface AgentScreenProps {
   nav: Nav;

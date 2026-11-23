@@ -6,7 +6,7 @@ import { FLOW_ARGS_MAX, validateFlow, type DepartmentFlow, type FlowRun } from '
 import type { FlowInfo } from '../../services/dataSource';
 import type { Session } from '../../domain/types';
 import { Modal } from './Modal';
-import { DialogHeader, ErrorLine } from './office/parts';
+import { DialogHeader, ErrorLine } from './parts';
 
 const TITLE_ID = 'fdlg-title';
 

@@ -6,11 +6,10 @@ import { agentStateOf, sessionKindOf } from '../domain/sessionState';
 import type { Department, Scenario, Session } from '../domain/types';
 import { bus } from '../core/EventBus';
 import { useApp } from './AppContext';
+import { agentIdOf } from './ids';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
 export type EmoteTarget = Pick<DirectorView, 'emote'>;
-
-const agentIdOf = (s: Session) => `claude:${s.id}`;
 
 /**
  * ストアの変化を Phaser のフロアへ送る（差分だけ）。
@@ -65,17 +64,17 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     }
 
     const next = new Map(sessions.map((s) => [s.id, s]));
-    for (const id of p.sessions.keys()) if (!next.has(id)) scene.removeAgent(`claude:${id}`);
+    for (const id of p.sessions.keys()) if (!next.has(id)) scene.removeAgent(agentIdOf(id));
     // セッション → 部署の席に座る Claude（名前と体の色はセッションに保存したもの）
     for (const s of sessions) {
       if (p.sessions.has(s.id)) continue;
-      const a = scene.addAgent({ id: agentIdOf(s), name: s.title, color: s.color, zoneId: s.departmentId, sessionId: s.id });
+      const a = scene.addAgent({ id: agentIdOf(s.id), name: s.title, color: s.color, zoneId: s.departmentId, sessionId: s.id });
       if (!a) dispatch({ type: 'toast/show', text: `「${s.title}」は満席のため席に着けませんでした` });
     }
     // Claude の名前・見た目・状態をセッションに合わせる（未紐づけ=❗、あとはフックで届いた状態）
     for (const s of sessions) {
       if (p.sessions.get(s.id) === s) continue;
-      const a = scene.agents.get(agentIdOf(s));
+      const a = scene.agents.get(agentIdOf(s.id));
       if (!a) continue;
       a.name = s.title;
       scene.setAgentKind(a, sessionKindOf(s)); // Claude Code=サングラス＋ヘッドホン、チャット=ノートPC、Cowork=作業着
@@ -92,7 +91,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     scene.setFlowLinks(
       Object.values(flowEdges)
         .flat()
-        .map((e) => ({ from: `claude:${e.from}`, to: `claude:${e.to}`, active: running.has(e.to) })),
+        .map((e) => ({ from: agentIdOf(e.from), to: agentIdOf(e.to), active: running.has(e.to) })),
     );
   }, [scene, flowEdges, runningSessions]);
 }

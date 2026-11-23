@@ -6,6 +6,7 @@ import type { HookCandidate } from '../domain/sessionState';
 import { desktopOpenUrl, newSessionOpenUrl } from '../domain/sessionState';
 import { toClaudeDesktopUrl } from '../domain/rules';
 import type { Action, AppState } from './store';
+import { agentIdOf } from './ids';
 
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -44,7 +45,6 @@ export interface Actions {
 }
 
 const failure = (e: unknown, fallbackMsg: string) => ({ ok: false as const, error: e instanceof Error ? e.message : fallbackMsg });
-const agentIdOf = (s: Session) => `claude:${s.id}`;
 
 export function makeActions(
   source: CompanyDataSource,
@@ -56,7 +56,7 @@ export function makeActions(
   const openUrl = (url: string) => {
     window.location.href = url; // claude:// → Claude Desktop が開く
   };
-  const sessionOfAgent = (agentId: string) => getState().sessions.find((s) => agentIdOf(s) === agentId);
+  const sessionOfAgent = (agentId: string) => getState().sessions.find((s) => agentIdOf(s.id) === agentId);
   const productOf = (id: string) => getState().products.find((p) => p.id === id);
   const noSession = { ok: false as const, error: 'この Claude のセッションが見つかりません' };
   /** 別の画面などで先に消されていたプロダクトを、画面のデータからも外す */
@@ -137,7 +137,7 @@ export function makeActions(
         toast(fallback ? 'DB未接続のため、この追加は保存されません' : `${dept}に「${created.title}」が着席しました`);
         return {
           ok: true,
-          agentId: agentIdOf(created),
+          agentId: agentIdOf(created.id),
           openUrl: newSessionOpenUrl(kind ?? 'code', { department: dept, name: created.title, token: linkToken }),
         };
       } catch (e) {

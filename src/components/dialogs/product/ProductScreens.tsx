@@ -11,7 +11,7 @@ import {
   validateProductInput,
 } from '../../../domain/rules';
 import { useUntilClosed } from '../Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, useFocusOnMount, useFieldForm } from '../office/parts';
+import { ConfirmFooter, DialogHeader, ErrorLine, useFocusOnMount, useFieldForm } from '../parts';
 import { KIND, sum, type ProductNav as Nav } from './shared';
 
 const TITLE_ID = 'pdlg-title';
