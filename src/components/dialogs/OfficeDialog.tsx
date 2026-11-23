@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useApp } from '../../app/AppContext';
+import { useApp, useWorld } from '../../app/AppContext';
 import { agentIdOf } from '../../app/ids';
 import type { DialogState, ReturnTarget } from '../../app/store';
-import { computeWorld, type ZoneLayout } from '../../game/world/officeLayout';
+import type { ZoneLayout } from '../../game/world/officeLayout';
 import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '../../domain/rules';
 import { Modal } from './Modal';
 import type { AgentInfo, Nav } from './parts';
@@ -63,10 +63,10 @@ function screenKey(d: OfficeDialogState): string {
  */
 export function OfficeDialog() {
   const { state, dispatch, actions, scene } = useApp();
-  const { departments, sessions, returnTo } = state;
+  const { sessions, returnTo } = state;
   const dialog = isOffice(state.dialog) ? state.dialog : null;
 
-  const zones = useMemo(() => computeWorld(departments).zones, [departments]);
+  const { zones } = useWorld();
   const zoneOf = (zoneId: string): ZoneLayout | undefined => zones.find((z) => z.dept.id === zoneId);
   const agentOf = (agentId: string): AgentInfo | undefined => {
     const session = sessions.find((s) => agentIdOf(s.id) === agentId);

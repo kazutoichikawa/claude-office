@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useApp } from '../../app/AppContext';
+import { useApp, useWorld } from '../../app/AppContext';
 import type { DialogState, ReturnTarget } from '../../app/store';
-import { computeWorld, type ZoneLayout } from '../../game/world/officeLayout';
+import type { ZoneLayout } from '../../game/world/officeLayout';
 import { Modal } from './Modal';
 import { DeleteLedgerRow, Ledger, LedgerRowForm } from './product/LedgerScreens';
 import { DeleteProduct, ProductDetail, ProductForm } from './product/ProductScreens';
@@ -39,10 +39,10 @@ function screenKey(d: ProductDialogState): string {
  */
 export function ProductDialog() {
   const { state, dispatch } = useApp();
-  const { departments, products, returnTo } = state;
+  const { products, returnTo } = state;
   const dialog = isProduct(state.dialog) ? state.dialog : null;
 
-  const zones = useMemo(() => computeWorld(departments).zones, [departments]);
+  const { zones } = useWorld();
 
   const productId = dialog && 'productId' in dialog ? dialog.productId : undefined;
   const product = productId ? products.find((p) => p.id === productId) : undefined;

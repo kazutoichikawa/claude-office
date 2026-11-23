@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { createGame } from '../../game/createGame';
 import type { OfficeScene } from '../../game/scenes/OfficeScene';
-import { computeWorld } from '../../game/world/officeLayout';
 import type { Scenario } from '../../domain/types';
-import { useApp } from '../../app/AppContext';
+import { useApp, useWorld } from '../../app/AppContext';
 import { useOfficeScene, type EmoteTarget } from '../../app/useOfficeScene';
 import { OverlayLayer } from './OverlayLayer';
 import { attachScrollControls } from './scrollControls';
@@ -14,8 +13,8 @@ import { attachScrollControls } from './scrollControls';
  * フロアの準備ができたら scene を AppContext に登録し、ストアの変化をフロアへ送る（useOfficeScene）。
  */
 export function Area({ scenarios }: { scenarios: Scenario[] }) {
-  const { state, scene, setScene } = useApp();
-  const world = useMemo(() => computeWorld(state.departments), [state.departments]);
+  const { scene, setScene } = useApp();
+  const world = useWorld();
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<EmoteTarget>(null);

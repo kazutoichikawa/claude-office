@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useApp } from '../../app/AppContext';
+import { useApp, useWorld } from '../../app/AppContext';
 import { useSeatOrder } from '../../app/useOfficeScene';
-import { computeWorld, type ZoneLayout } from '../../game/world/officeLayout';
+import type { ZoneLayout } from '../../game/world/officeLayout';
 import { FLOW_ARGS_MAX, validateFlow, type DepartmentFlow, type FlowRun } from '../../domain/flow';
 import type { FlowInfo } from '../../services/dataSource';
 import type { Session } from '../../domain/types';
@@ -29,7 +29,7 @@ const time = (iso: string) =>
 export function FlowDialog() {
   const { state, dispatch } = useApp();
   const dialog = state.dialog?.kind === 'flow' ? state.dialog : null;
-  const zones = useMemo(() => computeWorld(state.departments).zones, [state.departments]);
+  const { zones } = useWorld();
   const zone = dialog ? zones.find((z) => z.dept.id === dialog.zoneId) : undefined;
   const missing = !!dialog && !zone;
   const open = !!dialog && !missing;

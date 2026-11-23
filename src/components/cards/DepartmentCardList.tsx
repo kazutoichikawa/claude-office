@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { useApp } from '../../app/AppContext';
+import { useApp, useWorld } from '../../app/AppContext';
 import { useSeatOrder } from '../../app/useOfficeScene';
-import { computeWorld } from '../../game/world/officeLayout';
 import { DepartmentCard } from './DepartmentCard';
 
 /**
@@ -9,9 +8,9 @@ import { DepartmentCard } from './DepartmentCard';
  * カードの ⠿ をドラッグする（または ← → キー）と並び替え、フロアの部屋も同じ順に並ぶ
  */
 export function DepartmentCardList() {
-  const { state, dispatch, actions } = useApp();
+  const { dispatch, actions } = useApp();
   const { byZone } = useSeatOrder();
-  const world = useMemo(() => computeWorld(state.departments), [state.departments]);
+  const world = useWorld();
   const listRef = useRef<HTMLDivElement>(null);
   /** 保存しているあいだ、新しい並びで先に見せる（失敗したら捨てて元に戻す） */
   const [optimistic, setOptimistic] = useState<string[] | null>(null);

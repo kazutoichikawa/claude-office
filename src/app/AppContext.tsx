@@ -4,6 +4,7 @@ import type { OfficeScene } from '../game/scenes/OfficeScene';
 import type { Department, Product, Session } from '../domain/types';
 import type { FlowRun } from '../domain/flow';
 import { reducer, initialState, type Action, type AppState } from './store';
+import { computeWorld, type WorldLayout } from '../game/world/officeLayout';
 import { makeActions, makeEventHandlers, type Actions } from './actions';
 
 interface AppValue {
@@ -53,6 +54,12 @@ export function AppProvider(props: {
 
   const value = useMemo(() => ({ state, dispatch, actions, scene, setScene }), [state, actions, scene]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+/** 部署の並びから決まる部屋の配置（部署が変わったときだけ計算し直す） */
+export function useWorld(): WorldLayout {
+  const { departments } = useApp().state;
+  return useMemo(() => computeWorld(departments), [departments]);
 }
 
 export function useApp(): AppValue {

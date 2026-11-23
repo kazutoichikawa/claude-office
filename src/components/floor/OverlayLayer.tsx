@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import type { Agent } from '../../game/objects/Agent';
 import type { OfficeScene } from '../../game/scenes/OfficeScene';
-import { computeWorld, furnitureRect } from '../../game/world/officeLayout';
+import { furnitureRect } from '../../game/world/officeLayout';
 import { claudeCodeOpenUrl, desktopOpenUrl } from '../../domain/sessionState';
-import { useApp } from '../../app/AppContext';
+import { useApp, useWorld } from '../../app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '../../app/useOfficeScene';
 
 type Variant = 'alert' | undefined;
@@ -31,7 +31,7 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
  */
 export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: Ref<EmoteTarget> }) {
   const { state, dispatch, actions } = useApp();
-  const { departments, sessions, toast } = state;
+  const { sessions, toast } = state;
   const version = useAgentsVersion(scene);
 
   const uiRef = useRef<HTMLDivElement>(null);
@@ -59,7 +59,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   );
 
   // 看板・本棚の中身（名前・色・A1 などの記号）はストアの部署から
-  const zones = useMemo(() => computeWorld(departments).zones, [departments]);
+  const { zones } = useWorld();
   // 名札は scene に座っている Claude（着席・退席で読み直す）。名前はセッションのもの
   const agents = useMemo(
     () => (scene ? [...scene.agents.values()] : []),
