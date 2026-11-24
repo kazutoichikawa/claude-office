@@ -192,9 +192,9 @@ export class OfficeScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、チャット=ノートパソコン、Cowork=作業着 */
+  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、チャット=ノートパソコン、Cowork=作業着、スケジュールのタスク=ロボット */
   setAgentKind(agent: Agent, kind: SessionKind): void {
-    const outfit: Outfit = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : 'plain';
+    const outfit: Outfit = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
     this.ensureBotTextures(agent.color, outfit);
     agent.setLook(outfit, kind === 'chat' ? 'laptop' : 'desktop');
   }

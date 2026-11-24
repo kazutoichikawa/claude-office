@@ -60,11 +60,12 @@ export function agentStateOf(
 }
 
 /** 紐づいているセッションの種類（見た目を変える） */
-export type SessionKind = 'code' | 'chat' | 'cowork' | 'none';
+export type SessionKind = 'code' | 'chat' | 'cowork' | 'scheduler' | 'none';
 
 /**
  * セッションの種類（見た目に使う）。
- * - URL：https://claude.ai/code/… や claude://code/…・claude://resume…（Desktop の Code セッション）→ code、
+ * - URL：https://claude.ai/scheduled-task/…（スケジュールのタスク）→ scheduler（Claude Code と連携していても優先）、
+ *   https://claude.ai/code/… や claude://code/…・claude://resume…（Desktop の Code セッション）→ code、
  *   https://claude.ai/cowork/… → cowork、それ以外の claude.ai の URL → chat
  * - URL が無ければ、Claude Code と連携済みなら code、作成時に選んだ種類（kind）があればそれ
  * - どれも無ければ none
@@ -73,6 +74,7 @@ export function sessionKindOf(
   session: { url?: string; claudeCodeConnected?: boolean; kind?: NewSessionKind } | undefined,
 ): SessionKind {
   const first = urlSegment(session?.url);
+  if (first === 'scheduled-task') return 'scheduler';
   if (first === 'code' || session?.claudeCodeConnected) return 'code';
   if (first === 'cowork') return 'cowork';
   if (first !== null) return 'chat';
@@ -84,7 +86,11 @@ function urlSegment(url: string | undefined): string | null {
   if (!url) return null;
   try {
     const u = new URL(url);
-    if (u.protocol === 'claude:') return u.host === 'code' || u.host === 'resume' ? 'code' : u.host;
+    if (u.protocol === 'claude:') {
+      if (u.host === 'code' || u.host === 'resume') return 'code';
+      // claude://claude.ai/… は https://claude.ai/… と同じパスで見分ける
+      if (u.host !== 'claude.ai') return u.host;
+    }
     return u.pathname.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
   } catch {
     return null;

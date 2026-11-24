@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { armColor, botTexKey, handColor, WORK_ARM, type Outfit } from '../world/sprites';
+import { armColor, botTexKey, handColor, ROBOT_ARM, ROBOT_HAND, WORK_ARM, type Outfit } from '../world/sprites';
 import { createAgentFx, type AgentFx } from '../world/officeLayout';
 
 /**
@@ -80,9 +80,12 @@ export class Agent {
     this.outfit = outfit;
     this.device = device;
     this.body.setTexture(botTexKey(this.color, outfit));
-    const arm = outfit === 'work' ? WORK_ARM : armColor(this.color);
+    const arm = outfit === 'work' ? WORK_ARM : outfit === 'robot' ? ROBOT_ARM : armColor(this.color);
+    const hand = outfit === 'robot' ? ROBOT_HAND : handColor(this.color);
     this.armL.setFillStyle(arm);
     this.armR.setFillStyle(arm);
+    this.handL.setFillStyle(hand);
+    this.handR.setFillStyle(hand);
   }
 
   onClick(fn: (agent: Agent) => void): void {

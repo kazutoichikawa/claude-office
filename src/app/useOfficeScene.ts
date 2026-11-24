@@ -77,7 +77,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const a = scene.agents.get(agentIdOf(s.id));
       if (!a) continue;
       a.name = s.title;
-      scene.setAgentKind(a, sessionKindOf(s)); // Claude Code=サングラス＋ヘッドホン、チャット=ノートPC、Cowork=作業着
+      scene.setAgentKind(a, sessionKindOf(s)); // Claude Code=サングラス＋ヘッドホン、チャット=ノートPC、Cowork=作業着、スケジュール=ロボット
       director.setState(a, agentStateOf(s));
     }
 

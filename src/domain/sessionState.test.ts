@@ -97,6 +97,13 @@ test('sessionKindOf: URL first, then Claude Code link, then the chosen kind', ()
   assert.equal(sessionKindOf({}), 'none');
 });
 
+test('sessionKindOf: scheduled task URLs are scheduler, even when linked to Claude Code', () => {
+  assert.equal(sessionKindOf({ url: 'https://claude.ai/scheduled-task/abc-123' }), 'scheduler');
+  assert.equal(sessionKindOf({ url: 'https://claude.ai/scheduled-task/abc', claudeCodeConnected: true, kind: 'code' }), 'scheduler');
+  assert.equal(sessionKindOf({ url: 'claude://claude.ai/scheduled-task/abc' }), 'scheduler');
+  assert.equal(sessionKindOf({ url: 'claude://claude.ai/chat/abc' }), 'chat');
+});
+
 test('desktopOpenUrl opens claude:// links as they are and converts claude.ai links', () => {
   assert.equal(desktopOpenUrl('claude://code/continue?session=local_a'), 'claude://code/continue?session=local_a');
   assert.equal(desktopOpenUrl('https://claude.ai/chat/abc'), 'claude://claude.ai/chat/abc');
