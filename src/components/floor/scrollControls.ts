@@ -3,7 +3,7 @@ import type { OfficeScene } from '../../game/scenes/OfficeScene';
 /**
  * オフィスの表示枠を、マウスホイールとトラックパッドで動かす・拡大縮小する。
  * - 縦スクロール＝上下、横スクロール（または Shift＋ホイール）＝左右
- * - 表示枠が端まで来て動けないときは、ページ全体のスクロールに任せる
+ * - 表示枠が端まで来たら、残りの量でそのままページ全体をスクロールする（途中で止まらずにつながる）
  * - ピンチ／Ctrl（⌘）＋ホイール＝カーソル位置を中心に拡大縮小（ブラウザの拡大縮小は止める）
  *
  * 戻り値を呼ぶと受け付けをやめる（コンポーネントのアンマウント用）。
@@ -49,7 +49,12 @@ export function attachScrollControls(wrap: HTMLElement, scene: OfficeScene): () 
       const scale = (canvas.clientWidth / scene.world.view.width) * scene.zoom;
       if (e.shiftKey && dx === 0) [dx, dy] = [dy, 0];
       const moved = scene.scrollBy(dx / scale, dy / scale);
-      if (moved.dx !== 0 || moved.dy !== 0) e.preventDefault();
+      // 表示枠で使い切れなかった分（端に着いた残り）は、同じイベントのうちにページへ回す。
+      // ブラウザ任せにすると、ひと続きのスクロール（慣性を含む）が表示枠に固定されたままページが動かないので、自分で動かす
+      e.preventDefault();
+      const restX = dx - moved.dx * scale;
+      const restY = dy - moved.dy * scale;
+      if (Math.abs(restX) >= 0.5 || Math.abs(restY) >= 0.5) window.scrollBy({ left: restX, top: restY, behavior: 'instant' });
     },
     { passive: false, signal },
   );
