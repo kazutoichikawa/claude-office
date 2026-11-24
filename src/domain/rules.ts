@@ -151,23 +151,74 @@ export function validateProductUrl(raw: unknown): Check<string | null> {
 export const OBSIDIAN_VAULT = 'Obsidian Vault';
 export const DOC_PATH_MAX = 300;
 
+/** Obsidian で開く URL（obsidian://open?vault=…&file=…）の保管庫とファイル。開く先が無い・形が違えば null */
+function parseObsidianOpenUrl(v: string): { vault: string; file: string } | null {
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'obsidian:' || u.host !== 'open') return null;
+  const vault = u.searchParams.get('vault')?.trim() ?? '';
+  const file = u.searchParams.get('file')?.trim() ?? '';
+  return vault && file ? { vault, file } : null;
+}
+
+const isObsidianUrl = (v: string) => /^obsidian:/i.test(v);
+
 /**
- * プロダクトの資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。
- * 空なら null。区切りは / にそろえ、前後の空白と先頭・末尾の / を除く。.. は不可
+ * 保管庫の中のパスにする。Mac のフルパス（/Users/…/Obsidian Vault/…、~/Documents/Obsidian Vault/…）なら
+ * 保管庫のフォルダ名より後ろを取り出す。区切りは / にそろえ、前後の空白と先頭・末尾の / を除く
+ */
+function vaultRelative(path: string): string {
+  const segs = path.trim().replaceAll('\\', '/').split('/');
+  const i = segs.indexOf(OBSIDIAN_VAULT);
+  return (i >= 0 ? segs.slice(i + 1) : segs).join('/').replace(/^\/+|\/+$/g, '').trim();
+}
+
+/**
+ * プロダクトの資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。空なら null。.. は不可。
+ * - Mac のフルパスで入れても、保管庫の中のパスにして保存する
+ * - Obsidian の「Obsidian URL をコピー」で取った URL（ノートを指す）は、そのまま保存して、そのノートを開く
  */
 export function validateDocPath(raw: unknown): Check<string | null> {
   if (raw === undefined || raw === null) return { ok: true, value: null };
   if (typeof raw !== 'string') return { ok: false, error: '資料フォルダのパスを確認してください' };
-  const v = raw.trim().replaceAll('\\', '/').replace(/^\/+|\/+$/g, '').trim();
-  if (!v) return { ok: true, value: null };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (isObsidianUrl(trimmed)) {
+    if (!parseObsidianOpenUrl(trimmed)) {
+      return { ok: false, error: 'Obsidian の URL は「Obsidian URL をコピー」で取ったもの（obsidian://open?vault=…&file=…）を入れてください' };
+    }
+    if ([...trimmed].length > DOC_PATH_MAX) return { ok: false, error: `資料フォルダのパスは${DOC_PATH_MAX}文字以内にしてください` };
+    return { ok: true, value: trimmed };
+  }
+  const v = vaultRelative(trimmed);
+  if (!v) return { ok: false, error: `「${OBSIDIAN_VAULT}」の中のフォルダを指定してください` };
   if (v.split('/').some((s) => s.trim() === '..')) return { ok: false, error: '資料フォルダのパスに .. は使えません' };
   if ([...v].length > DOC_PATH_MAX) return { ok: false, error: `資料フォルダのパスは${DOC_PATH_MAX}文字以内にしてください` };
   return { ok: true, value: v };
 }
 
-/** 資料フォルダを Obsidian で開く URL */
-export const obsidianFolderUrl = (docPath: string): string =>
-  `obsidian://open?vault=${encodeURIComponent(OBSIDIAN_VAULT)}&file=${encodeURIComponent(docPath)}`;
+/**
+ * 資料を Obsidian で開く URL。
+ * - 保存した Obsidian の URL（ノート）は、そのまま開く
+ * - フォルダは Obsidian の「開く」では開けないので、検索（path:"フォルダ"）で中のノートを一覧にする
+ */
+export function obsidianFolderUrl(docPath: string): string {
+  if (isObsidianUrl(docPath)) return docPath;
+  const query = `path:"${vaultRelative(docPath)}"`;
+  return `obsidian://search?vault=${encodeURIComponent(OBSIDIAN_VAULT)}&query=${encodeURIComponent(query)}`;
+}
+
+/** 画面に出す資料フォルダ（URL は中のパス、別の保管庫なら「保管庫：パス」で見せる） */
+export function docPathLabel(docPath: string): string {
+  if (!isObsidianUrl(docPath)) return vaultRelative(docPath);
+  const o = parseObsidianOpenUrl(docPath);
+  if (!o) return docPath;
+  return o.vault === OBSIDIAN_VAULT ? o.file : `${o.vault}：${o.file}`;
+}
 
 type ProductFields = { name?: string; description?: string; targetRevenue?: number; url?: string | null; docPath?: string | null };
 

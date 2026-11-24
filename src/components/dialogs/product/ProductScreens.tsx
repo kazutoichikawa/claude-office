@@ -4,6 +4,7 @@ import type { ZoneLayout } from '../../../game/world/officeLayout';
 import type { Product, ProductInput } from '../../../domain/types';
 import {
   DOC_PATH_MAX,
+  docPathLabel,
   formatYen,
   obsidianFolderUrl,
   PRODUCT_DESCRIPTION_MAX,
@@ -71,7 +72,7 @@ export function ProductDetail({ nav, zone, product: p }: { nav: Nav; zone: ZoneL
           ? fact(
               '資料',
               <div className="pddoc">
-                <span className="pddocpath">{docPath}</span>
+                <span className="pddocpath">{docPathLabel(docPath)}</span>
                 <button
                   type="button"
                   className="dbtn"
@@ -198,7 +199,7 @@ export function ProductForm({ nav, zone, product: p }: { nav: Nav; zone: ZoneLay
           />
         </label>
         <label className="dfield">
-          <span className="dfieldname">資料フォルダ（Obsidian の保管庫の中のパス）</span>
+          <span className="dfieldname">資料フォルダ（Obsidian の保管庫の中のパス。Mac のフルパスや「Obsidian URL をコピー」で取った URL も可）</span>
           <input
             className="dinput"
             type="text"

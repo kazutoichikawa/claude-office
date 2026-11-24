@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { obsidianFolderUrl } from '../domain/rules';
+import { docPathLabel, obsidianFolderUrl } from '../domain/rules';
 import { useApp } from '../app/AppContext';
 
 const GAP = 8;
@@ -133,7 +133,7 @@ export function Bookshelf() {
                 <span className="shelfpic">{p.icon}</span>
                 <span className="shelfptext">
                   <span className="shelfpn">{p.name}</span>
-                  <span className="shelfpp">{docPath ?? 'パス未設定'}</span>
+                  <span className="shelfpp">{docPath ? docPathLabel(docPath) : 'パス未設定'}</span>
                 </span>
               </button>
             </li>
