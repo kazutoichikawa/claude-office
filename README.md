@@ -24,7 +24,7 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 ## デプロイ（GCP）
 
-Cloud Run（API と画面を 1 つのコンテナで）＋ Cloud SQL for PostgreSQL。Terraform で作り、`main` への push で GitHub Actions がデプロイする。インフラ（Terraform とデプロイのスクリプト）はこのリポジトリの外の `~/projects/terraform` に置く。手順はそのフォルダの `README.md`。
+Cloud Run（API と画面を 1 つのコンテナで）＋ Cloud SQL for PostgreSQL。Terraform で作り、`main` への push で GitHub Actions がデプロイする。インフラ（Terraform とデプロイのスクリプト）は別リポジトリ [kazutoichikawa/terraform](https://github.com/kazutoichikawa/terraform)（`~/projects/terraform` に clone する）。手順はその `README.md`。
 
 - `Dockerfile` … 本番用イメージ（`npm run build` した `dist/` を `STATIC_DIR` からサーバーが配る。サーバーは tsx で動かすので `tsx` は dependencies）
 - `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD` を設定すると画面と API に Basic 認証がかかる（承認ページ・工程の Webhook・`/api/health` は除く）。ローカルでは未設定のまま
