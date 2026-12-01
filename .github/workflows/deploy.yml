@@ -1,0 +1,74 @@
+# main に push されたら GCP（Cloud Run）へデプロイする。
+# 先に infra/terraform を apply し、出力 github_actions_variables の値をリポジトリの Variables に入れておく
+# （GCP_PROJECT_ID が無いあいだはデプロイの job を飛ばす）。
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: マイグレーションのあとに初期データを投入する（既存の部署・セッションを上書きする）
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  deploy:
+    needs: check
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # Workload Identity 連携でキー無しで GCP に入る
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.GCP_SERVICE_NAME }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_SERVICE_NAME }}/app:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Migrate database
+        run: |
+          gcloud run jobs update "${SERVICE}-migrate" --region "$REGION" --image "$IMAGE" --quiet
+          gcloud run jobs execute "${SERVICE}-migrate" --region "$REGION" --wait
+
+      - name: Seed database
+        if: github.event_name == 'workflow_dispatch' && inputs.seed
+        run: gcloud run jobs execute "${SERVICE}-migrate" --region "$REGION" --args=server/seed.ts --wait
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --quiet
+          echo "### デプロイしました: $(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')" >> "$GITHUB_STEP_SUMMARY"

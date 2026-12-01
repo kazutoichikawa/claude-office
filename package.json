@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p server",
     "test": "tsx --test src/**/*.test.ts",
     "lint": "biome lint",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "start": "tsx server/index.ts"
   },
   "dependencies": {
     "@koa/bodyparser": "^6.1.0",
@@ -27,11 +28,12 @@
     "pg": "^8.23.1",
     "phaser": "^4.2.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
-    "@types/koa": "^3.0.3",
     "@biomejs/biome": "2.6.8",
+    "@types/koa": "^3.0.3",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
@@ -39,7 +41,6 @@
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
     "drizzle-kit": "^0.31.11",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }

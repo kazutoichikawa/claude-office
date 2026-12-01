@@ -22,6 +22,14 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
   - 意図的にルールから外す行は `// biome-ignore <ルール>: <理由>` を書く（JSX の中は `{/* biome-ignore … */}`）。
 - `npm run check` で Linter → 型チェック → テストをまとめて実行。
 
+## デプロイ（GCP）
+
+Cloud Run（API と画面を 1 つのコンテナで）＋ Cloud SQL for PostgreSQL。Terraform で作り、`main` への push で GitHub Actions がデプロイする。手順は [`infra/README.md`](infra/README.md)。
+
+- `Dockerfile` … 本番用イメージ（`npm run build` した `dist/` を `STATIC_DIR` からサーバーが配る。サーバーは tsx で動かすので `tsx` は dependencies）
+- `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD` を設定すると画面と API に Basic 認証がかかる（承認ページ・工程の Webhook・`/api/health` は除く）。ローカルでは未設定のまま
+- ポートは `PORT`（Cloud Run が渡す）→ `API_PORT` → 8787 の順
+
 ## API（`server/`、Koa + pg）
 
 - `server/index.ts` … Koa アプリ（ログ・エラー処理・JSON ボディ・ルーター）

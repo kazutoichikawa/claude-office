@@ -1,0 +1,11 @@
+# cp terraform.tfvars.example terraform.tfvars して書き換える（terraform.tfvars は Git の対象外）
+project_id        = "your-gcp-project-id"
+region            = "asia-northeast1"
+github_repository = "kazutoichikawa/claude-company"
+
+# 任意
+# service_name        = "claude-company"
+# db_tier             = "db-f1-micro"
+# basic_auth_user     = "admin"
+# ntfy_topic          = "claude-company-xxxxxxxx"
+# deletion_protection = true

@@ -1,0 +1,12 @@
+node_modules
+dist
+outputs
+.git
+.github
+.claude
+.env
+.env.*
+infra
+docs
+*.log
+.DS_Store
