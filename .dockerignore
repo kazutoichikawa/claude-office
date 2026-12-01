@@ -6,7 +6,6 @@ outputs
 .claude
 .env
 .env.*
-projects
 docs
 *.log
 .DS_Store
