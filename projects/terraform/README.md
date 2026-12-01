@@ -1,7 +1,15 @@
 # GCP へのデプロイ
 
 API（Koa）とビルドした画面を 1 つのコンテナにして Cloud Run で動かし、DB は Cloud SQL for PostgreSQL を使う。
-インフラは Terraform（`projects/terraform/`）、アプリの更新は GitHub Actions（`.github/workflows/deploy.yml`）か手元のスクリプト（`projects/terraform/scripts/deploy.sh`）。
+インフラは Terraform（このフォルダ。`~/projects/terraform` に置く）、アプリの更新は GitHub Actions（claude-company の `.github/workflows/deploy.yml`）か手元のスクリプト（`scripts/deploy.sh`）。
+
+```
+~/projects/
+├── claude-company/   … アプリ（Dockerfile もここ）
+└── terraform/        … このフォルダ（インフラとデプロイのスクリプト）
+```
+
+コマンドはすべて `~/projects/terraform` で実行する。`scripts/deploy.sh` は隣の `../claude-company` をビルドする（別の場所なら `APP_DIR=<パス>`）。
 
 ```
 ブラウザ / スマホ / Mac の Claude Code のフック
@@ -30,18 +38,18 @@ gcloud auth login
 gcloud auth application-default login
 ```
 
-1. state 用のバケットを作って `terraform init` する（`projects/terraform/terraform.tfvars` もひな形から作る）
+1. state 用のバケットを作って `terraform init` する（`terraform.tfvars` もひな形から作る）
 
    ```bash
-   projects/terraform/scripts/bootstrap.sh <PROJECT_ID> asia-northeast1
+   scripts/bootstrap.sh <PROJECT_ID> asia-northeast1
    ```
 
-2. `projects/terraform/terraform.tfvars` を確認する（GitHub Actions を使わないなら `github_repository = ""`。通知を使うなら `ntfy_topic`）
+2. `terraform.tfvars` を確認する（GitHub Actions を使わないなら `github_repository = ""`。通知を使うなら `ntfy_topic`）
 
 3. インフラを作る（Cloud SQL の作成に 10 分ほどかかる）
 
    ```bash
-   terraform -chdir=projects/terraform apply
+   terraform apply
    ```
 
    この時点の Cloud Run は仮のイメージ（hello）で動いている。
@@ -49,15 +57,15 @@ gcloud auth application-default login
 4. 最初のデプロイ（初期データも入れる）
 
    ```bash
-   projects/terraform/scripts/deploy.sh --seed
+   scripts/deploy.sh --seed
    ```
 
    GitHub Actions でやるなら、下の「GitHub Actions」の設定のあと、Actions の「deploy」を Run workflow で `seed` にチェックを入れて実行。
 
-5. 開く：URL は `terraform -chdir=projects/terraform output -raw service_url`。ユーザー名は `admin`（`basic_auth_user`）、パスワードは次で見る。
+5. 開く：URL は `terraform output -raw service_url`。ユーザー名は `admin`（`basic_auth_user`）、パスワードは次で見る。
 
    ```bash
-   $(terraform -chdir=projects/terraform output -raw basic_auth_password_command)
+   $(terraform output -raw basic_auth_password_command)
    ```
 
 ## アプリの更新
@@ -66,12 +74,12 @@ gcloud auth application-default login
   リポジトリの Settings → Secrets and variables → Actions → **Variables** に、次の出力の値を入れておく（入れるまではデプロイの job は飛ばされる）。
 
   ```bash
-  terraform -chdir=projects/terraform output github_actions_variables
+  terraform output github_actions_variables
   ```
 
   `GCP_PROJECT_ID`・`GCP_REGION`・`GCP_SERVICE_NAME`・`GCP_WIF_PROVIDER`・`GCP_DEPLOY_SA`。鍵（JSON キー）は使わず、Workload Identity 連携で `github_repository` のリポジトリからだけ入れる。
 
-- **手元から**：`projects/terraform/scripts/deploy.sh`（タグは git のコミット）。Docker が無ければ `USE_CLOUD_BUILD=1 projects/terraform/scripts/deploy.sh`。
+- **手元から**：`scripts/deploy.sh`（タグは git のコミット）。Docker が無ければ `USE_CLOUD_BUILD=1 scripts/deploy.sh`。
 
 - **初期データの投入**（部署・セッションを初期値で上書きするので最初だけ）：`deploy.sh --seed`、または
 
@@ -81,7 +89,7 @@ gcloud auth application-default login
 
 ## Mac の Claude Code のフックをクラウドに送る
 
-`hooks/claude-code-hooks.example.json` の送り先 `http://localhost:8787` を Cloud Run の URL に変え、Basic 認証を付ける（`curl -u admin:<パスワード>`）。
+claude-company の `hooks/claude-code-hooks.example.json` の送り先 `http://localhost:8787` を Cloud Run の URL に変え、Basic 認証を付ける（`curl -u admin:<パスワード>`）。
 
 ```
 curl -s -m 5 -u 'admin:<パスワード>' -X POST "https://claude-company-<番号>.asia-northeast1.run.app/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true
@@ -97,7 +105,7 @@ curl -s -m 5 -u 'admin:<パスワード>' -X POST "https://claude-company-<番�
 - **承認ページ・Webhook の URL** は `PUBLIC_BASE_URL`（Cloud Run の URL）になり、同じ Wi-Fi でなくても開ける。トークンを知っている人は誰でも開けるので URL を共有しないこと。
 - **費用の目安**：Cloud SQL db-f1-micro が月 1,500 円前後＋ストレージ・バックアップ、Cloud Run・Artifact Registry・Secret Manager は少量ならほぼ無料枠。
 
-## 設定（`projects/terraform/variables.tf`）
+## 設定（`variables.tf`）
 
 | 変数 | 既定 | 内容 |
 | --- | --- | --- |
@@ -113,11 +121,11 @@ curl -s -m 5 -u 'admin:<パスワード>' -X POST "https://claude-company-<番�
 ## 片付け
 
 ```bash
-terraform -chdir=projects/terraform apply -var deletion_protection=false
+terraform apply -var deletion_protection=false
 ```
 
 ```bash
-terraform -chdir=projects/terraform destroy
+terraform destroy
 ```
 
 state のバケット（`<PROJECT_ID>-tfstate`）は残るので、要らなければ消す。

@@ -13,7 +13,7 @@ terraform {
   }
 
   # state は GCS に置く。bucket は `terraform init -backend-config=backend.hcl` で渡す
-  # （projects/terraform/scripts/bootstrap.sh がバケットと backend.hcl を作る）
+  # （scripts/bootstrap.sh がバケットと backend.hcl を作る）
   backend "gcs" {
     prefix = "claude-company"
   }

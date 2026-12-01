@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 最初に一度だけ：Terraform の state を置く GCS バケットを作り、terraform init する。
-#   使い方: projects/terraform/scripts/bootstrap.sh <PROJECT_ID> [REGION]
+#   使い方（~/projects/terraform で）: scripts/bootstrap.sh <PROJECT_ID> [REGION]
 set -euo pipefail
 
 PROJECT_ID="${1:?PROJECT_ID を指定してください}"
@@ -27,4 +27,4 @@ if [ ! -f "${TF_DIR}/terraform.tfvars" ]; then
 fi
 
 terraform -chdir="$TF_DIR" init -backend-config=backend.hcl
-echo "次は: terraform -chdir=projects/terraform apply"
+echo "次は: cd ${TF_DIR} && terraform apply"
