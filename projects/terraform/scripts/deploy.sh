@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 手元からデプロイする：イメージを作って push → マイグレーション（Cloud Run ジョブ）→ Cloud Run を更新。
-#   使い方: infra/scripts/deploy.sh [--seed]
+#   使い方: projects/terraform/scripts/deploy.sh [--seed]
 #     --seed           マイグレーションのあとに初期データを投入する（既存の部署・セッションを初期値で上書きするので最初だけ）
 #   環境変数:
 #     USE_CLOUD_BUILD=1  手元の Docker を使わず Cloud Build でイメージを作る
@@ -8,8 +8,8 @@
 # 設定（プロジェクト・リージョン・名前）は Terraform の出力から読む。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-TF_DIR="${ROOT}/infra/terraform"
+TF_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "${TF_DIR}/../.." && pwd)"
 SEED=0
 [ "${1:-}" = "--seed" ] && SEED=1
 

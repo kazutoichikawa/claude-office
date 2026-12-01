@@ -1,5 +1,5 @@
 # main に push されたら GCP（Cloud Run）へデプロイする。
-# 先に infra/terraform を apply し、出力 github_actions_variables の値をリポジトリの Variables に入れておく
+# 先に projects/terraform を apply し、出力 github_actions_variables の値をリポジトリの Variables に入れておく
 # （GCP_PROJECT_ID が無いあいだはデプロイの job を飛ばす）。
 name: deploy
 

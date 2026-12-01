@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # 最初に一度だけ：Terraform の state を置く GCS バケットを作り、terraform init する。
-#   使い方: infra/scripts/bootstrap.sh <PROJECT_ID> [REGION]
+#   使い方: projects/terraform/scripts/bootstrap.sh <PROJECT_ID> [REGION]
 set -euo pipefail
 
 PROJECT_ID="${1:?PROJECT_ID を指定してください}"
 REGION="${2:-asia-northeast1}"
 BUCKET="${PROJECT_ID}-tfstate"
-TF_DIR="$(cd "$(dirname "$0")/../terraform" && pwd)"
+TF_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 gcloud services enable storage.googleapis.com --project "$PROJECT_ID"
 
@@ -27,4 +27,4 @@ if [ ! -f "${TF_DIR}/terraform.tfvars" ]; then
 fi
 
 terraform -chdir="$TF_DIR" init -backend-config=backend.hcl
-echo "次は: terraform -chdir=infra/terraform apply"
+echo "次は: terraform -chdir=projects/terraform apply"
