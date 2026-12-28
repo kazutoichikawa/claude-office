@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../../../app/AppContext';
 import type { ZoneLayout } from '../../../game/world/officeLayout';
 import { CLAUDE_NAME_MAX, validateClaudeName } from '../../../domain/rules';
-import { desktopOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
+import { claudeCodeOpenUrl, desktopOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
 import { useUntilClosed } from '../Modal';
 import type { Result } from '../../../app/actions';
 import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '../parts';
@@ -23,8 +23,14 @@ export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
   const sessionUrl = agent.session?.url;
   const projectUrl = zone.dept.claudeProjectUrl;
   const ccId = agent.session?.claudeCodeSessionId;
+  // Claude Code と連携済みなら、プロジェクトや URL が無くてもその Code セッションを開ける（吹き出しを押したときと同じ）
+  const codeUrl = agent.session?.claudeCodeConnected ? claudeCodeOpenUrl(agent.session) : null;
 
   const check = () => {
+    if (codeUrl) {
+      actions.openUrl(codeUrl);
+      return nav.close();
+    }
     if (sessionUrl) {
       actions.openUrl(desktopOpenUrl(sessionUrl));
       return nav.close();
@@ -43,11 +49,13 @@ export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
           icon="👀"
           label="作業を確認する"
           sub={
-            sessionUrl
-              ? 'Claude のセッションを開く'
-              : projectUrl
-                ? 'プロジェクトでセッションを作成して紐づける'
-                : '部署のプロジェクトを紐づけてから、セッションを作成'
+            codeUrl
+              ? '連携している Claude Code のセッションを開く'
+              : sessionUrl
+                ? 'Claude のセッションを開く'
+                : projectUrl
+                  ? 'プロジェクトでセッションを作成して紐づける'
+                  : '部署のプロジェクトを紐づけてから、セッションを作成'
           }
           disabled={!agent.session}
           onClick={check}
