@@ -100,6 +100,11 @@ function urlSegment(url: string | undefined): string | null {
 /** sessions.url を Claude Desktop で開くリンク。claude:// はそのまま、https://claude.ai/… は claude://claude.ai/… に */
 export const desktopOpenUrl = (url: string): string => (url.startsWith('claude://') ? url : toClaudeDesktopUrl(url));
 
+/** セッションを Claude Desktop で開くリンク。Claude Code と連携済みならその Code セッション、無ければ url。どちらも無ければ null */
+export function sessionOpenUrl(s: { url?: string; claudeCodeConnected?: boolean; claudeCodeSessionId?: string; claudeDesktopSessionId?: string }): string | null {
+  return (s.claudeCodeConnected ? claudeCodeOpenUrl(s) : null) ?? (s.url ? desktopOpenUrl(s.url) : null);
+}
+
 /** Code のセッションを作成したセッションに結びつける目印（最初のメッセージの末尾に入れる） */
 export const linkMarker = (token: string): string => `[claude-company:${token}]`;
 

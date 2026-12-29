@@ -48,6 +48,8 @@ export interface AppState {
   returnTo: ReturnTarget | null;
   bookshelf: { zoneId: string; anchor: { x: number; y: number } } | null;
   toast: { text: string; id: number } | null;
+  /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
+  selectedAgentId: string | null;
   fallback: boolean;
 }
 
@@ -69,7 +71,8 @@ export type Action =
   | { type: 'dialog/close' }
   | { type: 'bookshelf/open'; zoneId: string; anchor: { x: number; y: number } }
   | { type: 'bookshelf/close' }
-  | { type: 'toast/show'; text: string };
+  | { type: 'toast/show'; text: string }
+  | { type: 'agent/select'; agentId: string | null };
 
 export function initialState(
   data: { departments: Department[]; sessions: Session[]; products: Product[] },
@@ -87,6 +90,7 @@ export function initialState(
     returnTo: null,
     bookshelf: null,
     toast: null,
+    selectedAgentId: null,
     fallback,
   };
 }
@@ -172,5 +176,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, bookshelf: null };
     case 'toast/show':
       return { ...state, toast: { text: action.text, id: (state.toast?.id ?? 0) + 1 } };
+    case 'agent/select':
+      return { ...state, selectedAgentId: action.agentId };
   }
 }

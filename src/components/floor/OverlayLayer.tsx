@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import type { Agent } from '../../game/objects/Agent';
 import type { OfficeScene } from '../../game/scenes/OfficeScene';
-import { furnitureRect } from '../../game/world/officeLayout';
-import { claudeCodeOpenUrl, desktopOpenUrl } from '../../domain/sessionState';
+import { furnitureRect, SEAT_OFFSET_X } from '../../game/world/officeLayout';
 import { useApp, useWorld } from '../../app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '../../app/useOfficeScene';
 
@@ -31,10 +30,11 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
  */
 export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: Ref<EmoteTarget> }) {
   const { state, dispatch, actions } = useApp();
-  const { sessions, toast } = state;
+  const { sessions, toast, selectedAgentId } = state;
   const version = useAgentsVersion(scene);
 
   const uiRef = useRef<HTMLDivElement>(null);
+  const selRef = useRef<HTMLDivElement>(null);
   const sbarV = useRef<HTMLDivElement>(null);
   const sbarVThumb = useRef<HTMLElement>(null);
   const sbarH = useRef<HTMLDivElement>(null);
@@ -95,6 +95,16 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       const el = agentEls.get(a.id);
       if (el) Object.assign(el.style, pct(a.x, a.y - 12));
     });
+    // 選んでいる Claude の枠（Claude と机を囲む）
+    const sel = selRef.current;
+    const picked = selectedAgentId ? scene.agents.get(selectedAgentId) : undefined;
+    if (sel) {
+      sel.hidden = !picked;
+      if (picked) {
+        const r = agentFrame(picked);
+        Object.assign(sel.style, pctRect(r.x, r.y, r.width, r.height));
+      }
+    }
     // まだ scene に無い部署（組み直しの前）の看板・本棚は隠しておく
     for (const [id, el] of labelEls) {
       const z = scene.zone(id);
@@ -133,7 +143,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       lastUnitKey.current = unitKey;
       updateUnit(scene, wrap);
     }
-  }, [scene, agentEls, labelEls, shelfEls]);
+  }, [scene, agentEls, labelEls, shelfEls, selectedAgentId]);
 
   useEffect(() => {
     if (!scene) return;
@@ -150,6 +160,20 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   // 描き直したら（看板・名札が増えたときなど）次のフレームを待たずに置く
   useLayoutEffect(() => sync());
 
+  // 選んだ Claude が見えるように、表示枠と（フロアが画面の外なら）ページを動かす
+  useEffect(() => {
+    const picked = selectedAgentId ? scene?.agents.get(selectedAgentId) : undefined;
+    const sel = selRef.current;
+    if (!scene || !picked || !sel) return;
+    const r = agentFrame(picked);
+    scene.scrollIntoView(r.x, r.y - 20, r.width, r.height + 20); // 上の名札・吹き出しの分も入れる
+    sync();
+    const box = sel.getBoundingClientRect();
+    const margin = 60;
+    const dy = box.top < margin ? box.top - margin : Math.max(0, box.bottom + margin - window.innerHeight);
+    if (dy) window.scrollBy({ top: dy, behavior: 'instant' });
+  }, [scene, selectedAgentId, sync]);
+
   // ---------- クリック ----------
 
   // 吹き出しを押す → 紐づいたセッションを Claude Desktop で開く
@@ -158,19 +182,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     const a = scene?.agents.get(agentId);
     const session = sessions.find((s) => s.id === a?.sessionId);
     if (!a || !session) return;
-    if (session.claudeCodeConnected) {
-      const url = claudeCodeOpenUrl(session);
-      if (url) {
-        actions.toast(`「${a.name}」の Claude Code セッションを開きます`);
-        actions.openUrl(url);
-        return;
-      }
-    }
-    if (session.url) {
-      actions.toast(`「${a.name}」のセッションを開きます`);
-      actions.openUrl(desktopOpenUrl(session.url));
-      return;
-    }
+    if (actions.openSession(session)) return;
     dispatch({ type: 'dialog/open', dialog: { kind: 'agentMenu', agentId }, returnTo: { agentId, bubble: true } });
   };
   const onBubbleKey = (agentId: string) => (e: KeyboardEvent) => {
@@ -249,10 +261,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             {z.dept.name}
           </div>
         ))}
+      <div className="selbox" ref={selRef} hidden />
       {agents.map((a) => {
         const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;
         return (
-          <div key={a.id} className="av" ref={setIn(agentEls, 'av', a.id)}>
+          <div key={a.id} className={a.id === selectedAgentId ? 'av sel' : 'av'} ref={setIn(agentEls, 'av', a.id)}>
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
             {/* biome-ignore lint/a11y/useSemanticElements: 吹き出しの見た目（表示の切り替え・三角）を div で作っているため。role=button・tabIndex・Enter/Space で同じ働きにしている */}
             <div
@@ -284,6 +297,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     </div>
   );
 }
+
+/** Claude と机を囲む範囲（オフィス全体の座標）。机の中心は Claude から SEAT_OFFSET_X だけずれている */
+const agentFrame = (a: Agent) => ({ x: a.x - SEAT_OFFSET_X - 22, y: a.y - 14, width: 44, height: 33 });
 
 /** --u（1ドットあたりの px）を表示枠の幅と拡大率から決める */
 function updateUnit(scene: OfficeScene, wrap: HTMLElement): void {

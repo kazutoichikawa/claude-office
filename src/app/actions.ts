@@ -3,7 +3,7 @@ import { isNotFound } from '../services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '../domain/types';
 import type { DepartmentFlow, FlowRun } from '../domain/flow';
 import type { HookCandidate } from '../domain/sessionState';
-import { desktopOpenUrl, newSessionOpenUrl } from '../domain/sessionState';
+import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '../domain/sessionState';
 import { toClaudeDesktopUrl } from '../domain/rules';
 import type { Action, AppState } from './store';
 import { agentIdOf } from './ids';
@@ -41,6 +41,8 @@ export interface Actions {
   runFlow(zoneId: string): Promise<Result>;
   // 共通
   openUrl(url: string): void;
+  /** 紐づいたセッションを Claude Desktop で開く。開けるものが無ければ false */
+  openSession(session: Session): boolean;
   toast(text: string): void;
 }
 
@@ -55,6 +57,13 @@ export function makeActions(
   const toast = (text: string) => dispatch({ type: 'toast/show', text });
   const openUrl = (url: string) => {
     window.location.href = url; // claude:// → Claude Desktop が開く
+  };
+  const openSession = (session: Session) => {
+    const url = sessionOpenUrl(session);
+    if (!url) return false;
+    toast(`「${session.title}」のセッションを開きます`);
+    openUrl(url);
+    return true;
   };
   const sessionOfAgent = (agentId: string) => getState().sessions.find((s) => agentIdOf(s.id) === agentId);
   const productOf = (id: string) => getState().products.find((p) => p.id === id);
@@ -300,6 +309,7 @@ export function makeActions(
 
     // ---------- 共通 ----------
     openUrl,
+    openSession,
     toast,
   };
 }

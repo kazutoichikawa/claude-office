@@ -11,6 +11,7 @@ import {
   linkMarker,
   newSessionOpenUrl,
   sessionKindOf,
+  sessionOpenUrl,
 } from './sessionState';
 
 test('hookCandidates groups recent hooks by Claude Code session, newest first', () => {
@@ -107,4 +108,12 @@ test('sessionKindOf: scheduled task URLs are scheduler, even when linked to Clau
 test('desktopOpenUrl opens claude:// links as they are and converts claude.ai links', () => {
   assert.equal(desktopOpenUrl('claude://code/continue?session=local_a'), 'claude://code/continue?session=local_a');
   assert.equal(desktopOpenUrl('https://claude.ai/chat/abc'), 'claude://claude.ai/chat/abc');
+});
+
+test('sessionOpenUrl prefers the linked Claude Code session, then url, otherwise null', () => {
+  const url = 'https://claude.ai/chat/abc';
+  assert.equal(sessionOpenUrl({ url, claudeCodeConnected: true, claudeCodeSessionId: 'aaa' }), 'claude://resume?session=aaa');
+  assert.equal(sessionOpenUrl({ url, claudeCodeConnected: true }), 'claude://claude.ai/chat/abc');
+  assert.equal(sessionOpenUrl({ url }), 'claude://claude.ai/chat/abc');
+  assert.equal(sessionOpenUrl({}), null);
 });

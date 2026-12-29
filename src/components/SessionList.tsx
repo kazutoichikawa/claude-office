@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useApp, useWorld } from '../app/AppContext';
+import { useSeatOrder } from '../app/useOfficeScene';
+import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK, type SessionKind } from '../domain/sessionState';
+import { nextSelection, switchStep } from '../domain/sessionSwitch';
+import type { Session } from '../domain/types';
+
+const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
+
+/**
+ * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。部署・席の順。
+ * ⌘Tab のように、control を押したまま ] で下へ選び（shift も押すと上へ）、control を離すとそのセッションを開く。
+ * 選んでいるあいだは、フロアの Claude を枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
+ */
+export function SessionList() {
+  const { state, dispatch, actions } = useApp();
+  const { sessions, selectedAgentId: selected } = state;
+  const { zones } = useWorld();
+  const { byZone } = useSeatOrder();
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const items = useMemo(() => {
+    const byId = new Map(sessions.map((s) => [s.id, s]));
+    return zones.flatMap((z) =>
+      (byZone[z.dept.id] ?? []).flatMap((a) => {
+        const session = a.sessionId ? byId.get(a.sessionId) : undefined;
+        return session && sessionOpenUrl(session) ? [{ agentId: a.id, session, dept: z.dept }] : [];
+      }),
+    );
+  }, [sessions, zones, byZone]);
+
+  // キーの受け付けは一度だけ付け、最新の一覧・選択は ref から読む。
+  // 続けて押したときに描き直しを待たずに進めるよう、選択は ref にもすぐ書く
+  const latest = useRef({ items, actions, busy: false });
+  latest.current = { items, actions, busy: !!state.dialog || !!state.bookshelf };
+  const picked = useRef<string | null>(null);
+
+  useEffect(() => {
+    const select = (agentId: string | null) => {
+      if (picked.current === agentId) return;
+      picked.current = agentId;
+      dispatch({ type: 'agent/select', agentId });
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && picked.current) {
+        e.preventDefault();
+        return select(null);
+      }
+      const step = switchStep(e);
+      if (!step || latest.current.busy) return;
+      e.preventDefault();
+      select(nextSelection(latest.current.items.map((i) => i.agentId), picked.current, step));
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' || !picked.current) return;
+      const item = latest.current.items.find((i) => i.agentId === picked.current);
+      select(null);
+      if (item) latest.current.actions.openSession(item.session);
+    };
+    const cancel = () => select(null);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', cancel);
+    };
+  }, [dispatch]);
+
+  // 選んでいる行が一覧からはみ出していたら見えるところへ
+  useEffect(() => {
+    if (selected) listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
+
+  const sub = (s: Session) => (s.claudeCodeConnected ? STATE_LOOK[agentStateOf(s)].label : KIND_LABEL[sessionKindOf(s)]);
+
+  return (
+    <aside className="slist" aria-label="連携セッション">
+      <h2 className="slhead">
+        連携セッション<span>{items.length}</span>
+      </h2>
+      {items.length === 0 ? (
+        <p className="slempty">連携したセッションはまだありません</p>
+      ) : (
+        <ul ref={listRef}>
+          {items.map(({ agentId, session, dept }) => (
+            <li key={agentId}>
+              <button
+                type="button"
+                className="slitem"
+                aria-current={selected === agentId ? 'true' : undefined}
+                title={`「${session.title}」を Claude Desktop で開く`}
+                onClick={() => actions.openSession(session)}
+              >
+                <i className="slcolor" style={{ background: session.color }} />
+                <span className="slname">{session.title}</span>
+                <span className="slsub">
+                  {dept.name}・{sub(session)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="slhint">
+        <kbd>control</kbd> を押したまま <kbd>]</kbd> で選び、離すと開く
+      </p>
+    </aside>
+  );
+}

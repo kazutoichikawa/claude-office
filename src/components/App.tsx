@@ -4,6 +4,7 @@ import { useApp } from '../app/AppContext';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { Area } from './floor/Area';
+import { SessionList } from './SessionList';
 import { DepartmentCardList } from './cards/DepartmentCardList';
 import { OfficeDialog } from './dialogs/OfficeDialog';
 import { ProductDialog } from './dialogs/ProductDialog';
@@ -31,6 +32,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
             <Area scenarios={scenarios} />
             <DepartmentCardList />
           </section>
+          <SessionList />
         </div>
         <Footer />
       </div>

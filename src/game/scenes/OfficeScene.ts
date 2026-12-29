@@ -156,6 +156,15 @@ export class OfficeScene extends Phaser.Scene {
     this.scrollBy(z.ox - 8 - cam.scrollX, z.oy - 8 - cam.scrollY);
   }
 
+  /** オフィス全体の座標の範囲が表示枠に入るまで、足りない分だけ動かす */
+  scrollIntoView(x: number, y: number, width: number, height: number): void {
+    const { scrollX, scrollY } = this.cameras.main;
+    const size = this.visibleSize;
+    const need = (from: number, len: number, scroll: number, view: number) =>
+      from < scroll ? from - scroll : Math.max(0, from + len - (scroll + view));
+    this.scrollBy(need(x, width, scrollX, size.width), need(y, height, scrollY, size.height));
+  }
+
   zone(zoneId: string): ZoneLayout | undefined {
     return this.world.zones.find((z) => z.dept.id === zoneId);
   }

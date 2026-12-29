@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             pet.hide()
             Zoom.run(from: from, to: window.frame, picture: windowPicture()) { [self] in
                 window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(webView) // 開いてすぐ control + ] などのキーが画面に届くように
                 NSApp.activate(ignoringOtherApps: true)
             } done: { [self] in
                 zooming = false
