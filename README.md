@@ -22,6 +22,22 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
   - 意図的にルールから外す行は `// biome-ignore <ルール>: <理由>` を書く（JSX の中は `{/* biome-ignore … */}`）。
 - `npm run check` で Linter → 型チェック → テストをまとめて実行。
 
+## Mac アプリ（`mac/`）
+
+普段はドット絵の Claude くんが画面の下を歩き、クリックするとそこからオフィスが広がって開きます。閉じると縮んで Claude くんに戻ります。
+
+```bash
+npm run app:install       # ~/Applications/Claudeのオフィス.app を作る（Xcode のコマンドラインツールが必要）
+```
+
+- ⌃⌥C（control + option + C）で、どのアプリを使っていても開く・閉じる。キーは `mac/hotkey.swift` で変える。
+- 閉じる・しまうボタン（⌘W / ⌘M）で Claude くんに戻る。Dock のアイコンや ⌘0 でも開く。Claude くんの右クリックから終了できる。
+- 開いたオフィスは常に手前に出る。「表示 > 常に手前に表示」（⌘T）で切り替える。⌘R で読み込み直す。
+- 画面（アプリ専用のポート 5273）と API（8787）のサーバーが止まっていれば、アプリが起動する。アプリを終了すると、アプリが起動した分だけ止まる。Postgres は先に動かしておく。
+- `main.swift`＝ウインドウ・サーバー・メニュー、`pet.swift`＝歩く Claude くん、`zoom.swift`＝開く・閉じるアニメーション、`hotkey.swift`＝ショートカット。
+- サーバーのログは `~/Library/Logs/claude-company/server.log`。
+- 画面のコードの変更はそのまま反映される。作り直しが要るのは、`mac/` を変えたときと、プロジェクトのフォルダを移したとき。
+
 ## API（`server/`、Koa + pg）
 
 - `server/index.ts` … Koa アプリ（ログ・エラー処理・JSON ボディ・ルーター）
