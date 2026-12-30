@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var pet: Pet!
     /// 開く・閉じるアニメーションの途中（二重に始めない）
     private var zooming = false
+    private var behind: BehindOpener!
     /// 最後に閉じたときの画面の写し（次に開くアニメーションで使う）
     private var pageSnapshot: NSImage?
     private let background = NSColor(red: 0x16 / 255, green: 0x1a / 255, blue: 0x33 / 255, alpha: 1)
@@ -122,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.center()
         window.setFrameAutosaveName("office") // 前回の位置と大きさに戻す
         applyPinned()
+        behind = BehindOpener(window: window, focus: webView)
         // 黄色のボタンも、Dock にしまう代わりに Claude くんに戻す
         let mini = window.standardWindowButton(.miniaturizeButton)
         mini?.target = self
@@ -138,8 +140,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         HotKey.register { [weak self] in self?.toggleOffice() }
         connect()
         watchAttention()
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(otherAppActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
     }
 
     /// 対応待ちの Claude と、まだ読んでいない返答を数秒ごとに確かめ、Claude くんのまわりに吹き出しで出す（オフィスが閉じているあいだだけ見える）
@@ -294,34 +294,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSWorkspace.shared.open(url)
     }
 
-    /// この時刻までは、Claude Desktop が自分で手前に出てきても、オフィスを手前に戻す
-    private var keepFrontUntil = Date.distantPast
-    private let keepFrontFor: TimeInterval = 2
-
-    /// control + ] で選んだセッション：Claude Desktop には裏で開かせ、続けて選べるようにオフィスを手前に残す
+    /// control + ] / [ で選んだセッション：Claude Desktop で開き、続けて選べるようにオフィスを手前に残す（behind.swift）
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
         guard message.name == "openBehind", origin.host == pageURL.host, origin.port == pageURL.port,
               let link = message.body as? String, let url = URL(string: link), url.scheme == "claude" else { return }
-        keepFrontUntil = Date().addingTimeInterval(keepFrontFor)
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        NSWorkspace.shared.open(url, configuration: config)
-    }
-
-    /// リンクを受け取った Claude Desktop は自分で手前に出てくるので、すぐ戻す。利用者がクリックや ⌘Tab で移ったときは戻さない
-    @objc private func otherAppActivated(_ note: Notification) {
-        guard Date() < keepFrontUntil, window.isVisible,
-              let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-              app.bundleIdentifier == "com.anthropic.claudefordesktop" else { return }
-        let clicked = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) < 0.5
-        guard !clicked, !NSEvent.modifierFlags.contains(.command) else {
-            keepFrontUntil = .distantPast
-            return
-        }
-        window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(webView)
-        NSApp.activate(ignoringOtherApps: true)
+        behind.open(url)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

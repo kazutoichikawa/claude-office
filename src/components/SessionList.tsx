@@ -8,8 +8,8 @@ import type { Session } from '@/domain/types';
 
 const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
 
-/** 開いてから、オフィスが手前に戻りきるまで（mac/main.swift の keepFrontFor と合わせる） */
-const KEEP_MS = 2000;
+/** 開いてから、オフィスが手前に戻りきるまで。別のデスクトップへ移る時間も入れる（mac/behind.swift の keepFor と moveLimit の合計） */
+const KEEP_MS = 5000;
 
 /**
  * フロアの下に、画面の幅に合わせた列数で並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上に部署ごとの枠（フロアの部屋と同じ並びと幅、中は席の順）、いちばん下に未配属。
@@ -68,7 +68,7 @@ export function SessionList() {
       latest.current.actions.openSession(item.session, true);
     };
     const cancel = () => {
-      // 開いた直後は、Claude Desktop が一瞬手前に出てすぐ戻る（mac/main.swift）。そのあいだに選び始めた分は消さない
+      // 開いた直後は、Claude Desktop が少しのあいだ手前に出てから戻る（mac/behind.swift）。そのあいだに選び始めた分は消さない
       if (opened.current && Date.now() - opened.current.at < KEEP_MS) return;
       select(null);
     };

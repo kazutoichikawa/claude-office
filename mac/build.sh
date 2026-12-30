@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 app="$work/office.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset" "$HOME/Applications"
 
-swiftc -O "$here/main.swift" "$here/sprite.swift" "$here/pet.swift" "$here/zoom.swift" "$here/hotkey.swift" -o "$app/Contents/MacOS/ClaudeOffice" &
+swiftc -O "$here/main.swift" "$here/sprite.swift" "$here/pet.swift" "$here/zoom.swift" "$here/hotkey.swift" "$here/behind.swift" -o "$app/Contents/MacOS/ClaudeOffice" &
 main_pid=$!
 swiftc "$here/icon.swift" "$here/sprite.swift" -o "$work/icon"
 wait "$main_pid"

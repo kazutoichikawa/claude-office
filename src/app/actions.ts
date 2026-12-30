@@ -63,7 +63,7 @@ export function makeActions(
   const openUrl = (url: string) => {
     window.location.href = url; // claude:// → Claude Desktop が開く
   };
-  /** Mac アプリなら、オフィスを手前に残したまま裏で開く（mac/main.swift が受け取る）。ブラウザではふつうに開く */
+  /** Mac アプリなら、オフィスを手前に残したまま裏で開く（mac/main.swift が受け取り、mac/behind.swift が開く）。ブラウザではふつうに開く */
   const openBehind = (url: string) => {
     const shell = (window as { webkit?: { messageHandlers?: { openBehind?: { postMessage(url: string): void } } } }).webkit?.messageHandlers?.openBehind;
     if (shell) shell.postMessage(url);
