@@ -7,7 +7,7 @@ import { newSessionUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { isUnsent, targetKind, taskPrompt, taskSessionTitle, type TaskJob, type TaskStart } from '@/domain/taskWork';
 
 /**
- * POST /api/tasks/:id/start — タスクを Claude に頼む { job? }。steps=手順の具体化（TODO だけ）/ work=作業。省略すると、TODO で手順がまだなら steps。
+ * POST /api/tasks/:id/start — タスクを Claude に頼む { job? }。steps=手順の具体化（TODO か、セッションが紐づいていないタスク。TODO に戻る）/ work=作業。省略すると、TODO で手順がまだなら steps。
  * 担当がいなければ、種別に合うセッション（調査=チャット、作業=Cowork、実装=Code）を発行して紐づける。作業なら、TODO は進行中になる
  */
 export async function startTask(ctx: RouterContext): Promise<void> {
@@ -16,14 +16,14 @@ export async function startTask(ctx: RouterContext): Promise<void> {
   if (found.status === 'done') return sendError(ctx, 409, '完了したタスクです');
   const asked = readJsonBody(ctx)?.job;
   const job: TaskJob = asked === 'steps' || asked === 'work' ? asked : found.status === 'todo' && found.stepsState !== 'ready' ? 'steps' : 'work';
-  if (job === 'steps' && found.status !== 'todo') return sendError(ctx, 409, '手順を作れるのは、TODO のタスクだけです');
   const current = found.sessionId ? await repo.getSession(found.sessionId) : null;
+  if (job === 'steps' && found.status !== 'todo' && current && !isUnsent(current)) return sendError(ctx, 409, 'セッションが始まっているので、手順を作り直せません');
   const kind = targetKind(found, current ?? undefined);
   const session =
     // まだ始まっていないセッションは、種別を選び直していれば、その種類に変える
     (current && isUnsent(current) && current.kind !== kind ? await repo.setSessionKind(current.id, kind) : current) ??
     (await repo.createSession({ title: taskSessionTitle(found.title), color: randomClaudeColor(), departmentId: null, kind }));
-  const updated = await repo.updateTask(found.id, { sessionId: session.id, ...(job === 'work' && found.status === 'todo' ? { status: 'doing' as const } : {}) });
+  const updated = await repo.updateTask(found.id, { sessionId: session.id, ...(job === 'steps' ? { status: 'todo' as const } : found.status === 'todo' ? { status: 'doing' as const } : {}) });
   const task = job === 'steps' && updated && updated !== 'no-parent' ? await repo.markStepsAsked(found.id) : updated;
   if (!task || task === 'no-parent') return sendError(ctx, 409, 'タスクか担当の Claude が見つかりません。画面を読み込み直してください');
 

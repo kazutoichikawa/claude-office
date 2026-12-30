@@ -46,27 +46,29 @@ test('taskSessionTitle は、名前の長さに収める', () => {
   assert.equal([...taskSessionTitle('あ'.repeat(50))].length, 20);
 });
 
-test('taskAction は、手順を頼むまでは「手順を作成」、頼んだあとは開くだけの「作業確認」', () => {
+test('taskAction は、手順を頼むまでは「手順を作成」、頼んだあとは「作業確認」', () => {
   const linked: Session = { ...session('a', null), url: 'https://claude.ai/code/session_1', claudeCodeConnected: true };
   const unsent = session('a', null);
   const label = (t: Partial<Task>, s?: Session) => { const a = taskAction(task(t), s); return a && `${a.label}:${a.run}`; };
   assert.equal(label({ stepsState: 'none' }), '手順を作成:start');
   assert.equal(label({ stepsState: 'none' }, linked), '手順を作成:start');
-  for (const s of [linked, unsent]) {
-    for (const stepsState of ['asked', 'ready'] as const) assert.equal(label({ stepsState }, s), '作業確認:open');
-    for (const status of ['doing', 'review'] as const) assert.equal(label({ status }, s), '作業確認:open');
+  // 紐づいたセッションがあれば開くだけ。無ければ手順の作成からやり直す
+  for (const [s, run] of [[linked, 'open'], [unsent, 'start']] as const) {
+    for (const stepsState of ['asked', 'ready'] as const) assert.equal(label({ stepsState }, s), `作業確認:${run}`);
+    for (const status of ['doing', 'review'] as const) assert.equal(label({ status }, s), `作業確認:${run}`);
   }
+  assert.equal(taskAction(task({ status: 'doing' }), unsent)?.job, 'steps');
   assert.equal(label({ stepsState: 'asked' }), '手順を作成:start'); // 担当が消えた
   assert.equal(label({ status: 'doing' }), '作業開始:start');
   assert.equal(label({ status: 'done' }, linked), null);
 });
 
-test('otherAction は、送信していなければ下書きを開き直し、TODO なら作業を頼む', () => {
+test('otherAction は、TODO か、セッションが紐づいていないタスクの作業を頼む', () => {
   const linked: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
   const pick = (t: Partial<Task>, s?: Session) => { const a = otherAction(task(t), s); return a && `${a.label}:${a.job}`; };
   assert.equal(pick({ stepsState: 'none' }), '作業開始:work');
-  assert.equal(pick({ stepsState: 'asked' }, session('a', null)), '下書きを開き直す:steps');
-  assert.equal(pick({ status: 'doing' }, session('a', null)), '下書きを開き直す:work');
+  assert.equal(pick({ stepsState: 'asked' }, session('a', null)), '作業開始:work');
+  assert.equal(pick({ status: 'doing' }, session('a', null)), '作業開始:work');
   assert.equal(pick({ stepsState: 'ready' }, linked), '作業開始:work');
   assert.equal(pick({ status: 'doing' }, linked), null);
   assert.equal(pick({ status: 'done' }, session('a', null)), null);
@@ -80,9 +82,9 @@ test('種別でセッションの種類が決まり、始まっているセッ�
   assert.equal(targetKind(task(), { ...session('a', null), kind: 'chat' }), 'code'); // まだ始まっていなければ、種別に合わせる
 });
 
-test('チャット・Cowork への指示には、受け取れない形を頼まず、新しければ紐づけのスキルを頼む', () => {
+test('チャット・Cowork への指示には、受け取れない形も、紐づけの目印も書かない', () => {
   const p = taskPrompt(task({ kind: 'research' }), 'steps', { kind: 'chat', token: 'abcd1234' });
-  assert.ok(!p.includes('<手順>') && p.includes('company-link スキル') && findLinkToken(p) === 'abcd1234');
+  assert.ok(!p.includes('<手順>') && !p.includes('company-link') && findLinkToken(p) === null);
   assert.ok(!taskPrompt(task(), 'work', { kind: 'cowork' }).includes('[作業完了]'));
 });
 

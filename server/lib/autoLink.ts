@@ -2,17 +2,15 @@ import * as repo from '@server/repository';
 import { linkUrl } from '@server/lib/linkUrl';
 import { publish } from '@server/lib/liveEvents';
 import { readDesktopQueries } from '@server/lib/desktopCache';
-import { itemsFromCache, openedItem, startedItem, type DesktopItem, type Opened } from '@/domain/desktopSync';
+import { itemsFromCache, openedItem, type DesktopItem, type Opened } from '@/domain/desktopSync';
 import type { NewSessionKind } from '@/domain/types';
 
 /**
  * チャット・Cowork を、URL を貼らずに紐づける。始まった会話を Claude Desktop の一覧から見つける（一覧に載るまで裏で待つ）。
- * - watchOpened：ボタンで Desktop を開いたとき。そのあとに増えた会話を選ぶ
- * - findReported：スキルから目印が届いたとき。知らせの直前に始まった会話を選ぶ（いくつも同時に始めても見分けやすい）
+ * ボタンで Desktop を開いたあとに増えた会話を選ぶ。
  * 1つに決められなければ何もしない（画面で URL を貼ってもらう）
  */
 const EVERY_MS = 3_000;
-const REPORT_LIMIT_MS = 10 * 60_000;
 const OPEN_LIMIT_MS = 30 * 60_000;
 
 /** Desktop を開いた記録（古い順。サーバーを再起動すると消える） */
@@ -55,11 +53,4 @@ export function watchOpened(token: string, kind: NewSessionKind): void {
   opened = [...opened.filter((o) => now - o.at < OPEN_LIMIT_MS), { token, kind, at: now }];
   const until = () => Math.max(0, ...opened.filter((o) => o.token === token).map((o) => o.at)) + OPEN_LIMIT_MS;
   void poll(`open:${token}`, token, until, (items, _, taken) => openedItem(items, { token, opened, taken })).catch((e) => console.error('[link] 紐づけに失敗しました', e));
-}
-
-export function findReported(token: string): void {
-  const reportedAt = Date.now();
-  void poll(`report:${token}`, token, () => reportedAt + REPORT_LIMIT_MS, (items, kind, taken) => startedItem(items, { kind, reportedAt, taken })).catch((e) =>
-    console.error('[link] 紐づけに失敗しました', e),
-  );
 }

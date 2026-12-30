@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { idFromUrl, itemsFromCache, missingItems, openedItem, startedItem, type DesktopItem } from '@/domain/desktopSync';
+import { idFromUrl, itemsFromCache, missingItems, openedItem, type DesktopItem } from '@/domain/desktopSync';
 
 const NOW = Date.parse('2026-12-30T00:00:00Z');
 const UUID = '11111111-2222-3333-4444-555555555555';
@@ -44,23 +44,6 @@ test('idFromUrl は URL の中の ID を取り出す', () => {
   assert.equal(idFromUrl('https://claude.ai/scheduled-task/trig_01T'), 'trig_01T');
   assert.equal(idFromUrl('claude://code/continue?session=local_ab-1'), 'local_ab-1');
   assert.equal(idFromUrl('https://claude.ai/new'), null);
-});
-
-test('startedItem は、知らせのあとに取得した一覧から、始まったばかりの会話を1つ選ぶ', () => {
-  const min = 60_000;
-  const chat = (id: string, ago: number, listed = 1): DesktopItem => ({ id, title: id, url: `https://claude.ai/chat/${id}`, kind: 'chat', activeAt: NOW, createdAt: NOW - ago, listedAt: NOW + listed });
-  const pick = (items: DesktopItem[], taken: string[] = []) => {
-    const r = startedItem(items, { kind: 'chat', reportedAt: NOW, taken });
-    return r && r !== 'ambiguous' ? r.id : r;
-  };
-  assert.equal(pick([chat('id-1', 5_000), chat('old', 60 * min)]), 'id-1');
-  assert.equal(pick([chat('id-1', 8 * min)]), 'id-1'); // ツールの許可に時間がかかった
-  assert.equal(pick([chat('id-1', 5_000, -1)]), null); // 知らせより前の一覧
-  assert.equal(pick([{ ...chat('id-1', 5_000), kind: 'cowork' }]), null);
-  assert.equal(pick([chat('later', -5_000)]), null);
-  assert.equal(pick([chat('id-1', 5_000), chat('id-2', 5 * min)]), 'id-1');
-  assert.equal(pick([chat('id-1', 5_000), chat('id-2', 20_000)]), 'ambiguous');
-  assert.equal(pick([chat('id-1', 5_000), chat('id-2', 20_000)], ['https://claude.ai/chat/id-2']), 'id-1');
 });
 
 test('openedItem は、開いたあとに始まった会話を、直前に開いた Claude のものとして選ぶ', () => {

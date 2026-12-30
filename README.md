@@ -93,10 +93,10 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 | ステータス | ボタン | すること | 工場での動き |
 | --- | --- | --- | --- |
 | TODO（手順を頼む前） | 手順を作成 | 手書きの手順をもとに、Claude が具体化する。押すとすぐ「作業確認」に変わる。できた手順はタスクに保存する | 部品を台車で運ぶ |
-| TODO（頼んだあと）・進行中・レビュー中 | 作業確認 | 紐づいたセッションに移るだけ（指示のコピーや頼み直しはしない） | 部品を運ぶ・プレス機を動かす・製品を検査する |
+| TODO（頼んだあと）・進行中・レビュー中 | 作業確認 | 紐づいたセッションに移るだけ（指示のコピーや頼み直しはしない）。まだ紐づいていなければ、手順の作成からやり直す：指示を入れたセッションを開き、進行中・レビュー中なら TODO に戻す | 部品を運ぶ・プレス機を動かす・製品を検査する |
 | 完了 | なし | 一覧から隠れる | 出荷口から退場する |
 
-編集画面には、もう1つボタンが出る（`otherAction`）。TODO なら「作業開始」：手順どおりに作業を頼み、進行中に進む。Claude（Code）が返答の最後に `[作業完了]` と書くと、レビュー中に進む。まだ送信していなければ「下書きを開き直す」。
+編集画面には、もう1つボタンが出る（`otherAction`）。TODO か、まだセッションが紐づいていなければ「作業開始」：手順どおりに作業を頼み、進行中に進む。Claude（Code）が返答の最後に `[作業完了]` と書くと、レビュー中に進む。
 
 - 新しいセッションは、指示を入力欄に入れて Claude Desktop で開く（送信は利用者。Code なら作業フォルダもそこで選ぶ）。どの種類も、送信すると自動で紐づく（だめなときは URL を画面に貼る）。
 - すでにあるセッションには、リンクで文章を渡せない。指示をコピーして開くので、貼り付けて送信する。
@@ -194,7 +194,6 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
-| POST | `/api/hooks/link` | 紐づけのスキルの受け口 `{ token }`。目印の Claude に、いま始まったチャット・Cowork を紐づける（裏で探すので、先に 202 を返す。目印が無ければ 404） |
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す。`{ opened: true }`（オフィスを開いたとき）なら、Desktop で消えたセッションも外す |
 | GET | `/api/attention` | Claude くんのまわりに出す吹き出し `{ items }`。利用者の対応を待っているセッション（急ぐ順）と、未読の返答があるセッション（新しい順） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
@@ -208,7 +207,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | POST | `/api/tasks/:id/files?name=…` | 参照資料を1つ足す。本文はファイルそのもの（`application/octet-stream`）。大きすぎれば 413、10個を超えれば 409 |
 | GET | `/api/tasks/:id/files/:fileId` | 参照資料を開く |
 | DELETE | `/api/tasks/:id/files/:fileId` | 参照資料を消す |
-| POST | `/api/tasks/:id/start` | 担当の Claude に頼む`{ job? }`（steps=手順の具体化。TODO だけ / work=作業。省略すると、TODO で手順がまだなら steps）。担当がいなければ、種別に合うセッションを発行する。開くリンク `openUrl` を返す。完了なら 409 |
+| POST | `/api/tasks/:id/start` | 担当の Claude に頼む`{ job? }`（steps=手順の具体化。TODO か、セッションが紐づいていないタスク。TODO に戻る / work=作業。省略すると、TODO で手順がまだなら steps）。担当がいなければ、種別に合うセッションを発行する。開くリンク `openUrl` を返す。完了なら 409 |
 | GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、資料フォルダ `docPath`（Obsidian の保管庫「Obsidian Vault」の中のパス）、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
 | POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url?, docPath? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)、docPath は300文字以内（前後の / を除く。`..` は不可）。部署の中で最後に並ぶ。部署内で同名なら 409 |
 | PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
@@ -268,31 +267,19 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 | 種類 | 開くリンク | 紐づけ（DB の `url`） |
 | --- | --- | --- |
 | Code | `claude://code/new?q=…` | 最初のメッセージの末尾に目印 `[claude-company:<token>]` を入れる。送信されると UserPromptSubmit のフックの `prompt` に目印が載るので、そのセッションに自動で紐づけ、`url` に `claude://code/continue?session=local_…`（Desktop の ID が無ければ `claude://resume?session=<session_id>`）を書き込む。連携（`claude_code_session_id` など）と状態も同時に設定し、画面には `session-linked` で通知する |
-| チャット | `claude://claude.ai/new?q=…&surface=chat` | 最初のメッセージに「`company-link` スキルで紐づけて」と目印を入れる。スキルが目印をこのアプリに知らせ、Desktop の一覧から始まった会話を見つけて `url` に書き込む（下の「紐づけのスキル」）。だめなときの URL の貼り付け欄もある |
+| チャット | `claude://claude.ai/new?q=…&surface=chat` | 送信されたら、Desktop の一覧から始まった会話を見つけて `url` に書き込む（下の「チャット・Cowork の紐づけ」）。だめなときの URL の貼り付け欄もある |
 | Cowork | `claude://cowork/new?q=…` | チャットと同じ |
 
 - 作業フォルダは指定しない（Desktop 側で選ぶ）。
 - チャットを部署のプロジェクトの中で始めることはできない（Desktop のリンクにプロジェクトを指定する引数が無い）。
 - 目印は紐づいたら消える（`sessions.link_token`）。待つ画面を閉じても、Claude のメニューの「作業を確認する」から後で貼れる。
 
-### 紐づけのスキル（チャット・Cowork）
+### チャット・Cowork の紐づけ
 
-チャットと Cowork にはフックが無いので、始まった会話を Claude Desktop の一覧から見つけて紐づける（`server/lib/autoLink.ts`）。見つけ方は2つ。
+チャットと Cowork にはフックが無いので、始まった会話を Claude Desktop の一覧から見つけて紐づける（`server/lib/autoLink.ts`）。準備は要らず、最初のメッセージに目印も入れない。
 
-- **開いたあとに増えた会話**：ボタンで Desktop を開いたあと30分のあいだ、同じ種類で増えた会話を選ぶ（`openedItem`）。準備は要らない。そのあいだに同じ種類の会話を別の用事で始めると、そちらを選ぶことがある。
-- **スキルの知らせ**：Claude がスキルを使えば、知らせの直前に始まった会話を選ぶ（`startedItem`）。いくつも同時に始めても見分けやすい。使うかどうかは Claude しだい。
-
-スキルを使うなら、Mac ごとに、はじめに1回だけ準備する。
-
-1. `npm run link:pack` で `claude/dist` に2つのファイルを作る
-2. `claude-company.mcpb` をダブルクリックして Claude Desktop に入れる（この Mac の中で動く拡張機能）
-3. `company-link.zip` を Claude のスキルに追加して、オンにする（<https://claude.ai/customize/skills/yours>）
-4. はじめて使うとき、ツール `link_session` の許可を聞かれたら許可する
-
-流れ：最初のメッセージ → スキル → 拡張機能の `link_session(token)` → `POST /api/hooks/link` → Desktop の一覧から会話を特定 → `session-linked` で画面に通知。
-
-- スキルのコードはクラウドで動き、この Mac に直接は届かないので、間に拡張機能を挟む。拡張機能が送るのは目印の token だけで、会話の内容は送らない。
-- どちらの方法でも、1つに決められないときは紐づけない（URL を貼る）。
+- ボタンで Desktop を開いたあと30分のあいだ、同じ種類で増えた会話を選ぶ（`openedItem`）。そのあいだに同じ種類の会話を別の用事で始めると、そちらを選ぶことがある。
+- 1つに決められないときは紐づけない（URL を貼る）。
 - 待っている途中でサーバーを再起動すると、待つのをやめる。
 
 ## フロー（部署内のセッションをつないでスキルを順に実行）

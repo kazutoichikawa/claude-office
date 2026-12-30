@@ -433,7 +433,7 @@ export function makeActions(
       try {
         if (Object.keys(patch).length) dispatch({ type: 'tasks/upsert', task: await source.updateTask(taskId, patch) });
         if (!starts) {
-          if (!session || !openSession(session)) return { ok: false, error: 'まだ送信していないので、開けるセッションがありません。下書きを閉じていたら、タスクの編集画面の「下書きを開き直す」を押してください' };
+          if (!session || !openSession(session)) return { ok: false, error: '開けるセッションがありません' };
           closeForm();
           return { ok: true };
         }
@@ -444,7 +444,7 @@ export function makeActions(
         closeForm();
         if (paste) openSession(started.session);
         else openUrl(started.openUrl);
-        // チャット・Cowork は、スキルの知らせで紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
+        // チャット・Cowork は、紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
         if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
         const attach = kind !== 'code' && task.files.length ? '参照資料を添付してから、' : '';
         toast(paste ? `指示をコピーしました。開いたセッションに貼り付けて（⌘V）、${attach}送信してください` : `指示を入れて開きます。Claude Desktop で${attach}送信すると始まります`);

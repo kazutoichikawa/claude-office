@@ -104,26 +104,6 @@ export function missingItems(items: DesktopItem[], known: { urls: string[]; ids:
   });
 }
 
-/** スキルの知らせが届く前の、この長さのあいだに作られた会話を候補にする（ツールの許可を待つぶん、長めに） */
-const START_WINDOW = 15 * 60_000;
-/** 候補がいくつもあるとき、知らせの直前とみなす長さ */
-const JUST_NOW = 90_000;
-
-/**
- * スキルの知らせ（reportedAt）を送ってきた会話を、一覧から選ぶ。知らせのあとに取得した一覧だけを見る（古い一覧には、まだ載っていないことがある）。
- * まだ載っていなければ null、1つに決められなければ ambiguous。taken は、もう別の Claude のもの
- */
-export function startedItem(items: DesktopItem[], o: { kind: NewSessionKind; reportedAt: number; taken: string[] }): DesktopItem | 'ambiguous' | null {
-  const near = items.filter((i) => {
-    if (i.kind !== o.kind || !i.createdAt || (i.listedAt ?? 0) < o.reportedAt) return false;
-    if (i.createdAt > o.reportedAt || i.createdAt < o.reportedAt - START_WINDOW) return false;
-    return !o.taken.some((u) => u.includes(bareId(i.id)));
-  });
-  if (near.length <= 1) return near[0] ?? null;
-  const justNow = near.filter((i) => (i.createdAt ?? 0) >= o.reportedAt - JUST_NOW);
-  return justNow.length === 1 ? justNow[0] : 'ambiguous';
-}
-
 /** Claude Desktop を開いた記録（token は開いた Claude の目印） */
 export interface Opened {
   token: string;

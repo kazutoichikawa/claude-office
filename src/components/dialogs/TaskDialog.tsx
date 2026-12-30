@@ -151,7 +151,7 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
                 {other.label}
               </button>
             ) : null}
-            <span>{TASK_KIND_LOOK[v.kind].sessionLabel} {action.run === 'open' ? 'のセッションを開きます' : kindFixed ? 'のセッションに頼みます' : 'で始めます'}</span>
+            <span>{TASK_KIND_LOOK[v.kind].sessionLabel} {action.run === 'open' ? 'のセッションを開きます' : session && !kindFixed && action.job === 'steps' ? 'で、手順の作成からやり直します' : kindFixed ? 'のセッションに頼みます' : 'で始めます'}</span>
           </div>
         ) : null}
         <label className="dfield">

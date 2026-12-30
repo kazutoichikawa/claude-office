@@ -99,11 +99,19 @@ test('runTask は、つながっているセッションなら指示をコピー
   assert.deepEqual([opened, copied], [['claude://code/new?q=x'], []]);
   assert.equal(get().tasks?.[0].stepsState, 'asked');
 
-  // 送信していないあいだの「作業確認」は、頼み直さずに知らせるだけ
-  const waiting = setup({ getTasks: async () => [{ ...task, stepsState: 'asked' }], startTask: async () => assert.fail('頼み直している') });
+  // セッションが紐づいていないあいだの「作業確認」は、手順の作成からやり直す
+  const jobs: string[] = [];
+  const waiting = setup({
+    getTasks: async () => [{ ...task, status: 'doing', stepsState: 'ready' }],
+    startTask: async (_id, job) => {
+      jobs.push(job);
+      return { task: { ...task, stepsState: 'asked' }, session: sess('a', 'd1', 'Claude'), openUrl: 'claude://code/new?q=steps' };
+    },
+  });
   await waiting.actions.loadTasks();
-  assert.equal((await waiting.actions.runTask('t')).ok, false);
-  assert.equal(opened.length, 1);
+  assert.deepEqual(await waiting.actions.runTask('t'), { ok: true });
+  assert.deepEqual([jobs, opened.pop(), copied], [['steps'], 'claude://code/new?q=steps', []]);
+  assert.equal(waiting.get().tasks?.[0].status, 'todo');
 
   await actions.loadTasks(); // 頼む前に戻す
   await actions.runTask('t'); // 発行の結果で URL が付いた → コピーして開く

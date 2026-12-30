@@ -5,7 +5,7 @@ import type { NewSessionKind, Session, Task, TaskInput } from '@/domain/types';
 
 /**
  * タスクと Claude（セッション）のつながり。
- * TODO：手順を作成（手書きの手順を Claude が具体化）→ 以後は、どのステータスでも作業確認（セッションを開くだけ）。作業を頼む「作業開始」は編集画面に置く
+ * TODO：手順を作成（手書きの手順を Claude が具体化）→ 以後は、どのステータスでも作業確認（セッションを開くだけ。紐づいていなければ手順からやり直す）。作業を頼む「作業開始」は編集画面に置く
  */
 
 /** 頼むこと。steps=手順の具体化 / work=手順どおりに作業 */
@@ -27,7 +27,8 @@ const DONE_MARK = '[作業完了]';
  */
 export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind; token?: string }): string {
   const code = to.kind === 'code';
-  const link = to.token ? `\n${linkLine(to.kind, to.token)}` : '';
+  const marker = linkLine(to.kind, to.token);
+  const link = marker && `\n${marker}`;
   const steps = task.steps.trim();
   const facts = [
     task.refUrl && `参照URL：${task.refUrl}`,
@@ -128,7 +129,8 @@ const MAKE_STEPS: TaskAction = { label: '手順を作成', run: 'start', job: 's
 const START_WORK: TaskAction = { label: '作業開始', run: 'start', job: 'work' };
 
 /**
- * いま押すボタン。手順を作成 → 作業確認（セッションに移るだけ。頼み直しはしない）。完了には無い。
+ * いま押すボタン。手順を作成 → 作業確認（セッションに移るだけ）。完了には無い。
+ * まだセッションが紐づいていなければ、「作業確認」で手順の作成からやり直す（指示を入れた下書きを開く）。
  * 担当のセッションが消えていたら、始め直すボタンに戻る
  */
 export function taskAction(task: Task, session: Session | undefined): TaskAction | null {
@@ -136,13 +138,11 @@ export function taskAction(task: Task, session: Session | undefined): TaskAction
   const todo = task.status === 'todo';
   if (todo && (task.stepsState === 'none' || !session)) return MAKE_STEPS;
   if (!session) return START_WORK;
-  return { label: '作業確認', run: 'open', job: todo ? 'steps' : 'work' };
+  return { label: '作業確認', run: isUnsent(session) ? 'start' : 'open', job: 'steps' };
 }
 
-/** 編集画面だけに出す、もう1つのボタン。送信していない下書きを開き直すか、TODO のタスクの作業を頼む */
+/** 編集画面だけに出す、もう1つのボタン。TODO か、まだセッションが紐づいていないタスクの作業を頼む */
 export function otherAction(task: Task, session: Session | undefined): TaskAction | null {
   if (task.status === 'done') return null;
-  const todo = task.status === 'todo';
-  if (session && isUnsent(session) && !(todo && task.stepsState === 'none')) return { label: '下書きを開き直す', run: 'start', job: todo ? 'steps' : 'work' };
-  return todo ? START_WORK : null;
+  return task.status === 'todo' || (session && isUnsent(session)) ? START_WORK : null;
 }
