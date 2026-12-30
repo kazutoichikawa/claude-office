@@ -1,3 +1,4 @@
+import { floorColumns } from '../domain/rules';
 import type { UnreadMap } from '../domain/unread';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '../domain/types';
 import type { FlowEdge, FlowRun } from '../domain/flow';
@@ -51,6 +52,8 @@ export interface AppState {
   bookshelf: { zoneId: string; anchor: { x: number; y: number } } | null;
   toast: { text: string; id: number } | null;
   /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
+  /** フロアに並べる部屋の列の数（枠の幅で決まる） */
+  floorCols: 2 | 3;
   /** まだ読んでいない返答（セッション ID → 返答の時刻など） */
   unread: UnreadMap;
   selectedAgentId: string | null;
@@ -77,6 +80,7 @@ export type Action =
   | { type: 'bookshelf/close' }
   | { type: 'toast/show'; text: string }
   | { type: 'unread/set'; unread: UnreadMap }
+  | { type: 'floor/width'; width: number }
   | { type: 'agent/select'; agentId: string | null };
 
 export function initialState(
@@ -97,6 +101,7 @@ export function initialState(
     toast: null,
     selectedAgentId: null,
     unread: {},
+    floorCols: 2,
     fallback,
   };
 }
@@ -117,6 +122,10 @@ function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
+    case 'floor/width': {
+      const floorCols = floorColumns(action.width, state.floorCols);
+      return floorCols === state.floorCols ? state : { ...state, floorCols };
+    }
     case 'unread/set':
       return { ...state, unread: action.unread };
     case 'departments/set':

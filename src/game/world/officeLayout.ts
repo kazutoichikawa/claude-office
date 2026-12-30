@@ -39,7 +39,7 @@ export interface WorldLayout {
   /** オフィス全体の大きさ */
   width: number;
   height: number;
-  /** 画面に出す表示枠の大きさ（最大で横・縦 VIEW_ZONES 部署分）。全体がこれより大きければスクロールで動かす */
+  /** 画面に出す表示枠の大きさ（縦は最大で VIEW_ROWS 段分）。全体がこれより大きければスクロールで動かす */
   view: { width: number; height: number };
   zones: ZoneLayout[];
   /** 未紐づけの Claude が歩く広場 */
@@ -80,28 +80,26 @@ export function lobbyCells(lobby: Box, count: number): Box[] {
   });
 }
 
-/** 表示枠に一度に入れる部署の数（横・縦） */
-export const VIEW_ZONES = { cols: 2, rows: 2 };
+/** 表示枠に一度に入れる部屋の段数 */
+const VIEW_ROWS = 2;
 
-/** 部署の col/row と、広場にいる人数から、オフィス全体の大きさと各部屋の位置を計算する */
-export function computeWorld(depts: Department[], lobbyCount = 0): WorldLayout {
-  const cols = Math.max(1, ...depts.map((d) => d.col + 1));
-  const rows = Math.max(1, ...depts.map((d) => d.row + 1));
+/** 部署（並び順）を左上から columns 列に並べ、広場にいる人数と合わせて、オフィス全体の大きさと各部屋の位置を計算する */
+export function computeWorld(depts: Department[], columns: number, lobbyCount = 0): WorldLayout {
+  const cols = Math.min(columns, Math.max(1, depts.length));
+  const rows = Math.max(1, Math.ceil(depts.length / cols));
   const lobbyRows = Math.max(1, Math.ceil(lobbyCount / lobbyCols(cols * RW + (cols - 1) * GAP)));
   const lobbyH = LOBBY_H + (lobbyRows - 1) * LOBBY_ROW;
   const sizeOf = (c: number, r: number) => ({ width: M * 2 + c * RW + (c - 1) * GAP, height: M * 2 + lobbyH + r * (RH + GAP) });
   const world = sizeOf(cols, rows);
   return {
     ...world,
-    view: sizeOf(Math.min(cols, VIEW_ZONES.cols), Math.min(rows, VIEW_ZONES.rows)),
+    view: sizeOf(cols, Math.min(rows, VIEW_ROWS)),
     lobby: { x: M, y: M + rows * (RH + GAP), width: world.width - M * 2, height: lobbyH },
-    zones: depts.map((dept, index) => ({
-      dept,
-      index,
-      code: String.fromCharCode(65 + dept.col) + (dept.row + 1),
-      ox: M + dept.col * (RW + GAP),
-      oy: M + dept.row * (RH + GAP),
-    })),
+    zones: depts.map((dept, index) => {
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      return { dept, index, code: String.fromCharCode(65 + col) + (row + 1), ox: M + col * (RW + GAP), oy: M + row * (RH + GAP) };
+    }),
   };
 }
 

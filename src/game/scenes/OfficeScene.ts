@@ -70,6 +70,7 @@ export class OfficeScene extends Phaser.Scene {
    * 残る部署の Claude は部屋の中の位置を保って移し、無くなった部署の Claude は退席させる。
    */
   setWorld(world: WorldLayout): void {
+    const from = this.world.lobby;
     this.world = world;
     this.floor.setWorld(world);
     for (const a of [...this.agents.values()]) {
@@ -78,7 +79,8 @@ export class OfficeScene extends Phaser.Scene {
       if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy });
       else this.removeAgent(a.id);
     }
-    this.spreadLobby();
+    // 列の数が変わって広場ごと動いたら、歩いて移らずにその場で並び直す
+    this.spreadLobby(world.lobby.y !== from.y || world.lobby.width !== from.width);
     this.fitView();
   }
 
@@ -209,10 +211,10 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** 広場にいる人数が変わったら、歩く範囲を分け直す */
-  private spreadLobby(): void {
+  private spreadLobby(jump = false): void {
     const list = this.agentsIn(LOBBY_ID);
     const cells = lobbyCells(this.world.lobby, list.length);
-    for (const [i, a] of list.entries()) a.roam(cells[i]);
+    for (const [i, a] of list.entries()) a.roam(cells[i], jump);
   }
 
   private place(req: Omit<AgentOptions, 'x' | 'y'>): Agent {

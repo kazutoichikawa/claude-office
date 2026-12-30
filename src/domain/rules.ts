@@ -1,8 +1,14 @@
 /** 1部署（1部屋）の席数 = 部署に置けるセッションの上限（画面・API で共通） */
 export const SEATS_PER_DEPARTMENT = 10;
 
-/** オフィスの縦の部屋数（段数）。部署は左の列から、上の段・下の段の順に空いている場所へ置き、増えると右へ伸びる */
+/** 部署の並び順を grid_col / grid_row に入れるときの段数。画面での列の数は、枠の幅で決める（floorColumns） */
 export const OFFICE_ROWS = 2;
+
+/** フロアの枠がこの幅（px）以上なら3列、狭ければ2列 */
+export const WIDE_FLOOR = 840;
+
+/** フロアに並べる部屋の列の数。境目の幅で行ったり来たりしないよう、3列から2列に戻すのは少し狭くなってから */
+export const floorColumns = (width: number, current: number): 2 | 3 => (width >= (current === 3 ? WIDE_FLOOR - 40 : WIDE_FLOOR) ? 3 : 2);
 
 /** 新しい部署に順に割り当てる色 */
 export const DEPARTMENT_COLORS = ['#4aa3df', '#4fbf8f', '#f2b84b', '#e0705a', '#b06fd8', '#e86fa6', '#5fc6c1', '#c9a15b'];

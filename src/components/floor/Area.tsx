@@ -18,7 +18,7 @@ const MAX_HEIGHT = 2000;
  * フロアの準備ができたら scene を AppContext に登録し、ストアの変化をフロアへ送る（useOfficeScene）。
  */
 export function Area({ scenarios }: { scenarios: Scenario[] }) {
-  const { scene, setScene } = useApp();
+  const { scene, setScene, dispatch } = useApp();
   const world = useWorld();
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -61,10 +61,13 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const ro = new ResizeObserver(() => setWidth(stage.clientWidth));
+    const ro = new ResizeObserver(() => {
+      setWidth(stage.clientWidth);
+      dispatch({ type: 'floor/width', width: stage.clientWidth }); // 部屋を2列にするか3列にするか
+    });
     ro.observe(stage);
     return () => ro.disconnect();
-  }, []);
+  }, [dispatch]);
   const viewHeight = height && width ? Math.round((height * world.view.width) / width) : null;
   // 縦横比（下の style）が画面に反映されたあとで、キャンバスを合わせる
   useLayoutEffect(() => scene?.setViewHeight(viewHeight), [scene, viewHeight]);

@@ -90,7 +90,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | GET | `/api/health` | DB 接続確認 |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
-| POST | `/api/departments` | 部署の作成 `{ name }`。位置（縦2段の空いている区画。左の列から上・下の順で、増えると右へ伸びる）・色・台本はサーバーが自動で決める |
+| POST | `/api/departments` | 部署の作成 `{ name }`。並び順（空いている最初の場所）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
 | GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible, modes, webhooks, notify }`（フローに入れられるセッション・自動か承認か・各工程の Webhook の URL・通知の設定の有無） |
 | PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。フローに入れられないセッション・輪になるつなぎ方は 400。同じセッションの工程は Webhook の URL を引き継ぐ |
@@ -100,7 +100,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | GET | `/api/flow/approve/:token` | 承認ページ（スマホ向けの HTML） |
 | POST | `/api/flow/approve/:token/:action` | 承認ページの操作（`start`=開いた / `open-mac`=Mac の Desktop で開く / `complete`=完了にする / `cancel`=取り消す） |
 | GET | `/api/departments/:id/skills` | フローで選べるスキルの候補 |
-| PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。左の列から上・下の区画へ置き直し、部署一覧を返す |
+| PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
 | POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。kind は `code` / `chat` / `cowork`。`code` なら紐づけの目印 `linkToken` を返す。部署が満席=10件なら 409 |
@@ -266,8 +266,8 @@ product_costs（費用）・product_sales（売上実績）
   - 未紐づけなら部署のプロジェクトを Claude Desktop で開き、アプリに URL の入力欄を出す。そこで始めたチャット（Cowork ならタスク）の URL を貼ると `sessions.url` に保存して開く。
   - 部署のプロジェクトも未紐づけなら、先にプロジェクトの紐づけ（上と同じ）をしてから、続けてセッションの紐づけに進む。
 - 部署カードの「＋ セッションを追加」で、部署の部屋に Claude が増える（1部署10席まで。満席ならボタンが押せなくなる）。
-- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。縦2段で、空いている区画に左の列から上・下の順に入り、増えると右へ伸びる（部署カードも同じ順に並ぶ）。
-- 部署カードの左上の ⠿ をドラッグする（または ⠿ にフォーカスして ← → キー）と部署を並び替えられる。フロアの部屋も同じ順（左の列から上・下）に置き直す。
+- 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。部屋は並び順に左上から右へ並び、フロアの枠の幅が 840px 以上なら3列、狭ければ2列になる（`WIDE_FLOOR`。部署カードも同じ順）。
+- 部署カードの左上の ⠿ をドラッグする（または ⠿ にフォーカスして ← → キー）と部署を並び替えられる。フロアの部屋も同じ順に置き直す。
 - 部署カードの右上の × で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
 - オフィスの表示枠は最大で2×2部署分。それより大きいときは、マウスホイール／トラックパッドの2本指スワイプで表示位置を動かす（端まで来たらページがスクロール）。細いスクロールバーで今の位置がわかる。
 - 部署名は部署カードの ✎ から変更できる（Enter で保存、Esc で取り消し、外をクリックで保存）。
@@ -317,7 +317,7 @@ src/
 │  ├─ scenes/OfficeScene.ts   オフィス全体のシーン。addAgent / removeAgent で部屋を歩く Claude を増減
 │  ├─ objects/Agent.ts        部屋や広場を歩き回る Claude
 │  └─ world/
-│     ├─ officeLayout.ts      部署の col/row からオフィスの大きさ・部屋位置を計算。歩ける範囲・家具の座標
+│     ├─ officeLayout.ts      部署の並び順と列の数からオフィスの大きさ・部屋位置を計算。歩ける範囲・家具の座標
 │     ├─ Floor.ts             フロア：外壁・廊下を描き、部署の部屋を並べる
 │     ├─ DepartmentRoom.ts    部署の部屋1つ：家具の描画、使用中の家具のハイライト・点線
 │     ├─ paint.ts             ドット描画の共通ヘルパー
@@ -345,7 +345,7 @@ src/
 
 | やりたいこと | 触る場所 |
 | --- | --- |
-| 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` で配置）。オフィスの大きさは自動計算 |
+| 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` が並び順。列→段の順に数える）。オフィスの大きさは自動計算 |
 | セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。部屋（各部屋10席まで）を歩き、名札・カード件数も自動更新 |
 | クリックでセッションへジャンプ | `Session.url` を入れると、吹き出しを押したとき（`OverlayLayer.tsx`）に Claude Desktop で開く |
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
