@@ -360,9 +360,9 @@ export class Agent {
       if (kind === 'review') {
         this.body.setFlipX(this.x > x); // 製品のほうを向いて、うなずく
         lift = now % (fast ? 450 : 900) < 160 ? -1 : 0;
-      } else if (kind !== 'todo') {
+      } else if (kind === 'doing') {
         this.body.setFlipX(false); // 道具は右にある
-        lift = kind === 'doing' ? stamp(now, this.seat, fast).lift : Math.floor(now / (fast ? 240 : 700)) % 2;
+        lift = stamp(now, this.seat, fast).lift;
       }
     } else if (this.meet) {
       this.body.setFlipX(this.meet.faceLeft);

@@ -132,13 +132,6 @@ export class FactoryFloor {
       return;
     }
     const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, job.x + dx, job.y + dy, w, h, col, al);
-    if (job.kind === 'backlog') {
-      // 設計図の立て板。手順を書いているあいだは、線が増えていく
-      r(10, 1, 1, 3, STEEL); r(20, 1, 1, 3, STEEL); r(8, -14, 15, 15, '#e8e0cc'); r(9, -13, 13, 13, '#2f62b0');
-      const lines = a.rushing ? Math.floor(now / 420) % 5 : 2;
-      for (let k = 0; k < lines; k++) r(11, -11 + k * 3, k % 2 ? 6 : 9, 1, '#dbe9ff');
-      return;
-    }
     if (job.kind === 'doing') {
       // プレス機。跳ねて着地すると下りて、火花が出る
       const { down } = stamp(now, a.seat, a.rushing);
@@ -155,9 +148,8 @@ export class FactoryFloor {
   }
 }
 
-/** 流れてくる荷物：設計図 → 部品 → 組み立て中 → 製品 */
+/** 流れてくる荷物：部品 → 組み立て中 → 製品 */
 const PRODUCTS: Record<JobKind, (r: Rect, x: number, y: number) => void> = {
-  backlog: (r, x, y) => { r(x, y + 4, 9, 3, '#dbe9ff'); r(x + 1, y + 5, 7, 1, '#2f62b0'); },
   todo: (r, x, y) => { r(x, y, 9, 7, BOX); r(x + 4, y, 2, 7, BOX_TAPE); },
   doing: (r, x, y) => { r(x, y + 2, 9, 5, '#d9763c'); r(x + 2, y, 3, 2, STEEL_LIGHT); },
   review: (r, x, y) => { r(x, y + 1, 9, 6, '#4fbf8f'); r(x + 1, y + 2, 4, 2, '#dff1ff'); r(x + 3, y - 1, 3, 2, '#f2b84b'); },
@@ -165,15 +157,6 @@ const PRODUCTS: Record<JobKind, (r: Rect, x: number, y: number) => void> = {
 
 /** 奥の壁の設備（左上に看板が重なるので、上の 13 ドットは空ける） */
 const MACHINES: Record<JobKind, (r: Rect, w: number, now: number, busy: boolean) => void> = {
-  // 設計図を貼った大きな板
-  backlog: (r, w, now, busy) => {
-    r(10, 14, w - 20, 19, '#e8e0cc'); r(11, 15, w - 22, 17, '#2a559b');
-    for (let x = 15; x < w - 14; x += 8) r(x, 15, 1, 17, '#3768b3');
-    r(18, 19, 16, 9, '#dbe9ff'); r(19, 20, 14, 7, '#2a559b'); r(34, 23, 10, 1, '#dbe9ff');
-    r(44, 18, 11, 11, '#dbe9ff'); r(45, 19, 9, 9, '#2a559b'); r(49, 21, 1, 5, '#ffd84d');
-    const len = busy ? (Math.floor(now / 120) % 20) + 1 : 14;
-    r(62, 20, len, 1, '#dbe9ff'); r(62, 24, Math.min(len, 12), 1, '#dbe9ff'); r(62, 28, Math.min(len, 17), 1, '#dbe9ff');
-  },
   // 部品の棚
   todo: (r, w) => {
     r(10, 14, w - 20, 21, '#4a3220');

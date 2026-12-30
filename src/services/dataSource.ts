@@ -8,7 +8,7 @@ export type FlowInfo = DepartmentFlow & {
   webhooks: Record<string, string>;
   notify: boolean;
 };
-import type { TaskStart } from '@/domain/taskWork';
+import type { TaskJob, TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
@@ -78,8 +78,8 @@ export interface CompanyDataSource {
   /** タスクに参照資料を1つ足す */
   addTaskFile(taskId: string, file: File): Promise<TaskFile>;
   deleteTaskFile(taskId: string, fileId: string): Promise<void>;
-  /** タスクを Claude に頼む（バックログなら手順の具体化、TODO なら作業）。担当がいなければセッションを発行する */
-  startTask(taskId: string): Promise<TaskStart>;
+  /** タスクを Claude に頼む（steps=手順の具体化 / work=作業）。担当がいなければセッションを発行する */
+  startTask(taskId: string, job: TaskJob): Promise<TaskStart>;
   /** Jira のチケット。sync=true なら、いま取得し直す */
   getTickets(sync?: boolean): Promise<TicketList>;
   /** ticket は、対象から外れた（完了したなど）なら null */
@@ -409,7 +409,7 @@ export class HttpDataSource implements CompanyDataSource {
     });
   }
   deleteTaskFile(taskId: string, fileId: string) { return this.remove(`/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(fileId)}`); }
-  startTask(taskId: string) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, {}); }
+  startTask(taskId: string, job: TaskJob) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, { job }); }
 
   private ticketPath(id: string, rest = ''): string { return `/tickets/${encodeURIComponent(id)}${rest}`; }
   getTickets(sync = false) { return sync ? this.send<TicketList>('POST', '/tickets/sync', {}) : this.get<TicketList>('/tickets'); }

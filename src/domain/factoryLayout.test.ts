@@ -2,20 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BELT, computeFactory, crewSpots, exitArea, exitOf, statusAt, WALL } from '@/game/world/factoryLayout';
 
-test('computeFactory は、横長の枠では1段、縦長の枠では2段に並べ、決めた枠にはちょうど収める', () => {
-  assert.equal(computeFactory(0, false).cols, 4);
-  assert.equal(computeFactory(0.3, true).cols, 4);
-  assert.equal(computeFactory(1.1, true).cols, 2);
+test('computeFactory は、横長の枠では横に、縦長の枠では縦に並べ、決めた枠にはちょうど収める', () => {
+  assert.equal(computeFactory(0, false).cols, 3);
+  assert.equal(computeFactory(0.3, true).cols, 3);
+  assert.equal(computeFactory(1.6, true).cols, 1);
   for (const ratio of [0.2, 0.36, 0.7, 1.4]) {
     const w = computeFactory(ratio, true, 5);
     assert.ok(Math.abs(w.height / w.width - ratio) < 0.03, `${ratio} → ${w.height / w.width}`);
-    assert.deepEqual(w.stations?.map((s) => s.kind), ['backlog', 'todo', 'doing', 'review']);
+    assert.deepEqual(w.stations?.map((s) => s.kind), ['todo', 'doing', 'review']);
   }
 });
 
 test('crewSpots は、人数が増えても、持ち場の壁とベルトコンベアのあいだに重ならないよう並べる', () => {
   for (const n of [1, 2, 3, 6, 9]) {
-    const s = computeFactory(0, false, n).stations?.[2];
+    const s = computeFactory(0, false, n).stations?.[1];
     assert.ok(s);
     const spots = crewSpots(s, n);
     assert.equal(new Set(spots.map((p) => `${p.x},${p.y}`)).size, n);
@@ -33,6 +33,6 @@ test('statusAt は、落とした持ち場のステータスを返し、出荷�
     assert.equal(statusAt(stations, width + 5, 50), null);
     // レビュー中で立っている Claude の足元は、出荷口の付近に入らない
     const area = exitArea(stations);
-    for (const n of [1, 3, 9]) for (const p of crewSpots(stations[3], n)) assert.ok(p.y > area.y + area.height, `${n}人`);
+    for (const n of [1, 3, 9]) for (const p of crewSpots(stations[2], n)) assert.ok(p.y > area.y + area.height, `${n}人`);
   }
 });

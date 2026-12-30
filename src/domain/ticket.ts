@@ -109,6 +109,7 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
     minutes: null,
     steps: '',
     files: [],
+    stepsState: 'ready',
     sessionId: link.sessionId,
     ticket: { key, url, statusName: issue?.fields.status?.name ?? '未取得', loaded: !!issue, hasStartDate: !!c.startDateFieldId },
   };

@@ -5,7 +5,7 @@ import { publish } from '@server/lib/liveEvents';
 import { removeTaskFolder } from '@server/lib/taskFiles';
 import type { TaskInput } from '@/domain/types';
 import { validateTaskInput } from '@/domain/taskPlan';
-import { isUnsent } from '@/domain/taskWork';
+import { isUnsent, stepsPasted } from '@/domain/taskWork';
 
 const NO_PARENT = '担当の Claude が見つかりません。画面を読み込み直してください';
 
@@ -27,11 +27,15 @@ export async function createTask(ctx: RouterContext): Promise<void> {
 export async function updateTask(ctx: RouterContext): Promise<void> {
   const check = validateTaskInput(readJsonBody(ctx), true);
   if (!check.ok) return sendError(ctx, 400, check.error);
+  const before = check.value.steps ? await repo.getTask(ctx.params.id) : null;
   const res = await repo.updateTask(ctx.params.id, check.value);
   if (res === 'no-parent') return sendError(ctx, 409, NO_PARENT);
   if (!res) return sendError(ctx, 404, 'タスクが見つかりません');
-  publish({ type: 'task-changed', task: res });
-  ctx.body = res;
+  // 待っていた手順が貼り付けられたら、できたことにする
+  const session = before?.sessionId ? await repo.getSession(before.sessionId) : null;
+  const ready = before && session && stepsPasted(before, check.value, session) ? await repo.finishSteps(res.id, res.steps) : null;
+  publish(ready ? { type: 'task-updated', task: ready } : { type: 'task-changed', task: res });
+  ctx.body = ready ?? res;
 }
 
 /** DELETE /api/tasks/:id — タスクの削除。参照資料と、このタスクのために発行して、まだ送信していないセッションも一緒に消す */

@@ -7,7 +7,7 @@ import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { checkTaskFile } from '@/domain/taskFiles';
-import { crewOf, isUnsent, targetKind, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
+import { crewOf, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
 import { agentIdOf } from '@/app/ids';
@@ -51,7 +51,7 @@ export interface Actions {
   /** 工場で Claude を持ち場（か出荷口）に落とした：受け持っているタスクのステータスを変える */
   moveOnFactory(agentId: string, status: TaskStatus): Promise<Result>;
   /** タスクのボタン（手順を作成・作業開始・作業確認）。patch があれば、先に保存する。始められたら、開いている編集画面は閉じる */
-  runTask(taskId: string, patch?: Partial<TaskInput>): Promise<Result>;
+  runTask(taskId: string, patch?: Partial<TaskInput>, action?: TaskAction | null): Promise<Result>;
   // Jira のチケット（tasks の中の、ticket が付いたもの。updateTask・deleteTask・runTask はチケットにも使える）
   /** いますぐ取得する */
   syncTickets(): Promise<Result>;
@@ -149,7 +149,7 @@ export function makeActions(
     closeForm();
     if (paste) openSession(started.session);
     else openUrl(started.openUrl);
-    // チャット・Cowork は、スキルの知らせで紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
+    // チャット・Cowork は、紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
     if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
     const attach = kind !== 'code' && started.task.files.length ? '参照資料を添付してから、' : '';
     toast(paste ? `指示をコピーしました。開いたセッションに貼り付けて（⌘V）、${attach}送信してください` : `指示を入れて開きます。Claude Desktop で${attach}送信すると始まります`);
@@ -168,7 +168,7 @@ export function makeActions(
     if (!starts) {
       const res = await saved;
       if (!res.ok) return res;
-      if (session) openSession(session);
+      if (!session || !openSession(session)) return { ok: false, error: '開けるセッションがありません' };
       closeForm();
       return { ok: true };
     }
@@ -500,27 +500,28 @@ export function makeActions(
       }
     },
 
-    runTask: async (taskId, patch = {}) => {
+    runTask: async (taskId, patch = {}, chosen) => {
       const now = getState().tasks?.find((t) => t.id === taskId);
       if (!now) return { ok: false, error: 'タスクが見つかりません' };
       const task = { ...now, ...patch };
       const session = getState().sessions.find((s) => s.id === task.sessionId);
       if (now.ticket) return runTicket(now, patch);
-      const action = taskAction(task, session);
-      const starts = action?.run === 'start';
+      const action = chosen ?? taskAction(task, session);
+      if (!action) return { ok: false, error: '完了したタスクです' };
+      const starts = action.run === 'start';
       // すでにあるセッションには、リンクで文章を渡せない。指示をコピーして、貼り付けてもらう
       const paste = starts && !!session && !isUnsent(session);
       const kind = targetKind(task, session);
-      const copied = paste ? copyText(taskPrompt(task, task.status === 'backlog' ? 'steps' : 'work', { kind })) : null;
+      const copied = paste ? copyText(taskPrompt(task, action.job, { kind })) : null;
       try {
         if (Object.keys(patch).length) dispatch({ type: 'tasks/upsert', task: await source.updateTask(taskId, patch) });
         if (!starts) {
-          if (session) openSession(session);
+          if (!session || !openSession(session)) return { ok: false, error: '開けるセッションがありません' };
           closeForm();
           return { ok: true };
         }
         if (copied && !(await copied)) return { ok: false, error: '指示をコピーできませんでした。もう一度押してください' };
-        openStarted(await source.startTask(taskId), paste, kind);
+        openStarted(await source.startTask(taskId, action.job), paste, kind);
         return { ok: true };
       } catch (e) {
         return failure(e, 'タスクを始められませんでした');

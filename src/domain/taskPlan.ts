@@ -2,9 +2,8 @@ import type { Check } from '@/domain/rules';
 import type { NewSessionKind, Task, TaskInput, TaskKind, TaskStatus } from '@/domain/types';
 
 /** タスクのステータス（進む順）。画面・API・DB で共通 */
-export const TASK_STATUSES: TaskStatus[] = ['backlog', 'todo', 'doing', 'review', 'done'];
+export const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done'];
 export const TASK_STATUS_LOOK: Record<TaskStatus, { label: string; color: string }> = {
-  backlog: { label: 'バックログ', color: '#8b93bd' },
   todo: { label: 'TODO', color: '#4da3ff' },
   doing: { label: '進行中', color: '#ffd84d' },
   review: { label: 'レビュー中', color: '#c38bff' },
@@ -108,7 +107,7 @@ export function validateTaskInput(raw: unknown, partial: boolean): Check<Partial
     out[k] = text.trim() ? text : '';
   }
   if (wants('status')) {
-    const status = (r.status ?? 'backlog') as TaskStatus;
+    const status = (r.status ?? 'todo') as TaskStatus;
     if (!TASK_STATUSES.includes(status)) return bad('ステータスを確認してください');
     out.status = status;
   }

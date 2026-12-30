@@ -123,7 +123,7 @@ export function CodeWaiting({ nav, zone, agent, openUrl }: { nav: Nav; zone: Zon
   );
 }
 
-/** チャット・Cowork：送信されるのを待つ。スキルが知らせて紐づいたら閉じる。だめなときは URL を貼ってもらう */
+/** チャット・Cowork：送信されるのを待つ。紐づいたら閉じる。だめなときは URL を貼ってもらう */
 export function NewChatUrl({ nav, zone, agent, sessionKind, openUrl }: { nav: Nav; zone?: ZoneLayout; agent: AgentInfo; sessionKind: NewSessionKind; openUrl: string }) {
   const { actions } = useApp();
   const [pasting, setPasting] = useState(false);
@@ -157,7 +157,7 @@ export function NewChatUrl({ nav, zone, agent, sessionKind, openUrl }: { nav: Na
         ⏳ 送信を待っています…
       </p>
       <p className="dnote">
-        閉じても、送信すれば裏で紐づきます。ツールの許可を聞かれたら「claude-company」を許可してください。メッセージの [claude-company:…] は紐づけの目印なので消さないでください。
+        閉じても、送信すれば裏で紐づきます（少し時間がかかります）。
       </p>
       <button type="button" className="dbtn dlinkbtn" onClick={() => setPasting(true)}>
         自動で紐づかないとき（URL を貼る）

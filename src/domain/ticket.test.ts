@@ -67,7 +67,7 @@ test('validateConnectionInput は、atlassian.net のサイトだけを受け付
 });
 
 test('taskDescription に書いた手順などは、adfText で読み戻せる', () => {
-  const t: Task = { id: 't', title: 'x', kind: 'build', status: 'todo', startDate: '2027-01-01', endDate: '2027-01-03', refUrl: 'https://example.com/a', meeting: '定例', minutes: 30, steps: '1. 開く\n\n2. 直す', files: [], sessionId: null };
+  const t: Task = { id: 't', title: 'x', kind: 'build', status: 'todo', startDate: '2027-01-01', endDate: '2027-01-03', refUrl: 'https://example.com/a', meeting: '定例', minutes: 30, steps: '1. 開く\n\n2. 直す', files: [], stepsState: 'ready', sessionId: null };
   const text = adfText(taskDescription(t));
   for (const s of ['1. 開く\n\n2. 直す', '参照URL：https://example.com/a', '定例', '30分', '1/1 – 1/3']) assert.ok(text.includes(s), s);
   // 空の文字のノードは Jira が受け付けない

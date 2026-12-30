@@ -101,8 +101,8 @@ export interface Product extends ProductInput {
   sales: LedgerRow[];
 }
 
-/** タスクのステータス：バックログ / TODO / 進行中 / レビュー中 / 完了 */
-export type TaskStatus = 'backlog' | 'todo' | 'doing' | 'review' | 'done';
+/** タスクのステータス：TODO / 進行中 / レビュー中 / 完了 */
+export type TaskStatus = 'todo' | 'doing' | 'review' | 'done';
 
 /** タスクの種別：調査 / 作業 / 実装 */
 export type TaskKind = 'research' | 'work' | 'build';
@@ -138,10 +138,14 @@ export interface TaskFile {
   path: string;
 }
 
+/** 手順の具体化：none=まだ頼んでいない / asked=頼んで、できるのを待っている / ready=できた（か、手順のまま作業を始めた） */
+export type StepsState = 'none' | 'asked' | 'ready';
+
 /** タスク。担当の Claude が消えても、担当なしとして残る */
 export interface Task extends TaskInput {
   id: string;
   files: TaskFile[];
+  stepsState: StepsState;
   /** 外部のチケット（Jira）なら付く。タスクの表には無く、中身は取得したもの（src/domain/ticket.ts） */
   ticket?: TicketInfo;
 }

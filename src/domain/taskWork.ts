@@ -1,11 +1,11 @@
 import { CLAUDE_NAME_MAX } from '@/domain/rules';
 import { linkLine, sessionKindOf, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_KIND_LOOK, TASK_STATUSES, TASK_STEPS_MAX } from '@/domain/taskPlan';
-import type { NewSessionKind, Session, Task, TaskStatus } from '@/domain/types';
+import type { NewSessionKind, Session, Task, TaskInput } from '@/domain/types';
 
 /**
  * タスクと Claude（セッション）のつながり。
- * バックログ：手順を作成（手書きの手順を Claude が具体化）→ TODO：作業開始 → 進行中・レビュー中：作業確認（セッションを開く）
+ * TODO：手順を作成（手書きの手順を Claude が具体化）→ 以後は、どのステータスでも作業確認（セッションを開くだけ。紐づいていなければ手順からやり直す）。作業を頼む「作業開始」は編集画面に置く
  */
 
 /** 頼むこと。steps=手順の具体化 / work=手順どおりに作業 */
@@ -27,7 +27,8 @@ const DONE_MARK = '[作業完了]';
  */
 export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind; token?: string }): string {
   const code = to.kind === 'code';
-  const link = to.token ? `\n${linkLine(to.kind, to.token)}` : '';
+  const marker = linkLine(to.kind, to.token);
+  const link = marker && `\n${marker}`;
   const steps = task.steps.trim();
   const facts = [
     task.refUrl && `参照URL：${task.refUrl}`,
@@ -65,20 +66,21 @@ export function stepsFromReply(reply: string): string | null {
   return last && /^1[.．)）]/.test(last) ? [...last].slice(0, TASK_STEPS_MAX).join('') : null;
 }
 
-/** チャット・Cowork に手順を頼んだタスクで、できた手順を貼り付けて保存した → TODO に進める（Code は返答を直接受け取るので、手では進めない） */
-export function stepsPasted(before: Task, after: Pick<Task, 'status' | 'steps'>, session: Session | undefined): boolean {
-  if (before.status !== 'backlog' || after.status !== 'backlog' || !session || isUnsent(session) || targetKind(before, session) === 'code') return false;
-  return !!after.steps.trim() && after.steps !== before.steps;
+/** 手順を待っているチャット・Cowork のタスクに、できた手順が貼り付けられたか（Code は返答を直接受け取るので、手の書き換えでは決めない） */
+export function stepsPasted(before: Task, patch: Partial<TaskInput>, session: Session | undefined): boolean {
+  if (before.status !== 'todo' || before.stepsState !== 'asked' || (patch.status ?? 'todo') !== 'todo') return false;
+  if (!session || isUnsent(session) || targetKind(before, session) === 'code') return false;
+  return !!patch.steps?.trim() && patch.steps !== before.steps;
 }
 
 /** Claude の返答から、タスクをどう進めるか。手順か、作業が終わったしるしがあれば、その変更。無ければ null */
-export function progressFromReply(status: TaskStatus, reply: string): { steps: string; status: 'todo' } | { status: 'review' } | null {
-  if (status === 'backlog') {
+export function progressFromReply({ status, stepsState }: Pick<Task, 'status' | 'stepsState'>, reply: string): { steps: string } | { status: 'review' } | null {
+  if (status === 'todo' && stepsState === 'asked') {
     // 最後の <手順>…</手順>
     const from = reply.lastIndexOf('<手順>');
     const to = reply.indexOf('</手順>', from);
     const steps = from < 0 || to < 0 ? '' : reply.slice(from + '<手順>'.length, to).trim();
-    return steps ? { steps: [...steps].slice(0, TASK_STEPS_MAX).join(''), status: 'todo' } : null;
+    return steps ? { steps: [...steps].slice(0, TASK_STEPS_MAX).join('') } : null;
   }
   if (status === 'doing') return reply.trimEnd().endsWith(DONE_MARK) ? { status: 'review' } : null;
   return null;
@@ -116,16 +118,40 @@ export function taskOnlyIds(tasks: Task[] | null, sessions: Session[]): Set<stri
   return new Set(sessions.filter((s) => s.departmentId === null && linked.has(s.id)).map((s) => s.id));
 }
 
-/** タスクのボタン。start=Claude に頼む（指示を入れて開く）/ open=紐づいたセッションを開く。完了には無い */
-export function taskAction(task: Task, session: Session | undefined): { label: string; run: 'start' | 'open' } | null {
+/** タスクのボタン。start=Claude に頼む（job の指示を入れて開く）/ open=紐づいたセッションを開く */
+export interface TaskAction {
+  label: string;
+  run: 'start' | 'open';
+  job: TaskJob;
+}
+
+const MAKE_STEPS: TaskAction = { label: '手順を作成', run: 'start', job: 'steps' };
+const START_WORK: TaskAction = { label: '作業開始', run: 'start', job: 'work' };
+
+/** チケット（Jira）のボタン。手順の保存先が無いので「手順を作成」は無く、作業開始 → 作業確認。中身を取得できていなければ始められない */
+function ticketAction(task: Task, session: Session | undefined): TaskAction | null {
+  const open: TaskAction = { label: '作業確認', run: 'open', job: 'work' };
+  if (!task.ticket?.loaded) return session && !isUnsent(session) ? open : null;
+  if (task.status === 'todo' || !session) return START_WORK;
+  return isUnsent(session) ? { ...open, run: 'start' } : open;
+}
+
+/**
+ * いま押すボタン。手順を作成 → 作業確認（セッションに移るだけ）。完了には無い。
+ * まだセッションが紐づいていなければ、「作業確認」で手順の作成からやり直す（指示を入れた下書きを開く）。
+ * 担当のセッションが消えていたら、始め直すボタンに戻る
+ */
+export function taskAction(task: Task, session: Session | undefined): TaskAction | null {
   if (task.status === 'done') return null;
-  // 中身を取得できていないチケットは、始められない
-  if (task.ticket && !task.ticket.loaded) return session && !isUnsent(session) ? { label: '作業確認', run: 'open' } : null;
-  if (task.status === 'todo') return { label: '作業開始', run: 'start' };
-  if (task.status === 'backlog') {
-    // 具体化している途中は、そのセッションを見に行けるようにする
-    return session?.claudeCodeConnected && session.status !== 'idle' ? { label: '手順を作成中…', run: 'open' } : { label: '手順を作成', run: 'start' };
-  }
-  if (!session) return { label: '作業開始', run: 'start' };
-  return { label: '作業確認', run: isUnsent(session) ? 'start' : 'open' };
+  if (task.ticket) return ticketAction(task, session);
+  const todo = task.status === 'todo';
+  if (todo && (task.stepsState === 'none' || !session)) return MAKE_STEPS;
+  if (!session) return START_WORK;
+  return { label: '作業確認', run: isUnsent(session) ? 'start' : 'open', job: 'steps' };
+}
+
+/** 編集画面だけに出す、もう1つのボタン。TODO か、まだセッションが紐づいていないタスクの作業を頼む */
+export function otherAction(task: Task, session: Session | undefined): TaskAction | null {
+  if (task.status === 'done' || task.ticket) return null;
+  return task.status === 'todo' || (session && isUnsent(session)) ? START_WORK : null;
 }

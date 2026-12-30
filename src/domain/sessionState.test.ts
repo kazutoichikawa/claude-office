@@ -49,11 +49,11 @@ test('newSessionOpenUrl builds the Desktop deep link for each kind', () => {
   const chat = new URL(newSessionOpenUrl('chat', { department: '企画部', name: 'A', token: 'abcd1234' }));
   assert.equal(`${chat.protocol}//${chat.host}${chat.pathname}`, 'claude://claude.ai/new');
   assert.equal(chat.searchParams.get('surface'), 'chat');
-  assert.match(chat.searchParams.get('q') ?? '', /company-link スキル.*\[claude-company:abcd1234\]$/);
+  assert.equal(chat.searchParams.get('q'), '企画部の「A」として作業を始めます。');
 
   const cowork = new URL(newSessionOpenUrl('cowork', { department: '企画部', name: 'A', token: 'abcd1234' }));
   assert.equal(`${cowork.protocol}//${cowork.host}${cowork.pathname}`, 'claude://cowork/new');
-  assert.match(cowork.searchParams.get('q') ?? '', /company-link スキル.*\[claude-company:abcd1234\]$/);
+  assert.equal(cowork.searchParams.get('q'), '企画部の「A」として作業を始めます。');
 });
 
 test('sessionKindOf: URL first, then Claude Code link, then the chosen kind', () => {
