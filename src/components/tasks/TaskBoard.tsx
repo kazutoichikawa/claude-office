@@ -13,8 +13,6 @@ import { taskAction } from '@/domain/taskWork';
 import { ticketFamily } from '@/domain/ticketFamily';
 import type { EpicProgress, Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
-/** ふつうのチケットには付けない */
-const LEVEL_LABEL: Record<TicketLevel, string | null> = { epic: 'エピック', task: null, subtask: 'サブ' };
 const HEAD_H = 46;
 /** 1日の幅（px）。月は日付だけ、週は曜日も出す */
 const DAY_W = { week: 64, month: 26 };
@@ -183,7 +181,8 @@ export function TaskBoard() {
 
   /** 階層の深さの分だけ、左の欄の中身を右へずらす */
   const labelStyle = (depth: number) => (depth ? ({ '--depth': depth } as CSSProperties) : undefined);
-  const levelTag = (level: TicketLevel) => (LEVEL_LABEL[level] ? <span className={`tklevel ${level}`} title={level === 'subtask' ? 'サブタスク' : undefined}>{LEVEL_LABEL[level]}</span> : null);
+  /** エピックのしるし。サブタスクは、字下げと線でわかるので付けない */
+  const levelTag = (level: TicketLevel) => (level === 'epic' ? <span className="tklevel">エピック</span> : null);
 
   /** 一覧に無い親の見出し（ほかの人の担当・完了・隠している）。Jira で開くだけ */
   const heading = (p: TicketParent, depth: number) => (
