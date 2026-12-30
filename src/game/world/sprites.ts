@@ -13,6 +13,12 @@ export function shade(hex: string, f = 0.65): string {
   return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
 }
 
+/** 慌てて赤くなった体の色（どの色でも赤く見えるよう、赤に寄せる） */
+export function flushed(color: string): string {
+  const mix = (i: number, red: number) => Math.round(parseInt(color.slice(i, i + 2), 16) * 0.3 + red * 0.7).toString(16).padStart(2, '0');
+  return `#${mix(1, 0xe8)}${mix(3, 0x40)}${mix(5, 0x3a)}`;
+}
+
 /** Claude の体の色から、ドット絵のパレット（頭=色、胴体=暗い色）を作る */
 export const botPalette = (color: string): Record<string, string> => ({ ...OUTFIT_PAL, k: K, p: color, P: shade(color), w: '#ffffff' });
 
@@ -63,18 +69,17 @@ const OUTFIT_PAL: Record<string, string> = {
   a: '#ff5d5d',
   m: '#b8c2d6',
   M: '#7d879c',
-  q: '#ff9d9d',
 };
 const HEADS: Record<Outfit, string[]> = { plain: HEAD, code: HEAD_CODE, work: HEAD, robot: HEAD_ROBOT };
 const BODIES: Record<Outfit, string[]> = { plain: BODY, code: BODY, work: BODY_WORK, robot: BODY_ROBOT };
 
 export const botRows = (outfit: Outfit = 'plain'): string[] => HEADS[outfit].concat(BODIES[outfit]);
-/** 笑顔：目を細めて頬を染め（サングラスはそのまま）、口もとを上げる */
+/** 笑顔の目（^ ^）。画面の下を歩くペット（mac/sprite.swift の smile）と同じ形。口は描かない */
+const SMILE_EYES = ['pkppppkp', 'kpkppkpk'];
 export function smileRows(outfit: Outfit): string[] {
-  const rows = botRows(outfit).map((r) => r.replace('wwppww', 'kkppkk').replace('pwkppwkp', 'qppppppq'));
-  const chin = HEADS[outfit].length - 1;
-  rows[chin - 1] = '.kppkppkppk.';
-  rows[chin] = '..kppkkppk..';
+  const rows = botRows(outfit).map((r) => r.replace('pwwppwwp', SMILE_EYES[0]).replace('pwkppwkp', SMILE_EYES[1]));
+  // サングラスはおでこに上げて、目を見せる
+  if (outfit === 'code') rows.splice(2, 3, HEAD_CODE[3], `ce${SMILE_EYES[0]}ec`, `ce${SMILE_EYES[1]}ec`);
   return rows;
 }
 export const botTexKey = (color: string, outfit: Outfit = 'plain', smile = false) => `bot:${color}:${outfit}${smile ? ':smile' : ''}`;

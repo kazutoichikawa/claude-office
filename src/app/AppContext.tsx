@@ -8,7 +8,7 @@ import { loadOfficeHeight, saveOfficeHeight } from '@/app/officeHeight';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { computeWorld, type WorldLayout } from '@/game/world/officeLayout';
 import { computeFactory } from '@/game/world/factoryLayout';
-import { crewOf, retiredIds } from '@/domain/taskWork';
+import { crewOf, taskOnlyIds } from '@/domain/taskWork';
 import { makeActions, makeEventHandlers, type Actions } from '@/app/actions';
 
 interface AppValue {
@@ -97,7 +97,7 @@ export function AppProvider(props: {
 export function useWorld(): WorldLayout {
   const { departments, sessions, tasks, floorCols, floorSize, officeHeight } = useApp().state;
   const people = departments.map((d) => sessions.filter((s) => s.departmentId === d.id).length).join();
-  const waiting = sessions.filter((s) => s.departmentId === null).length - retiredIds(tasks, sessions).size;
+  const waiting = sessions.filter((s) => s.departmentId === null).length - taskOnlyIds(tasks, sessions).size;
   const fixed = officeHeight !== null;
   const ratio = floorSize.width ? floorSize.height / floorSize.width : 0;
   return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting, ratio, fixed), [departments, floorCols, people, waiting, ratio, fixed]);

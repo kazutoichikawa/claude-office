@@ -29,6 +29,20 @@ const DAY_MS = 86_400_000;
 /** 日付（YYYY-MM-DD）→ 通し番号の日。時差で日がずれないよう、日付だけで数える */
 export const toDay = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
 export const toIso = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+/** 期日の迫り具合。late=期日を過ぎた / soon=残り2日以内（期日の当日も入る）。完了・日程なし・余裕があるものは null */
+export type Due = 'soon' | 'late';
+export const DUE_SOON_DAYS = 2;
+export function dueOf(task: Pick<Task, 'status' | 'endDate'>, today: number): Due | null {
+  if (task.status === 'done' || !task.endDate) return null;
+  const left = toDay(task.endDate) - today;
+  return left < 0 ? 'late' : left <= DUE_SOON_DAYS ? 'soon' : null;
+}
+/** 期日の札の文字。dueOf が null なら空 */
+export function dueLabel(task: Pick<Task, 'status' | 'endDate'>, today: number): string {
+  if (!dueOf(task, today) || !task.endDate) return '';
+  const left = toDay(task.endDate) - today;
+  return left < 0 ? `${-left}日超過` : left === 0 ? '今日まで' : `あと${left}日`;
+}
 /** 手元の時計の今日 */
 export const todayOf = (now: Date): number => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS;
 

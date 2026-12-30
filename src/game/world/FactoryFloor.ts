@@ -28,6 +28,7 @@ export class FactoryFloor {
     }
     for (const a of agents) {
       this.drawTool(a, now);
+      this.drawHaste(a, now);
       if (a.paidAt !== null) this.drawPay(a, now - a.paidAt);
     }
     if (drop === 'done') glow(this.g, exitArea(this.stations), '#3ddc84');
@@ -73,6 +74,27 @@ export class FactoryFloor {
     r(10, -3, 4, 2, open ? '#3ddc84' : '#d9534f');
   }
 
+  /** 期日が近い Claude は汗を飛ばす。過ぎた Claude は、汗に加えて両耳から湯気を噴く */
+  private drawHaste(a: Agent, now: number): void {
+    const due = a.job?.due;
+    if (!due || a.leaving || a.held) return;
+    const x = Math.round(a.x);
+    const top = Math.round(a.y) - a.height;
+    const late = due === 'late';
+    const every = late ? 520 : 900;
+    for (const [k, side] of [-1, 1].entries()) {
+      const p = ((now + a.seat * 130 + k * (every / 2)) % every) / every;
+      const out = 7 + Math.round(p * 6);
+      const rise = Math.round(Math.sin(p * Math.PI) * 5 - p * 5);
+      fillRect(this.g, x + side * out - 1, top + 2 - rise, 2, 3, '#8fd8ff', 1 - p * 0.5);
+      fillRect(this.g, x + side * out, top + 1 - rise, 1, 1, '#d8f2ff', 1 - p * 0.5);
+      if (!late) continue;
+      const q = ((now + k * 180) % 700) / 700;
+      const size = 2 + Math.round(q * 3);
+      fillRect(this.g, x + side * (8 + Math.round(q * 7)) - Math.floor(size / 2), top + 4 - Math.round(q * 6), size, size, '#ffffff', 0.85 * (1 - q));
+    }
+  }
+
   /** 完了のごほうび。お金の袋が隣に落ちてきて弾み、金貨が跳ねる。t は受け取り始めてからのミリ秒 */
   private drawPay(a: Agent, t: number): void {
     const x = Math.round(a.x) - 15;
@@ -113,13 +135,13 @@ export class FactoryFloor {
     if (job.kind === 'backlog') {
       // 設計図の立て板。手順を書いているあいだは、線が増えていく
       r(10, 1, 1, 3, STEEL); r(20, 1, 1, 3, STEEL); r(8, -14, 15, 15, '#e8e0cc'); r(9, -13, 13, 13, '#2f62b0');
-      const lines = job.busy ? Math.floor(now / 420) % 5 : 2;
+      const lines = a.rushing ? Math.floor(now / 420) % 5 : 2;
       for (let k = 0; k < lines; k++) r(11, -11 + k * 3, k % 2 ? 6 : 9, 1, '#dbe9ff');
       return;
     }
     if (job.kind === 'doing') {
       // プレス機。跳ねて着地すると下りて、火花が出る
-      const { down } = stamp(now, a.seat, job.busy);
+      const { down } = stamp(now, a.seat, a.rushing);
       const on = down && a.working;
       r(9, 0, 14, 3, DARK); r(9, -19, 2, 19, STEEL); r(21, -19, 2, 19, STEEL); r(8, -21, 16, 3, STEEL_LIGHT);
       r(15, -18, 2, on ? 9 : 4, DARK); r(12, on ? -9 : -14, 8, 4, '#d9763c'); r(13, -4, 6, 4, on ? '#ffd84d' : '#c3cad6');
@@ -128,7 +150,7 @@ export class FactoryFloor {
     }
     // 検査台。製品に光を当てる
     r(-5, -3, 10, 3, STEEL_LIGHT); r(-4, 0, 8, 2, DARK); PRODUCTS.review((dx, dy, w, h, col) => r(dx, dy, w, h, col), -4, -10);
-    const scan = Math.floor(now / (job.busy ? 90 : 200)) % 14;
+    const scan = Math.floor(now / (a.rushing ? 90 : 200)) % 14;
     r(-6 + Math.min(scan, 13 - scan) * 2, -12, 1, 10, '#7dffb0', 0.8);
   }
 }

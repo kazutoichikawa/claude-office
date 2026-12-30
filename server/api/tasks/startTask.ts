@@ -1,5 +1,6 @@
 import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
+import { watchOpened } from '@server/lib/autoLink';
 import { sendError } from '@server/lib/http';
 import { randomClaudeColor } from '@/domain/rules';
 import { newSessionUrl, sessionOpenUrl } from '@/domain/sessionState';
@@ -24,7 +25,8 @@ export async function startTask(ctx: RouterContext): Promise<void> {
   if (!task || task === 'no-parent') return sendError(ctx, 409, 'タスクか担当の Claude が見つかりません。画面を読み込み直してください');
 
   // 既にあるセッションには、リンクで文章を渡せない。指示は画面がコピーして、貼り付けて送ってもらう
-  const token = kind === 'code' && isUnsent(session) ? await repo.ensureLinkToken(session.id) : undefined;
-  const openUrl = sessionOpenUrl(session) ?? newSessionUrl(kind, taskPrompt(task, job, { kind, isNew: true, token }));
+  const token = isUnsent(session) ? await repo.ensureLinkToken(session.id) : undefined;
+  if (token) watchOpened(token, kind);
+  const openUrl = sessionOpenUrl(session) ?? newSessionUrl(kind, taskPrompt(task, job, { kind, token }));
   ctx.body = { task, session, openUrl } satisfies TaskStart;
 }

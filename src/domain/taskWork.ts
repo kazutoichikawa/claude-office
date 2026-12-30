@@ -1,5 +1,5 @@
 import { CLAUDE_NAME_MAX } from '@/domain/rules';
-import { ASK_URL, linkMarker, sessionKindOf, sessionOpenUrl } from '@/domain/sessionState';
+import { linkLine, sessionKindOf, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_KIND_LOOK, TASK_STATUSES, TASK_STEPS_MAX } from '@/domain/taskPlan';
 import type { NewSessionKind, Session, Task, TaskStatus } from '@/domain/types';
 
@@ -23,11 +23,11 @@ const DONE_MARK = '[作業完了]';
 
 /**
  * Claude に送る指示。返答を受け取れるのは Code だけなので、保存の形と終わったしるしは Code にだけ頼む。
- * 新しいセッションなら、結びつけるための一文（Code は目印の token、チャット・Cowork は URL の案内）を、長くて切れても残るよう先頭のほうに置く
+ * 新しいセッションなら、結びつけるための一文（目印の token）を、長くて切れても残るよう先頭のほうに置く
  */
-export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind; isNew?: boolean; token?: string }): string {
+export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind; token?: string }): string {
   const code = to.kind === 'code';
-  const link = to.token ? `\n${linkMarker(to.token)}` : to.isNew && !code ? `\n${ASK_URL}` : '';
+  const link = to.token ? `\n${linkLine(to.kind, to.token)}` : '';
   const steps = task.steps.trim();
   const facts = [
     task.refUrl && `参照URL：${task.refUrl}`,
@@ -94,11 +94,10 @@ export function crewOf(tasks: Task[] | null): Map<string, Task> {
   return crew;
 }
 
-/** オフィスから退場した Claude：受け持ったタスクがすべて完了した、部署の無いもの（部署の Claude は、部署に残る） */
-export function retiredIds(tasks: Task[] | null, sessions: Session[]): Set<string> {
-  const crew = crewOf(tasks);
-  const done = new Set((tasks ?? []).flatMap((t) => (t.sessionId && t.status === 'done' ? [t.sessionId] : [])));
-  return new Set(sessions.filter((s) => s.departmentId === null && done.has(s.id) && !crew.has(s.id)).map((s) => s.id));
+/** タスクのための Claude（タスクに紐づいた、部署の無いもの）。工場にいるので、オフィスには出さない。部署に入れたものは、部署に出す */
+export function taskOnlyIds(tasks: Task[] | null, sessions: Session[]): Set<string> {
+  const linked = new Set((tasks ?? []).flatMap((t) => t.sessionId ?? []));
+  return new Set(sessions.filter((s) => s.departmentId === null && linked.has(s.id)).map((s) => s.id));
 }
 
 /** タスクのボタン。start=Claude に頼む（指示を入れて開く）/ open=紐づいたセッションを開く。完了には無い */

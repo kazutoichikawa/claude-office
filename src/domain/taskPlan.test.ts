@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayInfo, monthStart, resized, spanLabel, toDay, todayOf, toIso, validateTaskInput } from '@/domain/taskPlan';
+import { dueLabel, dueOf, dayInfo, monthStart, resized, spanLabel, toDay, todayOf, toIso, validateTaskInput } from '@/domain/taskPlan';
 
 test('日付は通し番号と行き来でき、年や月をまたいでもずれない', () => {
   for (const iso of ['2026-12-31', '2027-01-01', '2028-02-29']) assert.equal(toIso(toDay(iso)), iso);
@@ -47,4 +47,17 @@ test('validateTaskInput は、正しくない入力を断る', () => {
     { steps: 'x'.repeat(5001) },
   ])
     assert.equal(validateTaskInput(bad, true).ok, false, JSON.stringify(bad));
+});
+
+test('dueOf は、期日まで2日以内を soon、過ぎたら late にし、完了と日程なしは見ない', () => {
+  const today = toDay('2026-12-30');
+  const due = (endDate: string | null, status: 'doing' | 'done' = 'doing') => dueOf({ endDate, status }, today);
+  assert.deepEqual(['2027-01-02', '2027-01-01', '2026-12-30', '2026-12-29'].map((d) => due(d)), [null, 'soon', 'soon', 'late']);
+  assert.equal(due('2026-12-29', 'done'), null);
+  assert.equal(due(null), null);
+});
+
+test('dueLabel は、残りの日数か超過した日数を書く', () => {
+  const label = (endDate: string) => dueLabel({ endDate, status: 'todo' }, toDay('2026-12-30'));
+  assert.deepEqual(['2027-01-02', '2027-01-01', '2026-12-31', '2026-12-30', '2026-12-27'].map(label), ['', 'あと2日', 'あと1日', '今日まで', '3日超過']);
 });

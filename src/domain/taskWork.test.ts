@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findLinkToken } from '@/domain/sessionState';
-import { crewOf, progressFromReply, retiredIds, targetKind, taskAction, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
+import { crewOf, progressFromReply, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
 import type { Session, Task } from '@/domain/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
@@ -10,7 +10,7 @@ const task = (over: Partial<Task> = {}): Task => ({
 const session = (id: string, departmentId: string | null): Session => ({ id, title: id, color: '#fff', departmentId, status: 'idle' });
 
 test('taskPrompt は、入れた項目だけを書き、目印で結びつけられる', () => {
-  const p = taskPrompt(task({ steps: '1. 調べる', meeting: '定例', minutes: 30 }), 'steps', { kind: 'code', isNew: true, token: 'abcd1234' });
+  const p = taskPrompt(task({ steps: '1. 調べる', meeting: '定例', minutes: 30 }), 'steps', { kind: 'code', token: 'abcd1234' });
   assert.equal(findLinkToken(p), 'abcd1234');
   for (const s of ['見積もり', '1. 調べる', '定例', '30分']) assert.ok(p.includes(s), s);
   assert.ok(!p.includes('参照URL：'));
@@ -32,10 +32,11 @@ test('crewOf は、いちばん進んでいる未完了のタスクで持ち場�
   assert.equal(crewOf(null).size, 0);
 });
 
-test('retiredIds は、タスクがすべて完了した、部署の無い Claude だけ', () => {
-  const tasks = ['a', 'b', 'c'].map((sessionId) => task({ sessionId, status: 'done' }));
+test('taskOnlyIds は、タスクに紐づいた、部署の無い Claude だけ（完了していてもいなくても）', () => {
+  const tasks = [task({ sessionId: 'a', status: 'done' }), task({ sessionId: 'b' }), task({ sessionId: 'c', status: 'todo' }), task()];
   const sessions = [session('a', null), session('b', 'd1'), session('c', null), session('x', null)];
-  assert.deepEqual([...retiredIds([...tasks, task({ sessionId: 'c', status: 'todo' })], sessions)], ['a']);
+  assert.deepEqual([...taskOnlyIds(tasks, sessions)], ['a', 'c']);
+  assert.equal(taskOnlyIds(null, sessions).size, 0);
 });
 
 test('taskSessionTitle は、名前の長さに収める', () => {
@@ -61,8 +62,8 @@ test('種別でセッションの種類が決まり、始まっているセッ�
   assert.equal(targetKind(task(), { ...session('a', null), kind: 'chat' }), 'code'); // まだ始まっていなければ、種別に合わせる
 });
 
-test('チャット・Cowork への指示には、受け取れない形を頼まず、新しければ URL の案内を入れる', () => {
-  const p = taskPrompt(task({ kind: 'research' }), 'steps', { kind: 'chat', isNew: true });
-  assert.ok(!p.includes('<手順>') && p.includes('URL をコピー'));
+test('チャット・Cowork への指示には、受け取れない形を頼まず、新しければ紐づけのスキルを頼む', () => {
+  const p = taskPrompt(task({ kind: 'research' }), 'steps', { kind: 'chat', token: 'abcd1234' });
+  assert.ok(!p.includes('<手順>') && p.includes('company-link スキル') && findLinkToken(p) === 'abcd1234');
   assert.ok(!taskPrompt(task(), 'work', { kind: 'cowork' }).includes('[作業完了]'));
 });

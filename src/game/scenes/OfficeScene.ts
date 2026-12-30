@@ -4,9 +4,10 @@ import { Chats } from '@/game/scenes/Chats';
 import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type JobKind } from '@/game/world/factoryLayout';
 import { Floor, type FlowLink } from '@/game/world/Floor';
 import { LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
-import { botPalette, botRows, botTexKey, paintRows, smileRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
+import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
+import type { Due } from '@/domain/taskPlan';
 import type { SessionKind } from '@/domain/sessionState';
 import { bus } from '@/core/EventBus';
 
@@ -30,6 +31,8 @@ export interface CrewMember {
   kind: JobKind;
   /** いま処理中か */
   busy: boolean;
+  /** 期日の迫り具合 */
+  due: Due | null;
 }
 
 /**
@@ -283,11 +286,12 @@ export class OfficeScene extends Phaser.Scene {
     for (const s of stations) {
       const members = this.crew.filter((c) => c.kind === s.kind);
       const spots = crewSpots(s, members.length);
-      for (const [i, { agentId, kind, busy }] of members.entries()) {
+      for (const [i, { agentId, ...job }] of members.entries()) {
         const a = this.agents.get(agentId);
         if (!a || a.leaving) continue;
         const at = jump ? spots[i] : a.job ? undefined : enter ? entranceOf(stations) : spots[i];
-        a.assign({ kind, busy, ...spots[i] }, s, at);
+        if (job.due === 'late') this.ensureBotTextures(flushed(a.color), a.outfit);
+        a.assign({ ...job, ...spots[i] }, s, at);
       }
     }
   }

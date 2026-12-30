@@ -427,7 +427,7 @@ export function makeActions(
         closeForm();
         if (paste) openSession(started.session);
         else openUrl(started.openUrl);
-        // チャット・Cowork は送信しても知らせが届かないので、始まった会話の URL を貼ってもらう
+        // チャット・Cowork は、スキルの知らせで紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
         if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
         toast(paste ? '指示をコピーしました。開いたセッションに貼り付けて（⌘V）送信してください' : '指示を入れて開きます。Claude Desktop で送信すると始まります');
         return { ok: true };
@@ -476,7 +476,7 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     sessionLinked(session: Session): void {
       if (!getState().sessions.some((s) => s.id === session.id)) return;
       dispatch({ type: 'sessions/upsert', session });
-      toast(`「${session.title}」が Claude Code のセッションに紐づきました`);
+      toast(`「${session.title}」が Claude Desktop のセッションに紐づきました`);
     },
     /** Claude Desktop で始めた Code のセッションが、未配属として足された */
     sessionAdded(session: Session): void {

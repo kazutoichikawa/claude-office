@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { LOBBY_ID, type WorldLayout } from '@/game/world/officeLayout';
 import { FACTORY_ID, type JobKind } from '@/game/world/factoryLayout';
-import { crewOf, retiredIds } from '@/domain/taskWork';
+import { crewOf, taskOnlyIds } from '@/domain/taskWork';
 import { Director, type DirectorView } from '@/services/Director';
 import { agentStateOf, sessionKindOf } from '@/domain/sessionState';
 import type { Department, Scenario, Session } from '@/domain/types';
 import { bus } from '@/core/EventBus';
 import { useApp, useFloorWorld } from '@/app/AppContext';
 import { agentIdOf } from '@/app/ids';
+import { useToday } from '@/app/useToday';
+import { dueOf } from '@/domain/taskPlan';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
 export type EmoteTarget = Pick<DirectorView, 'emote'>;
@@ -26,6 +28,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
   const { state, dispatch } = useApp();
   const { departments, sessions, tasks, flowEdges, runningSessions } = state;
   const world = useFloorWorld();
+  const today = useToday();
   const latestTasks = useRef(tasks);
   latestTasks.current = tasks;
 
@@ -87,10 +90,10 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     }
 
     // セッション → 部署の部屋を歩く Claude（名前と体の色はセッションに保存したもの）。部署が無ければ部屋の外の通路を歩く。
-    // 工場には、完了していないタスクの担当だけ。タスクを終えた未配属の Claude は、どちらからも退場する
+    // 工場には、完了していないタスクの担当だけ。タスクのための（部署の無い）Claude は、オフィスには出さない
     const crew = crewOf(tasks);
-    const retired = retiredIds(tasks, sessions);
-    const here = sessions.filter((s) => (inFactory ? crew.has(s.id) : !retired.has(s.id)));
+    const taskOnly = taskOnlyIds(tasks, sessions);
+    const here = sessions.filter((s) => (inFactory ? crew.has(s.id) : !taskOnly.has(s.id)));
     const zoneOf = (s: Session) => (inFactory ? FACTORY_ID : (s.departmentId ?? LOBBY_ID));
     const next = new Map(here.map((s) => [s.id, s]));
     const zones = new Map(here.map((s) => [s.id, zoneOf(s)]));
@@ -121,7 +124,10 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     }
     if (inFactory)
       scene.setCrew(
-        here.map((s) => ({ agentId: agentIdOf(s.id), kind: crew.get(s.id)?.status as JobKind, busy: agentStateOf(s) === 'processing' })),
+        here.flatMap((s) => {
+          const task = crew.get(s.id);
+          return task ? [{ agentId: agentIdOf(s.id), kind: task.status as JobKind, busy: agentStateOf(s) === 'processing', due: dueOf(task, today) }] : [];
+        }),
         !first,
       );
 
@@ -133,7 +139,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (moved?.departmentId && !scene.dropped) scene.scrollToZone(moved.departmentId);
 
     prev.current = { departments, sessions: next, zones };
-  }, [scene, director, departments, sessions, tasks, world, dispatch]);
+  }, [scene, director, departments, sessions, tasks, world, today, dispatch]);
 
   // フローの矢印（実行中の工程の矢印は光らせる）
   useEffect(() => {
@@ -184,10 +190,10 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
     if (!scene) return { byZone, activeCount: 0 };
     // 工場にいるあいだは、部署の席が無い。一覧（control + ] / [）のために、足した順に並べる
     if (scene.world.stations) {
-      const retired = retiredIds(tasks, sessions);
+      const taskOnly = taskOnlyIds(tasks, sessions);
       for (const s of sessions) {
         const zoneId = s.departmentId ?? LOBBY_ID;
-        if (!retired.has(s.id)) byZone[zoneId] = [...(byZone[zoneId] ?? []), { id: agentIdOf(s.id), name: s.title, sessionId: s.id }];
+        if (!taskOnly.has(s.id)) byZone[zoneId] = [...(byZone[zoneId] ?? []), { id: agentIdOf(s.id), name: s.title, sessionId: s.id }];
       }
       return { byZone, activeCount: scene.agents.size };
     }

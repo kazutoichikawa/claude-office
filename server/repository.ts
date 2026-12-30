@@ -120,16 +120,16 @@ export async function setSessionKind(id: string, kind: NewSessionKind): Promise<
   return row ? toSession(row) : null;
 }
 
-/** Code の紐づけ待ちの目印。まだ無ければ発行する（前に開いた下書きからでも結びつくよう、あるものは変えない） */
+/** 紐づけ待ちの目印。まだ無ければ発行する（前に開いた下書きからでも結びつくよう、あるものは変えない） */
 export async function ensureLinkToken(id: string): Promise<string> {
   const [row] = await db.select({ linkToken: sessions.linkToken }).from(sessions).where(eq(sessions.id, id));
   if (row?.linkToken) return row.linkToken;
   const linkToken = createLinkToken();
-  await db.update(sessions).set({ linkToken, kind: 'code' }).where(eq(sessions.id, id));
+  await db.update(sessions).set({ linkToken }).where(eq(sessions.id, id));
   return linkToken;
 }
 
-/** Code の紐づけ待ちの目印でセッションを探す */
+/** 紐づけ待ちの目印でセッションを探す */
 export async function findSessionByLinkToken(linkToken: string): Promise<Session | null> {
   const [row] = await db.select().from(sessions).where(eq(sessions.linkToken, linkToken));
   return row ? toSession(row) : null;
@@ -151,9 +151,9 @@ export async function completeCodeLink(
   return row ? toSession(row) : null;
 }
 
-/** セッションに Claude（chat/cowork）のセッション URL を紐づける（null で解除）。無ければ null */
+/** セッションに Claude（chat/cowork）のセッション URL を紐づける（null で解除）。紐づいたら目印は消す。無ければ null */
 export async function linkSessionUrl(id: string, url: string | null): Promise<Session | null> {
-  const [row] = await db.update(sessions).set({ url }).where(eq(sessions.id, id)).returning();
+  const [row] = await db.update(sessions).set(url ? { url, linkToken: null } : { url }).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
 }
 

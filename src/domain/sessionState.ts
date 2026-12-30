@@ -109,7 +109,7 @@ export function sessionOpenUrl(
   return (s.claudeCodeConnected ? claudeCodeOpenUrl(s) : null) ?? (s.url ? desktopOpenUrl(s.url) : null);
 }
 
-/** Code のセッションを作成したセッションに結びつける目印（最初のメッセージの末尾に入れる） */
+/** 始まったセッションを、作成した Claude に結びつける目印（最初のメッセージに入れる） */
 export const linkMarker = (token: string): string => `[claude-company:${token}]`;
 
 /** 目印の token（英小文字と数字 8 文字） */
@@ -125,20 +125,21 @@ export function findLinkToken(prompt: unknown): string | null {
   return /\[claude-company:([a-z0-9]{8})\]/.exec(prompt)?.[1] ?? null;
 }
 
+/** 紐づけのスキルの名前（claude/skill にある。Claude Desktop に入れておく） */
+export const LINK_SKILL = 'company-link';
+
 /**
- * 作成したセッションを Claude Desktop で始めるリンク（最初のメッセージを入力欄に入れて開く。送信は利用者）。
- * Code は目印を入れて、送信時のフックで結びつける。チャット・Cowork は URL を貼るよう最初の返答で案内させる。
+ * 最初のメッセージに入れる、紐づけの一文。Code は目印だけ（送信時のフックで結びつく）。
+ * チャット・Cowork はフックが無いので、スキルに目印を知らせてもらう（使われなくても、アプリが Desktop の一覧から見つける）
  */
+export const linkLine = (kind: NewSessionKind, token: string): string =>
+  kind === 'code' ? linkMarker(token) : `はじめに ${LINK_SKILL} スキル（claude-company の link_session ツール）を使って、この会話を紐づけてください ${linkMarker(token)}`;
+
+/** 作成したセッションを Claude Desktop で始めるリンク（最初のメッセージを入力欄に入れて開く。送信は利用者） */
 export function newSessionOpenUrl(kind: NewSessionKind, o: { department: string; name: string; token?: string }): string {
   const intro = `${o.department}の「${o.name}」として作業を始めます。`;
-  if (kind === 'code') {
-    return newSessionUrl(kind, o.token ? `${intro}\n\n${linkMarker(o.token)}` : intro);
-  }
-  return newSessionUrl(kind, `${intro}\n\n${ASK_URL}`);
+  return newSessionUrl(kind, o.token ? `${intro}\n\n${linkLine(kind, o.token)}` : intro);
 }
-
-/** チャット・Cowork の最初のメッセージに添える、URL を貼る案内の頼み */
-export const ASK_URL = '（最初の返答の冒頭で「この会話の URL をコピーして、claude-company の画面に貼り付けてください」と案内してください）';
 
 /** 新しいセッションを、入力欄に q を入れて Claude Desktop で開くリンク */
 export function newSessionUrl(kind: NewSessionKind, q: string): string {

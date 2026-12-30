@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useApp } from '@/app/AppContext';
 import { agentIdOf } from '@/app/ids';
+import { useToday } from '@/app/useToday';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
-import { useSessionSwitch } from '@/components/useSessionSwitch';
+import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch';
 import { useTaskDrag, type Drop, type Grab } from '@/components/tasks/useTaskDrag';
-import { dayInfo, monthStart, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, TASK_STATUSES, todayOf, toIso, type DayInfo, type Span } from '@/domain/taskPlan';
-import { sessionOpenUrl } from '@/domain/sessionState';
+import { dayInfo, dueLabel, dueOf, monthStart, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, TASK_STATUSES, toIso, type DayInfo, type Span } from '@/domain/taskPlan';
 import { taskAction } from '@/domain/taskWork';
-import type { Session, Task, TaskInput, TaskStatus } from '@/domain/types';
+import type { Task, TaskInput, TaskStatus } from '@/domain/types';
 
 const LABEL_W = 232;
 const HEAD_H = 46;
@@ -21,20 +21,10 @@ const AFTER = 180;
 const LIMIT = 1100;
 const WEEKDAYS = '日月火水木金土';
 
-/** 今日の日。アプリを開いたままでも、日付が変わったら進む */
-function useToday(): number {
-  const [today, setToday] = useState(() => todayOf(new Date()));
-  useEffect(() => {
-    const timer = window.setInterval(() => setToday(todayOf(new Date())), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return today;
-}
-
 /**
  * タスクのタイムライン（Jira の Planyway のような画面）。1行に1タスク。左にタスク名・ステータスごとのボタン・削除、右に期間のバーを置く。
  * バーは運ぶと日程が、端をつまむと期間が変わる。日程の無いタスクは、行を押す・引くと日程が付く。完了したタスクは、はじめは隠しておく
- * control + ] / [ で、セッションの始まっているタスクを選んで開ける（useSessionSwitch）
+ * control + ] / [ でタスクを選んで、そのセッションを開ける（useSessionSwitch）
  */
 export function TaskBoard() {
   const { state, dispatch, actions } = useApp();
@@ -114,11 +104,15 @@ export function TaskBoard() {
     .sort((a, b) => (spanOf(a)?.start ?? Infinity) - (spanOf(b)?.start ?? Infinity) || 0);
 
   // ---------- control + ] / [ ----------
-  const jumps: { agentId: string; session: Session; taskId: string }[] = [];
+  // 見えている行は、どれも選べる。まだ始まっていないものは、開く代わりに始め方を知らせる
+  const jumps: (SwitchItem & { taskId: string })[] = [];
   for (const t of shown) {
     const session = sessions.find((s) => s.id === t.sessionId);
+    const agentId = session ? agentIdOf(session.id) : `task:${t.id}`;
     // 同じセッションのタスクがいくつもあれば、上の1つだけ
-    if (session && sessionOpenUrl(session) && !jumps.some((j) => j.session.id === session.id)) jumps.push({ agentId: agentIdOf(session.id), session, taskId: t.id });
+    if (jumps.some((j) => j.agentId === agentId)) continue;
+    const start = taskAction(t, session);
+    jumps.push({ agentId, session, taskId: t.id, hint: `「${t.title}」はまだセッションが始まっていません${start ? `。「${start.label}」を押すと始まります` : ''}` });
   }
   useSessionSwitch(jumps, true);
   const picked = selected ? jumps.find((j) => j.agentId === selected)?.taskId : undefined;
@@ -160,17 +154,19 @@ export function TaskBoard() {
     const seen = inReach(span) ? span : null;
     const session = sessions.find((s) => s.id === t.sessionId);
     const action = taskAction(t, session);
-    const late = !!span && span.end < today && t.status !== 'done';
+    const due = dueOf(t, today);
+    const dueText = dueLabel(t, today);
     const ghost = drop?.grab.taskId === t.id ? drop.span : null;
     const at = (s: Span) => ({ left: x(s.start) + 2, width: (s.end - s.start + 1) * dayW - 4 });
     return (
-      <div className={picked === t.id ? 'tkrow sel' : 'tkrow'} key={t.id} data-status={t.status} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
+      <div className={picked === t.id ? 'tkrow sel' : 'tkrow'} key={t.id} data-status={t.status} data-due={due ?? undefined} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
         <div className="tklabel">
           <div className="tkline">
             <StatusPicker status={t.status} title={t.title} onChange={(status) => void patch(t.id, { status })} />
             <button type="button" className="tkname" title={t.title} onClick={() => openTask(t.id)}>
               {t.title}
             </button>
+            {due ? <span className="tkdue">{dueText}</span> : null}
             <button type="button" className="tkdel" aria-label={`「${t.title}」を削除`} title="削除" onClick={() => void remove(t.id)}>
               ×
             </button>
@@ -195,9 +191,9 @@ export function TaskBoard() {
           {seen ? (
             // 運ぶのはマウスだけ。キーボードでは、左のタスク名から開いて日付を変える
             <div
-              className={`tkbar${late ? ' late' : ''}${ghost ? ' ghosted' : ''}`}
+              className={`tkbar${due ? ` ${due}` : ''}${ghost ? ' ghosted' : ''}`}
               style={at(seen)}
-              title={`${t.title}\n${spanLabel(seen.start, seen.end)}・${TASK_STATUS_LOOK[t.status].label}${late ? '・期限切れ' : ''}`}
+              title={`${t.title}\n${spanLabel(seen.start, seen.end)}・${TASK_STATUS_LOOK[t.status].label}${due ? `・${dueText}` : ''}`}
               onPointerDown={(e) => begin(e, { kind: 'move', taskId: t.id, span: seen })}
             >
               <i className="tkedge l" onPointerDown={(e) => begin(e, { kind: 'start', taskId: t.id, span: seen })} />

@@ -15,6 +15,7 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "app:install": "bash mac/build.sh",
+    "link:pack": "bash claude/pack.sh",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p server",
     "test": "tsx --test src/**/*.test.ts",
     "lint": "biome lint",

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { botTexKey, type Outfit } from '@/game/world/sprites';
+import { botTexKey, flushed, type Outfit } from '@/game/world/sprites';
 import type { Point } from '@/domain/hallWalk';
+import type { Due } from '@/domain/taskPlan';
 import { stamp, type JobKind } from '@/game/world/factoryLayout';
 import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/world/officeLayout';
 
@@ -18,6 +19,7 @@ const HOP_HEIGHT = 4;
 /** 歩く速さ（ドット/秒）。家具を使いに行くときは急ぐ */
 const WALK_SPEED = 11;
 const HURRY_SPEED = 45;
+const RUSH_SPEED = 24;
 /** 着いてから立ち止まる長さ（ミリ秒） */
 const REST_MIN = 800;
 const REST_MAX = 3200;
@@ -36,12 +38,18 @@ export interface Job {
   x: number;
   y: number;
   busy: boolean;
+  /** 期日の迫り具合。soon=汗をかいて急ぐ / late=体が赤くなり、慌てて走り回っては仕事に戻る */
+  due: Due | null;
 }
 /** 持ち場で行ったり来たりする幅（TODO は台車を押す、レビュー中は製品の両側から見る） */
 const PACE: Partial<Record<JobKind, number>> = { todo: 13, review: 14 };
 /** 出荷口の手前でお金を受け取っている長さ（ミリ秒）と、立つところの出荷口からの距離 */
 const PAY_MS = 1_900;
 const PAY_AT = 14;
+/** 期日を過ぎた Claude が、走り回る長さとくり返しの長さ（ミリ秒）、走る幅 */
+const PANIC_MS = 2_600;
+const PANIC_EVERY = 6_000;
+const PANIC_RUN = 17;
 /** これより遠い持ち場へは急いで行く */
 const FAR = 30;
 
@@ -140,6 +148,13 @@ export class Agent {
     this.body.setTexture(botTexKey(this.color, outfit));
   }
 
+  /** いまの顔にする：お金を受け取ったら笑顔、期日を過ぎていれば赤くなる（点滅） */
+  private dress(now: number): void {
+    const red = !this.leaving && this.job?.due === 'late' && now % 700 < 450;
+    const key = botTexKey(red ? flushed(this.color) : this.color, this.outfit, this.paidAt !== null);
+    if (this.body.texture.key !== key) this.body.setTexture(key);
+  }
+
   /** 押されたとき（画面上の位置つき） */
   onPress(fn: (agent: Agent, clientX: number, clientY: number) => void): void {
     this.body.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
@@ -183,7 +198,7 @@ export class Agent {
     return !!this.job && !this.target && !this.held && this.pose === 'still';
   }
 
-  /** 工場の持ち場を決める。離れていれば急いで行く。at があれば、そこから始める */
+  /** 工場の持ち場を決める（期日を過ぎた仕事なら、赤いテクスチャはシーンが用意しておく）。離れていれば急いで行く。at があれば、そこから始める */
   assign(job: Job, area: Box, at?: Point): void {
     if (at) Object.assign(this, { x: at.x, y: at.y });
     const same = this.job?.x === job.x && this.job.y === job.y && this.job.kind === job.kind;
@@ -207,8 +222,19 @@ export class Agent {
     this.hurrying = true;
   }
 
+  /** 期日が近いか、処理中：道具を速く動かす */
+  get rushing(): boolean {
+    return !!this.job && (this.job.busy || !!this.job.due);
+  }
+
+  /** 期日を過ぎて、慌てて走り回っている */
+  private panicking(now: number): boolean {
+    return this.job?.due === 'late' && this.pose === 'still' && (now + this.seat * 900) % PANIC_EVERY < PANIC_MS;
+  }
+
   /** 次に行くところ。行ったり来たりする持ち場では、反対の端。着いていれば null */
-  private nextStep({ kind, x, y }: Job): Point | null {
+  private nextStep({ kind, x, y }: Job, now: number): Point | null {
+    if (this.panicking(now)) return { x: x + (this.x > x ? -PANIC_RUN : PANIC_RUN), y };
     const pace = this.pose === 'still' ? PACE[kind] : undefined;
     const to = pace ? { x: x + (this.x > x ? -pace : pace), y: kind === 'review' ? y + 3 : y } : { x: kind === 'review' ? x - 14 : x, y };
     return to.x === this.x && to.y === this.y ? null : to;
@@ -291,7 +317,7 @@ export class Agent {
     if (this.job) {
       if (this.leaving) {
         if (this.paidAt !== null && !this.target && now - this.paidAt >= PAY_MS) this.target = { x: this.x, y: this.y - PAY_AT };
-      } else if (!this.target && now >= this.restUntil) this.target = this.nextStep(this.job);
+      } else if (!this.target && now >= this.restUntil) this.target = this.nextStep(this.job, now);
     } else if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
     else if (this.meet) this.target = this.met ? null : { x: this.meet.x, y: this.meet.y };
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
@@ -308,8 +334,8 @@ export class Agent {
       const dx = this.target.x - this.x;
       const dy = this.target.y - this.y;
       const len = Math.hypot(dx, dy);
-      const hurry = !!spot || this.hurrying;
-      const move = (hurry ? HURRY_SPEED : WALK_SPEED) * dt;
+      const hurry = !!spot || this.hurrying || this.panicking(now);
+      const move = (hurry ? HURRY_SPEED : this.job?.due ? RUSH_SPEED : WALK_SPEED) * dt;
       if (Math.abs(dx) > 1) this.body.setFlipX(dx < 0); // 元の絵は右を見ている
       if (len <= move) {
         this.x = this.target.x;
@@ -318,12 +344,9 @@ export class Agent {
         this.hurrying = false;
         if (this.leaving) {
           this.gone = this.paidAt !== null;
-          if (!this.gone) {
-            this.paidAt = now;
-            this.body.setTexture(botTexKey(this.color, this.outfit, true));
-          }
+          if (!this.gone) this.paidAt = now;
         }
-        if (!this.target) this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
+        if (!this.target) this.restUntil = this.job?.due ? now + (this.panicking(now) ? 0 : REST_MIN / 2) : now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
       } else {
         this.x += (dx / len) * move;
         this.y += (dy / len) * move;
@@ -332,13 +355,14 @@ export class Agent {
       }
     } else if (this.leaving) lift = Math.round(Math.abs(Math.sin(now / 130)) * 4); // うれしくて跳ねる
     else if (this.job && this.pose === 'still') {
-      const { kind, x, busy } = this.job;
+      const { kind, x } = this.job;
+      const fast = this.rushing;
       if (kind === 'review') {
         this.body.setFlipX(this.x > x); // 製品のほうを向いて、うなずく
-        lift = now % 900 < 160 ? -1 : 0;
+        lift = now % (fast ? 450 : 900) < 160 ? -1 : 0;
       } else if (kind !== 'todo') {
         this.body.setFlipX(false); // 道具は右にある
-        lift = kind === 'doing' ? stamp(now, this.seat, busy).lift : Math.floor(now / (busy ? 240 : 700)) % 2;
+        lift = kind === 'doing' ? stamp(now, this.seat, fast).lift : Math.floor(now / (fast ? 240 : 700)) % 2;
       }
     } else if (this.meet) {
       this.body.setFlipX(this.meet.faceLeft);
@@ -350,6 +374,8 @@ export class Agent {
       const t = (now + this.seat * 170) % HOP_EVERY;
       lift = t < HOP_DUR ? Math.round(Math.sin((t / HOP_DUR) * Math.PI) * HOP_HEIGHT) : 0;
     } else if (this.pose === 'ponder') lift = Math.floor(now / 600) % 2;
+
+    this.dress(now);
 
     const x0 = Math.round(this.x);
     const y0 = Math.round(this.y) - lift;

@@ -6,12 +6,19 @@ import type { Session } from '@/domain/types';
 /** 開いてから、オフィスが手前に戻りきるまで。別のデスクトップへ移る時間も入れる（mac/behind.swift の keepFor と moveLimit の合計） */
 const KEEP_MS = 5000;
 
+/** 選べるもの1つ。session が無いか、まだ始まっていなければ、開く代わりに hint を出す */
+export interface SwitchItem {
+  agentId: string;
+  session?: Session;
+  hint?: string;
+}
+
 /**
  * ⌘Tab のように、control を押したまま ] で下へ・[ で上へ選び、control を離すとそのセッションを開く。items は並んでいる順。
  * Mac アプリではオフィスが手前に残るので、続けて選べる。次は、いま開いたセッションの続きから始まる。
  * 選んでいる・開いた Claude（state.selectedAgentId）は、フロアでも枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
  */
-export function useSessionSwitch(items: { agentId: string; session: Session }[], active: boolean): void {
+export function useSessionSwitch(items: SwitchItem[], active: boolean): void {
   const { state, dispatch, actions } = useApp();
   // キーの受け付けは一度だけ付け、最新の一覧・選択は ref から読む。
   // 続けて押したときに描き直しを待たずに進めるよう、選択は ref にもすぐ書く
@@ -44,7 +51,8 @@ export function useSessionSwitch(items: { agentId: string; session: Session }[],
       if (!item) return select(null);
       picked.current = null; // 枠は、開いたしるしに残す
       opened.current = { agentId: item.agentId, at: Date.now() };
-      latest.current.actions.openSession(item.session, true);
+      const done = !!item.session && latest.current.actions.openSession(item.session, true);
+      if (!done && item.hint) latest.current.actions.toast(item.hint);
     };
     const cancel = () => {
       // 開いた直後は、Claude Desktop が少しのあいだ手前に出てから戻る（mac/behind.swift）。そのあいだに選び始めた分は消さない

@@ -9,8 +9,8 @@ import { DialogHeader, ErrorLine, UrlForm, useFieldForm, useFocusOnMount, type A
 const KIND_LABEL: Record<NewSessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork' };
 const KIND_HINT: Record<NewSessionKind, string> = {
   code: 'Claude Code（送信すると自動で紐づく）',
-  chat: 'チャット（URL を貼って紐づける）',
-  cowork: 'Cowork（URL を貼って紐づける）',
+  chat: 'チャット（送信すると自動で紐づく）',
+  cowork: 'Cowork（送信すると自動で紐づく）',
 };
 
 /** ＋ セッションを追加：名前と種類を決め、Claude Desktop で始める */
@@ -123,26 +123,53 @@ export function CodeWaiting({ nav, zone, agent, openUrl }: { nav: Nav; zone: Zon
   );
 }
 
-/** チャット・Cowork：開いたセッションの URL を貼ってもらう */
+/** チャット・Cowork：送信されるのを待つ。スキルが知らせて紐づいたら閉じる。だめなときは URL を貼ってもらう */
 export function NewChatUrl({ nav, zone, agent, sessionKind, openUrl }: { nav: Nav; zone?: ZoneLayout; agent: AgentInfo; sessionKind: NewSessionKind; openUrl: string }) {
   const { actions } = useApp();
+  const [pasting, setPasting] = useState(false);
+  const closeRef = useFocusOnMount<HTMLButtonElement>();
   const what = sessionKind === 'cowork' ? 'Cowork のタスク' : 'チャット';
+  const title = zone ? `${agent.name}（${zone.dept.name}）` : agent.name;
+  const linked = !!agent.session?.url;
+  useEffect(() => {
+    if (linked) nav.close();
+  }, [linked, nav]);
+
+  if (pasting) {
+    return (
+      <UrlForm
+        nav={nav}
+        zone={zone}
+        title={title}
+        lead={`始まった${what}の URL を貼ってください。`}
+        fieldName={`${what}の URL`}
+        onBack={() => setPasting(false)}
+        clipboard
+        submit={(url) => actions.linkSession(agent.id, url, false)}
+      />
+    );
+  }
   return (
-    <UrlForm
-      nav={nav}
-      zone={zone}
-      title={zone ? `${agent.name}（${zone.dept.name}）` : agent.name}
-      lead={`Claude Desktop に新しい${what}を開きました。入力欄のメッセージを送信して会話が始まったら、その URL をここに貼ってください（最初の返答でも案内されます）。`}
-      fieldName={`${what}の URL`}
-      backLabel="あとで"
-      onBack={nav.close}
-      clipboard
-      submit={(url) => actions.linkSession(agent.id, url, false)}
-      afterField={
-        <button type="button" className="dbtn dlinkbtn" onClick={() => actions.openUrl(openUrl)}>
+    <>
+      <DialogHeader zone={zone} title={title} onClose={nav.close} />
+      <p className="dlead">{`Claude Desktop に新しい${what}を開きました。入力欄のメッセージを送信すると、自動で「${agent.name}」に紐づきます。`}</p>
+      <p className="dnote dwait" role="status">
+        ⏳ 送信を待っています…
+      </p>
+      <p className="dnote">
+        閉じても、送信すれば裏で紐づきます。ツールの許可を聞かれたら「claude-company」を許可してください。メッセージの [claude-company:…] は紐づけの目印なので消さないでください。
+      </p>
+      <button type="button" className="dbtn dlinkbtn" onClick={() => setPasting(true)}>
+        自動で紐づかないとき（URL を貼る）
+      </button>
+      <div className="dfoot">
+        <button type="button" className="dbtn" onClick={() => actions.openUrl(openUrl)}>
           Desktop をもう一度開く
         </button>
-      }
-    />
+        <button ref={closeRef} type="button" className="dbtn primary" onClick={nav.close}>
+          閉じる
+        </button>
+      </div>
+    </>
   );
 }

@@ -79,14 +79,14 @@ test('newSessionOpenUrl builds the Desktop deep link for each kind', () => {
   assert.match(code.searchParams.get('q') ?? '', /企画部の「Claude 2」/);
   assert.match(code.searchParams.get('q') ?? '', /\[claude-company:abcd1234\]$/);
 
-  const chat = new URL(newSessionOpenUrl('chat', { department: '企画部', name: 'A' }));
+  const chat = new URL(newSessionOpenUrl('chat', { department: '企画部', name: 'A', token: 'abcd1234' }));
   assert.equal(`${chat.protocol}//${chat.host}${chat.pathname}`, 'claude://claude.ai/new');
   assert.equal(chat.searchParams.get('surface'), 'chat');
-  assert.match(chat.searchParams.get('q') ?? '', /URL をコピーして、claude-company の画面に貼り付けてください/);
+  assert.match(chat.searchParams.get('q') ?? '', /company-link スキル.*\[claude-company:abcd1234\]$/);
 
-  const cowork = new URL(newSessionOpenUrl('cowork', { department: '企画部', name: 'A' }));
+  const cowork = new URL(newSessionOpenUrl('cowork', { department: '企画部', name: 'A', token: 'abcd1234' }));
   assert.equal(`${cowork.protocol}//${cowork.host}${cowork.pathname}`, 'claude://cowork/new');
-  assert.match(cowork.searchParams.get('q') ?? '', /claude-company の画面に貼り付けてください/);
+  assert.match(cowork.searchParams.get('q') ?? '', /company-link スキル.*\[claude-company:abcd1234\]$/);
 });
 
 test('sessionKindOf: URL first, then Claude Code link, then the chosen kind', () => {
