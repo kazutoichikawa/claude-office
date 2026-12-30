@@ -2,16 +2,60 @@
 
 Claude の作業をドット絵の「会社」でビジュアライズするアプリ（Vite + TypeScript + Phaser 4）。
 
-## 起動
+## セットアップ
 
-ローカルの Postgres（`localhost:5432`、docker の `postgres` コンテナ）を使います。
+### 1. 必要なもの
+
+| もの | 使いみち |
+| --- | --- |
+| Node.js 22.12 以上 | API と画面（26 で動作確認） |
+| Postgres | データの保存先（`localhost:5432`）。下の例は Docker を使う |
+| Claude Desktop（Mac） | セッションの同期と、セッションを開くとき |
+| Xcode のコマンドラインツール | Mac アプリを作るときだけ（`xcode-select --install`） |
+| Claude Code の CLI | フローを自動で動かすときだけ（ログインしておく） |
+
+### 2. データベースを用意する
+
+Postgres がすでに動いていれば、この手順は飛ばす。`<password>` は好きなものに変える。
+
+```bash
+docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD='<password>' -v claude-company-db:/var/lib/postgresql postgres:18
+```
+
+Mac を再起動したあとなど、止まっているときは `docker start postgres` で動かす。
+
+### 3. インストールして起動する
 
 ```bash
 npm install
-cp .env.example .env      # DATABASE_URL の <password> を書き換える
+cp .env.example .env      # DATABASE_URL の <password> を、手順2のものに書き換える
 npm run db:setup          # DB claude_company を作成 → マイグレーション適用 → 初期データ投入
 npm run dev               # API (8787) + 画面 (http://localhost:5173)
 ```
+
+http://localhost:5173 を開き、部署の部屋が並べば完了。「DBに接続できないため、モックデータで…」と出たら、Postgres が動いているかと `.env` を確かめる。
+
+`npm run db:setup` は最初の1回だけ。使い始めてから流すと、初期の部署の名前や並びが元に戻る。更新を取り込んだあとは、代わりに `npm run db:migrate` を使う。
+
+### 4. Claude Code の状態を映す（フック）
+
+`hooks/claude-code-hooks.example.json` の `hooks` の中身を `~/.claude/settings.json` の `hooks` に書き足す（すでにあるフックは残す）。以後、Claude Code で作業すると、その Claude の状態がオフィスに出る。くわしくは「Claude の状態（フック連携）」。
+
+### 5. Mac アプリを入れる（任意）
+
+```bash
+npm run app:install       # ~/Applications/Claudeのオフィス.app を作る
+open ~/Applications/Claudeのオフィス.app
+```
+
+Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない（Postgres は先に動かしておく）。くわしくは「Mac アプリ」。
+
+### 6. スマホで承認する・資料を開く（任意）
+
+- フローの承認をスマホで受けるには、`.env` の `NTFY_TOPIC` に推測されにくい名前を書き、スマホの ntfy アプリで同じトピックを購読する。
+- 本棚から資料フォルダを開くには Obsidian を使う。保管庫の名前が「Obsidian Vault」でなければ、`src/domain/rules.ts` の `OBSIDIAN_VAULT` を変える。
+
+## 開発
 
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
@@ -228,7 +272,7 @@ Claude Code と URL の両方に当てはまるときは Claude Code を優先�
 departments（部署 = 画面の1部屋）
    │  claude_project_url: 紐づく Claude（chat/cowork）プロジェクトの URL（https://claude.ai/…、UNIQUE、未紐づけなら NULL）
    │ 1
-   │      sessions.department_id  NOT NULL / ON DELETE CASCADE
+   │      sessions.department_id  NULL なら未配属 / ON DELETE CASCADE
    │ *
 sessions（セッション = 部屋を歩く Claude 1体）
       title: Claude の名前（1〜20文字）
