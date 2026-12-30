@@ -8,7 +8,7 @@ test('isLocalAccess: この Mac の画面・フック・MCP は通す', () => {
   assert.equal(isLocalAccess(mac), true);
   assert.equal(isLocalAccess({ remoteAddress: '127.0.0.1', host: '127.0.0.1:8787' }), true);
   assert.equal(isLocalAccess({ remoteAddress: '::ffff:127.0.0.1', host: '[::1]:8787' }), true);
-  assert.equal(isLocalAccess({ ...mac, origin: 'http://localhost:5273' }), true);
+  assert.equal(isLocalAccess({ ...mac, host: 'localhost:5273', origin: 'http://localhost:5273' }), true);
 });
 
 test('isLocalAccess: ほかの端末・よその名前・よそのサイトは断る', () => {
@@ -19,4 +19,10 @@ test('isLocalAccess: ほかの端末・よその名前・よそのサイトは�
   assert.equal(isLocalAccess({ ...mac, host: undefined }), false);
   assert.equal(isLocalAccess({ ...mac, origin: 'https://example.com' }), false);
   assert.equal(isLocalAccess({ ...mac, origin: 'null' }), false);
+});
+
+test('isLocalAccess: この Mac の別のポートのページ（ほかの開発サーバーなど）は断る', () => {
+  assert.equal(isLocalAccess({ ...mac, host: 'localhost:5273', origin: 'http://localhost:3000' }), false);
+  assert.equal(isLocalAccess({ ...mac, origin: 'http://localhost:5273' }), false);
+  assert.equal(isLocalAccess({ ...mac, host: 'localhost:5273', origin: 'http://127.0.0.1:5273' }), false);
 });

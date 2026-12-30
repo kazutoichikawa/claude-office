@@ -1,0 +1,9 @@
+/** サーバーだけが使う秘密の環境変数 */
+const SECRET_ENV = ['DATABASE_URL', 'JIRA_API_TOKEN'];
+
+/** ほかのプログラム（フローの claude）に渡す環境変数。サーバーの秘密を除く */
+export const withoutSecrets = (env: Record<string, string | undefined>): Record<string, string | undefined> =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_ENV.includes(name)));
+
+/** ログ用：フローの Webhook のトークンを伏せた URL */
+export const maskUrl = (url: string): string => url.replace(/(\/flow\/hook\/)[^/?]+/i, '$1****');

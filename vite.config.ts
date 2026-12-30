@@ -9,8 +9,9 @@ export default defineConfig({
   server: {
     port: 5173,
     open: false,
-    // /api は API サーバー（server/index.ts → Postgres）へ
-    proxy: { '/api': `http://localhost:${apiPort}` },
+    cors: false, // この Mac の別のポートのページに、画面と API を読ませない
+    // /api は API サーバー（server/index.ts → Postgres）へ。Host は書き換えずに渡す（API がアクセス元を確かめるのに使う。src/domain/localAccess.ts）
+    proxy: { '/api': { target: `http://localhost:${apiPort}`, changeOrigin: false } },
   },
   build: { chunkSizeWarningLimit: 2000 },
 });

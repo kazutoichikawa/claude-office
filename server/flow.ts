@@ -8,6 +8,7 @@ import * as repo from '@server/repository';
 import { readTranscriptReply } from '@server/lib/transcript';
 import { buildStepPrompt, detectSkillUse, outputDirName, type FlowRun, type FlowTrigger } from '@/domain/flow';
 import { parseResultLine, type StepResult } from '@/domain/claudeCodeOutput';
+import { withoutSecrets } from '@/domain/secrets';
 
 /** アプリのフォルダ（outputs/ をここに作る） */
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -159,7 +160,7 @@ export class FlowRunner {
         log.end();
         resolve({ result, error });
       };
-      const child = spawn(bin, args, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(bin, args, { cwd, env: withoutSecrets(process.env), stdio: ['ignore', 'pipe', 'pipe'] });
       const timer = setTimeout(() => {
         child.kill('SIGTERM');
         done(`${STEP_TIMEOUT_MS / 60000} 分を過ぎても終わらなかったため止めました`);

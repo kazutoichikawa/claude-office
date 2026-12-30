@@ -1,5 +1,6 @@
 import type { Middleware } from 'koa';
 import { isLocalAccess } from '@/domain/localAccess';
+import { maskUrl } from '@/domain/secrets';
 
 /** 例外を 500 の JSON { error } にする */
 export const errorHandler: Middleware = async (ctx, next) => {
@@ -24,7 +25,8 @@ export const localOnly: Middleware = async (ctx, next) => {
 /** アクセスログ（--> 受信 / <-- 応答 ステータス 所要時間） */
 export const requestLogger: Middleware = async (ctx, next) => {
   const start = Date.now();
-  console.log(`--> ${ctx.method} ${ctx.url}`);
+  const url = maskUrl(ctx.url);
+  console.log(`--> ${ctx.method} ${url}`);
   await next();
-  console.log(`<-- ${ctx.method} ${ctx.url} ${ctx.status} ${Date.now() - start}ms`);
+  console.log(`<-- ${ctx.method} ${url} ${ctx.status} ${Date.now() - start}ms`);
 };

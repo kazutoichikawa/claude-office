@@ -100,7 +100,7 @@ npm run db:migrate
 
 この Mac の中からだけ使える。画面・Mac アプリ・Claude Code のフック・Claude の拡張機能（MCP）は `localhost` で届き、同じ Wi-Fi のほかの端末からは届かない。
 
-- API は `127.0.0.1` と `::1` だけで待ち受ける（`server/index.ts`）。さらに、接続元・Host・Origin がこの Mac でなければ 403 で断る（`src/domain/localAccess.ts`）。ブラウザで開いたよそのサイトからの呼び出しも、これで断る。
+- API は `127.0.0.1` と `::1` だけで待ち受ける（`server/index.ts`）。さらに、接続元か Host がこの Mac でないとき、Origin が Host と違うときは 403 で断る（`src/domain/localAccess.ts`）。ブラウザで開いたよそのサイトや、この Mac の別のポートのページからの呼び出しも、これで断る。
 - Mac の中のアプリどうしは区別しない。
 - Postgres も、手順2のように `127.0.0.1:5432:5432` で公開する。`5432:5432` と書くと、ほかの端末からも接続できる。
 
