@@ -23,6 +23,8 @@ export interface Actions {
   deleteSession(agentId: string): Promise<Result>;
   linkSession(agentId: string, url: string, open?: boolean): Promise<Result>;
   linkClaudeCode(agentId: string, claudeCodeSessionId: string | null): Promise<Result>;
+  /** Claude Desktop の一覧との差分を足す。first はオフィスを開いて最初の1回（読めなければ知らせる） */
+  syncSessions(first?: boolean): Promise<void>;
   /** 未紐づけの Claude を部署に入れる */
   assignDepartment(agentId: string, zoneId: string): Promise<Result>;
   claudeCodeCandidates(): Promise<HookCandidate[]>;
@@ -211,6 +213,16 @@ export function makeActions(
         return { ok: true };
       } catch (e) {
         return failure(e, '連携できませんでした');
+      }
+    },
+    syncSessions: async (first = false) => {
+      try {
+        const { added, listRead } = await source.syncSessions();
+        for (const session of added) dispatch({ type: 'sessions/upsert', session });
+        if (added.length > 1) toast(`Claude Desktop から ${added.length}件のセッションがやってきました`);
+        else if (first && !listRead) toast('Claude Desktop の一覧を読めず、チャットなどは同期できませんでした');
+      } catch {
+        if (first) toast('Claude Desktop のセッションを同期できませんでした');
       }
     },
     assignDepartment: async (agentId, zoneId) => {

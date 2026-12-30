@@ -1,0 +1,90 @@
+import type { NewSessionKind } from './types';
+
+/** Claude Desktop の一覧にあったセッション1つ（このアプリに足すのに使う項目だけ） */
+export interface DesktopItem {
+  /** Claude 側の ID（チャットの UUID、cse_… / session_…、trig_…、local_…） */
+  id: string;
+  title: string;
+  /** 開く URL */
+  url: string;
+  kind: NewSessionKind | null;
+  /** 最後に動いた時刻（ミリ秒）。null なら古さで外さない（スケジュールのタスク） */
+  activeAt: number | null;
+  /** この Mac の Code のセッションだけ */
+  code?: { claudeCodeSessionId: string; cwd: string | null };
+}
+
+/** この日数のあいだに動いたものだけを足す（昔のチャットまで全部は入れない） */
+export const SYNC_DAYS = 7;
+
+/** cse_01… と session_01… は同じセッションを指すので、頭を外して比べる */
+export const bareId = (id: string): string => id.replace(/^(cse|session)_/, '');
+
+type Row = Record<string, unknown>;
+const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => typeof x === 'object' && x !== null) : []);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+const time = (...vs: unknown[]): number => Math.max(0, ...vs.map((v) => (typeof v === 'string' || typeof v === 'number' ? new Date(v).getTime() || 0 : 0)));
+/** 無限スクロールの一覧（pages）と、1回分の一覧（data）のどちらでも行を取り出す */
+const listOf = (d: unknown): Row[] => {
+  if (Array.isArray(d)) return rows(d);
+  const o = (d ?? {}) as { pages?: unknown; data?: unknown };
+  return o.pages ? rows(o.pages).flatMap((p) => rows(p.data)) : rows(o.data);
+};
+/** URL に入れてよい形の ID だけを通す */
+const idOf = (v: unknown, re: RegExp): string | null => (typeof v === 'string' && re.test(v) ? v : null);
+
+/**
+ * Claude Desktop の画面キャッシュ（React Query の queries）から、チャット・Cowork・スケジュールのタスク・クラウドの Code を取り出す。
+ * アーカイブ済み・一時チャット・終了したタスクは外す。スケジュールのタスクが動かした Cowork も、タスクのほうで表すので外す。
+ */
+export function itemsFromCache(queries: { queryKey?: unknown; state?: { data?: unknown } }[]): DesktopItem[] {
+  const out = new Map<string, DesktopItem>();
+  const add = (i: DesktopItem) => out.set(i.id, i);
+  for (const q of queries) {
+    const name = Array.isArray(q.queryKey) ? q.queryKey[0] : undefined;
+    const list = listOf(q.state?.data);
+    if (name === 'chat_conversation_list') {
+      for (const x of list) {
+        const id = idOf(x.uuid, /^[0-9a-f-]{36}$/);
+        if (!id || x.is_archived || x.is_temporary) continue;
+        add({ id, title: str(x.name) ?? 'チャット', url: `https://claude.ai/chat/${id}`, kind: 'chat', activeAt: time(x.created_at, x.updated_at) });
+      }
+    } else if (name === 'cowork-remote-sessions') {
+      for (const x of list) {
+        const id = idOf(x.sessionId, /^(cse|session)_[A-Za-z0-9]+$/);
+        if (!id || x.isArchived || x.scheduledTaskId) continue;
+        add({ id, title: str(x.title) ?? 'Cowork', url: `https://claude.ai/cowork/${id}`, kind: 'cowork', activeAt: time(x.createdAt, x.lastActivityAt) });
+      }
+    } else if (name === 'sessions_api_list_sessions') {
+      for (const x of list) {
+        const id = idOf(x.id, /^(cse|session)_[A-Za-z0-9]+$/);
+        if (!id || x.session_status === 'archived') continue;
+        add({ id, title: str(x.title) ?? 'Code', url: `https://claude.ai/code/${id}`, kind: 'code', activeAt: time(x.created_at, x.updated_at) });
+      }
+    } else if (name === 'saved-scheduled-tasks') {
+      for (const x of list) {
+        const id = idOf(x.id, /^trig_[A-Za-z0-9]+$/);
+        if (!id || x.endedReason) continue;
+        add({ id, title: str(x.displayName) ?? 'スケジュール', url: `https://claude.ai/scheduled-task/${id}`, kind: null, activeAt: null });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** 一覧のうち、このアプリにまだいない・削除したことのない・最近動いたもの */
+export function missingItems(items: DesktopItem[], known: { urls: string[]; ids: string[]; dismissed: string[] }, now: number): DesktopItem[] {
+  const dismissed = new Set(known.dismissed.map(bareId));
+  const ids = new Set(known.ids);
+  return items.filter((i) => {
+    if (i.activeAt !== null && now - i.activeAt > SYNC_DAYS * 86_400_000) return false;
+    const mine = [i.id, i.code?.claudeCodeSessionId].filter((v) => v !== undefined);
+    if (mine.some((v) => ids.has(v) || dismissed.has(bareId(v)))) return false;
+    return !known.urls.some((u) => u.includes(bareId(i.id)));
+  });
+}
+
+/** URL の中の Claude 側の ID（削除したものを覚えるのに使う） */
+export function idFromUrl(url: string): string | null {
+  return /(?:cse|session|trig|local|cshk)_[A-Za-z0-9-]+|[0-9a-f]{8}-[0-9a-f-]{27}/.exec(url)?.[0] ?? null;
+}

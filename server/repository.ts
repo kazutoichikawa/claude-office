@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { idFromUrl } from '../src/domain/desktopSync';
 import { cellOf } from '../src/domain/rules';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
@@ -157,7 +158,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** 削除するセッションの ID を覚え、次のフックで自動登録し直さないようにする */
 async function dismiss(tx: Tx, rows: (typeof sessions.$inferSelect)[]): Promise<void> {
-  const ids = rows.flatMap((r) => [r.claudeCodeSessionId, r.claudeDesktopSessionId]).filter((v) => v !== null);
+  const ids = rows.flatMap((r) => [r.claudeCodeSessionId, r.claudeDesktopSessionId, r.url && idFromUrl(r.url)]).filter((v) => !!v) as string[];
   if (ids.length) await tx.insert(dismissedSessions).values(ids.map((id) => ({ id }))).onConflictDoNothing();
 }
 
@@ -167,14 +168,20 @@ export async function isDismissed(ids: string[]): Promise<boolean> {
   return rows.length > 0;
 }
 
+export async function listDismissed(): Promise<string[]> {
+  return (await db.select({ id: dismissedSessions.id }).from(dismissedSessions)).map((r) => r.id);
+}
+
 /** 部署の無いセッションとして登録する。同時に届いたフックで登録済みなら null */
 export async function registerUnassignedSession(input: {
   title: string; color: string; status: SessionStatus; url: string | null;
-  claudeCodeSessionId: string; claudeDesktopSessionId: string; claudeCodeCwd: string | null;
+  kind: NewSessionKind | null;
+  /** この Mac の Code のセッションだけ（フックで状態が届く） */
+  claudeCodeSessionId?: string; claudeDesktopSessionId?: string; claudeCodeCwd?: string | null;
 }): Promise<Session | null> {
   const [row] = await db
     .insert(sessions)
-    .values({ ...input, departmentId: null, autoTitle: true, kind: 'code', lastHookAt: new Date() })
+    .values({ ...input, departmentId: null, autoTitle: true, lastHookAt: input.claudeCodeSessionId ? new Date() : null })
     .onConflictDoNothing()
     .returning();
   return row ? toSession(row) : null;

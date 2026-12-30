@@ -25,6 +25,7 @@ export async function autoRegister(o: { claudeCodeSessionId: string; host: strin
     title: autoSessionTitle(desktop?.title, o.cwd),
     color: randomClaudeColor(),
     status: 'processing',
+    kind: 'code',
     url: claudeCodeOpenUrl({ claudeCodeSessionId: o.claudeCodeSessionId, claudeDesktopSessionId: o.host }),
     claudeCodeSessionId: o.claudeCodeSessionId,
     claudeDesktopSessionId: o.host,

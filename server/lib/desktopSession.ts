@@ -1,7 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { isDesktopSessionId } from '../../src/domain/sessionState';
+import type { DesktopItem } from '../../src/domain/desktopSync';
+import { claudeCodeOpenUrl, isDesktopSessionId } from '../../src/domain/sessionState';
 
 /**
  * Claude Desktop がこの Mac に保存している Code のセッションの記録（…/claude-code-sessions/<a>/<b>/local_….json）。
@@ -32,6 +33,32 @@ async function locate(id: string): Promise<string | null> {
     }
   }
   return null;
+}
+
+/** この Mac にある Code のセッションの一覧（アーカイブ済みとスケジュールの実行分は外す） */
+export async function listDesktopSessions(): Promise<DesktopItem[]> {
+  const out: DesktopItem[] = [];
+  const entries = await readdir(ROOT, { recursive: true, withFileTypes: true }).catch(() => []);
+  for (const e of entries) {
+    if (!e.isFile() || !/^local_.+\.json$/.test(e.name)) continue;
+    try {
+      const j = JSON.parse(await readFile(path.join(e.parentPath, e.name), 'utf8')) as Record<string, unknown>;
+      const { sessionId: id, cliSessionId: cc } = j;
+      if (!isDesktopSessionId(id) || typeof cc !== 'string' || j.isArchived || j.scheduledTaskId) continue;
+      const cwd = typeof j.cwd === 'string' ? j.cwd : null;
+      out.push({
+        id,
+        title: typeof j.title === 'string' ? j.title : '',
+        url: claudeCodeOpenUrl({ claudeCodeSessionId: cc, claudeDesktopSessionId: id }) ?? '',
+        kind: 'code',
+        activeAt: Math.max(Number(j.createdAt) || 0, Number(j.lastActivityAt) || 0),
+        code: { claudeCodeSessionId: cc, cwd },
+      });
+    } catch {
+      // 書き換え中・形が違うものは飛ばす
+    }
+  }
+  return out;
 }
 
 export async function readDesktopSession(id: string): Promise<DesktopSession | null> {

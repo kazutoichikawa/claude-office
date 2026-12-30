@@ -55,6 +55,26 @@ export function AppProvider(props: {
     return () => events.close();
   }, [fallback]);
 
+  // オフィスを開いた・戻ってきたときと、開いているあいだは1分ごとに、Claude Desktop の一覧との差分を読む
+  useEffect(() => {
+    if (fallback) return;
+    let last = 0;
+    const sync = () => {
+      if (document.hidden || Date.now() - last < 5_000) return;
+      void actions.syncSessions(last === 0);
+      last = Date.now();
+    };
+    sync();
+    const timer = window.setInterval(sync, 60_000);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [actions, fallback]);
+
   const value = useMemo(() => ({ state, dispatch, actions, scene, setScene }), [state, actions, scene]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -32,12 +32,16 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
 
 ## 未紐づけ（Claude Desktop からの自動の同期）
 
-Claude Desktop の Code のセッションにメッセージを送ると、このアプリにいないセッションなら自動で足され、フロアの一番上の「未紐づけ」を歩き回る。
+このアプリにいないセッションは自動で足され、フロアの一番上の「未紐づけ」を歩き回る。
 
+- **オフィスを開いたとき**（戻ってきたとき、開いているあいだは1分ごとにも）、Claude Desktop の一覧との差分を読む。チャット・Cowork・スケジュールのタスク・Code（この Mac とクラウド）が対象。スマホで作ったものも、Claude Desktop の一覧に出ていれば入る。
+  - 直近7日に動いたものだけを足す（`SYNC_DAYS`。スケジュールのタスクは日数に関係なく足す）。
+  - 一覧は Claude Desktop の画面キャッシュ（`~/Library/Application Support/Claude/IndexedDB`）から読む。Claude Desktop を起動していないと新しくならない。公開された仕様ではないので、Desktop の更新で読めなくなることがある（そのときは画面で知らせる）。Cookie などのログイン情報は読まない。
+- **Code でメッセージを送ったとき**は、フックですぐに足す。
 - 押すとメニューが開き、「部署に入れる」でその部署の部屋へ移る。承認待ち・回答待ちのあいだは立ち止まる。
 - 名前は Claude Desktop のタイトル（まだ無ければ作業フォルダの名前）。手で名前を変えるまで、Desktop のタイトルに合わせ続ける。タイトルは Desktop がこの Mac に保存している記録（`~/Library/Application Support/Claude/claude-code-sessions`）から読む。公開された仕様ではないので、読めなければフォルダの名前のままになる。
 - 部署の Claude の「Claude Code と連携」で、未紐づけのセッションを選んでもよい（未紐づけの Claude は消え、その Claude に連携する）。
-- 足さないもの：ターミナルで始めたセッション、スケジュールのタスク、このアプリから削除したことのあるセッション（`dismissed_sessions`）、チャットと Cowork（フックが無い）。
+- 足さないもの：ターミナルで始めたセッション、スケジュールのタスクが動かした1回ごとのセッション、アーカイブ済み・一時チャット、このアプリから削除したことのあるセッション（`dismissed_sessions`）。
 
 ## 枠の大きさ
 
@@ -91,6 +95,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
+| POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未紐づけとして足す。`{ added, listRead }` を返す |
 | PUT | `/api/sessions/:id/department` | 未紐づけのセッションを部署に入れる `{ departmentId }`。満席・すでに部署にいるなら 409 |
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |

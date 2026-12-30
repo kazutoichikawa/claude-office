@@ -39,7 +39,7 @@ export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
       actions.openUrl(desktopOpenUrl(sessionUrl));
       return nav.close();
     }
-    if (!zone) return; // 未紐づけは必ず Code のセッションがある（codeUrl で開く）
+    if (!zone) return; // 未紐づけは必ず開くセッションがある（上で開いている）
     if (projectUrl) return nav.go({ kind: 'sessionUrl', agentId });
     // 部署のプロジェクトがまだ無い → 先にプロジェクトを紐づけ、続けてセッションへ
     nav.go({ kind: 'projectForm', zoneId: zone.dept.id, agentId });
