@@ -122,3 +122,26 @@ test('moveOnFactory は、その Claude のいちばん進んでいるタスク�
   assert.equal(get().tasks?.find((t) => t.id === 't2')?.status, 'done');
   assert.equal((await actions.moveOnFactory('claude:none', 'done')).ok, false);
 });
+
+test('createTask は、参照資料を続けて送り、送れなかったものだけを知らせてタスクは残す', async () => {
+  const task: Task = {
+    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], sessionId: null,
+  };
+  const { actions, get } = setup({
+    getTasks: async () => [],
+    createTask: async () => task,
+    addTaskFile: async (_id, file) => {
+      if (file.name === 'b.txt') throw new Error('途中で切れました');
+      return { id: file.name, name: file.name, size: file.size, path: `/x/${file.name}` };
+    },
+    deleteTaskFile: async () => {},
+  });
+  await actions.loadTasks();
+  const { files: _files, id: _id, ...input } = task;
+  const res = await actions.createTask(input, ['a.txt', 'b.txt', 'c.exe'].map((name) => new File(['x'], name)));
+  assert.ok(res.ok && res.taskId === 't');
+  assert.match(res.fileError, /「b\.txt」：途中で切れました\n「c\.exe」：対応していない形式/);
+  assert.deepEqual(get().tasks?.[0].files.map((f) => f.name), ['a.txt']);
+  assert.deepEqual(await actions.deleteTaskFile('t', 'a.txt'), { ok: true });
+  assert.deepEqual(get().tasks?.[0].files, []);
+});

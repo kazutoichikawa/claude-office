@@ -3,8 +3,10 @@ import { useApp } from '@/app/AppContext';
 import type { Result } from '@/app/actions';
 import type { DialogState } from '@/app/store';
 import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
+import { type FileRow, TaskFiles, taskFileUrl } from '@/components/tasks/TaskFiles';
 import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
+import { checkTaskFile, TASK_FILES_MAX } from '@/domain/taskFiles';
 import { isUnsent, taskAction } from '@/domain/taskWork';
 import type { Task, TaskInput } from '@/domain/types';
 
@@ -29,7 +31,7 @@ export function TaskDialog() {
   return (
     <Modal open={open} labelledBy={TITLE_ID} className="dlg pdlg" onClose={nav.close} returnFocus={returnFocus}>
       {/* 開いているあいだに Claude が手順を書き終えたら、入力欄も新しくする */}
-      {open && dialog.kind === 'taskForm' ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} /> : null}
+      {open && dialog.kind === 'taskForm' ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} firstError={dialog.error} /> : null}
       {open && dialog.kind === 'deleteTask' && task ? <DeleteTask nav={nav} task={task} /> : null}
     </Modal>
   );
@@ -38,15 +40,21 @@ export function TaskDialog() {
 /** 入力中の値。担当のセッションは、ボタンを押したときに決まるので扱わない */
 type Draft = Omit<TaskInput, 'sessionId'>;
 
-function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
+function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError?: string }) {
   const { state, actions } = useApp();
   const untilClosed = useUntilClosed();
   const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
   const [v, setV] = useState<Draft>(() => {
     if (!task) return newTaskDefaults(new Date());
-    const { id: _id, sessionId: _sessionId, ...input } = task;
+    const { id: _id, sessionId: _sessionId, files: _files, ...input } = task;
     return input;
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いたときに一度だけ出す
+  useEffect(() => {
+    if (firstError) setError(firstError);
+  }, []);
+  /** 選んだ参照資料。タスクを作るまでは送れないので、追加のときだけ溜めておく */
+  const [picked, setPicked] = useState<{ key: string; file: File }[]>([]);
   const set = (change: Partial<Draft>) => {
     setV((now) => ({ ...now, ...change }));
     setError('');
@@ -56,7 +64,7 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
   /** セッションが始まったら、種類は変えられない */
   const kindFixed = !!session && !isUnsent(session);
 
-  const submit = async (save: (input: Omit<TaskInput, 'sessionId'>) => Promise<Result>, done = nav.close) => {
+  const submit = async <R extends Result>(save: (input: Omit<TaskInput, 'sessionId'>) => Promise<R>, done: (res: Extract<R, { ok: true }>) => void = nav.close) => {
     // 片方の日付だけなら、1日のタスクにする
     const check = validateTaskInput({ ...v, startDate: v.startDate ?? v.endDate, endDate: v.endDate ?? v.startDate }, false);
     if (!check.ok) return setError(check.error);
@@ -64,9 +72,40 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
     const { sessionId: _none, ...input } = check.value as TaskInput;
     const res = await untilClosed(save(input));
     if (!res) return;
-    if (res.ok) return done();
+    if (res.ok) return done(res as Extract<R, { ok: true }>);
     fail(res.error, false);
   };
+  const addFiles = async (files: File[]) => {
+    setError('');
+    if (task) {
+      setBusy(true);
+      const res = await untilClosed(actions.addTaskFiles(task.id, files));
+      if (!res) return;
+      setBusy(false);
+      if (!res.ok) setError(res.error);
+      return;
+    }
+    const errors: string[] = [];
+    const ok = files.filter((f) => {
+      const check = checkTaskFile(f.name, f.size);
+      if (!check.ok) errors.push(`「${f.name}」：${check.error}`);
+      return check.ok;
+    });
+    const room = TASK_FILES_MAX - picked.length;
+    if (ok.length > room) errors.push(`参照資料は1つのタスクに${TASK_FILES_MAX}個までです`);
+    setPicked([...picked, ...ok.slice(0, room).map((file) => ({ key: crypto.randomUUID(), file }))]);
+    if (errors.length) setError(errors.join('\n'));
+  };
+  const removeFile = async (taskId: string, fileId: string) => {
+    setBusy(true);
+    const res = await untilClosed(actions.deleteTaskFile(taskId, fileId));
+    if (!res) return;
+    setBusy(false);
+    setError(res.ok ? '' : res.error);
+  };
+  const fileRows: FileRow[] = task
+    ? task.files.map((f) => ({ key: f.id, name: f.name, size: f.size, href: taskFileUrl(task.id, f), remove: () => void removeFile(task.id, f.id) }))
+    : picked.map(({ key, file }) => ({ key, name: file.name, size: file.size, remove: () => setPicked((now) => now.filter((p) => p.key !== key)) }));
   const dateField = (label: string, key: 'startDate' | 'endDate') => (
     <label className="dfield">
       <span className="dfieldname">{label}</span>
@@ -82,7 +121,21 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void submit((input) => (task ? actions.updateTask(task.id, input) : actions.createTask({ ...input, sessionId: null })));
+          if (task) return void submit((input) => actions.updateTask(task.id, input));
+          void submit(
+            (input) => actions.createTask({ ...input, sessionId: null }, picked.map((p) => p.file)),
+            // 送れなかった資料があれば、できたタスクの編集画面で知らせる（選び直せる）
+            ({ taskId, fileError }) => (fileError ? nav.go({ kind: 'taskForm', taskId, error: fileError }) : nav.close()),
+          );
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          const files = [...e.dataTransfer.files];
+          if (!files.length) return;
+          e.preventDefault(); // 止めないと、画面がそのファイルに移ってしまう
+          if (!busy) void addFiles(files);
         }}
       >
         {task && action ? (
@@ -122,12 +175,18 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
         </fieldset>
         <label className="dfield">
           <span className="dfieldname">手順</span>
-          <textarea className="dinput" rows={6} maxLength={TASK_STEPS_MAX} placeholder={'1. …\n2. …\n（おおまかで大丈夫です。「手順を作成」で Claude が具体化します）'} value={v.steps} disabled={busy} onChange={(e) => set({ steps: e.target.value })} />
+          <textarea className="dinput" rows={6} maxLength={TASK_STEPS_MAX} placeholder={'1. …\n2. …\n（おおまかで大丈夫です。バックログのタスクは「手順を作成」で Claude が具体化します）'} value={v.steps} disabled={busy} onChange={(e) => set({ steps: e.target.value })} />
         </label>
         <label className="dfield">
           <span className="dfieldname">参照URL</span>
           <input className="dinput" type="url" autoComplete="off" placeholder="https://" maxLength={TASK_URL_MAX} value={v.refUrl} disabled={busy} onChange={(e) => set({ refUrl: e.target.value })} />
         </label>
+        <TaskFiles
+          rows={fileRows}
+          busy={busy}
+          note={TASK_KIND_LOOK[v.kind].session === 'code' ? 'Code には保存場所を伝えます。' : `${TASK_KIND_LOOK[v.kind].sessionLabel} には自動で渡せないので、送信するときに添付してください。`}
+          onPick={(files) => void addFiles(files)}
+        />
         <div className="tkpair">
           <label className="dfield">
             <span className="dfieldname">発生した会議</span>
@@ -162,7 +221,7 @@ function DeleteTask({ nav, task }: { nav: Nav; task: Task }) {
   return (
     <>
       <DialogHeader title="タスクを削除" onClose={nav.close} titleId={TITLE_ID} />
-      <p className="dlead">タスク「{task.title}」を削除します。この操作は元に戻せません。Claude Desktop のセッションは残ります。</p>
+      <p className="dlead">タスク「{task.title}」を削除します。この操作は元に戻せません。{task.files.length ? '参照資料も消えます。' : ''}Claude Desktop のセッションは残ります。</p>
       <ErrorLine error={error} />
       <ConfirmFooter backLabel="キャンセル" onBack={nav.close} onOk={() => actions.deleteTask(task.id)} onError={setError} onDone={nav.close} />
     </>
