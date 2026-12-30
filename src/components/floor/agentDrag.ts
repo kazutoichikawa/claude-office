@@ -1,5 +1,5 @@
-import { bus } from '../../core/EventBus';
-import type { OfficeScene } from '../../game/scenes/OfficeScene';
+import { bus } from '@/core/EventBus';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
 
 /** これだけ動かしたらドラッグ（それまでに離せばクリック） */
 const DRAG_FROM = 5;

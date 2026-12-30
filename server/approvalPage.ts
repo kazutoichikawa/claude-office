@@ -1,5 +1,5 @@
-import type { FlowRun } from '../src/domain/flow';
-import type { Session } from '../src/domain/types';
+import type { FlowRun } from '@/domain/flow';
+import type { Session } from '@/domain/types';
 
 const ENTITY: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c] ?? c);

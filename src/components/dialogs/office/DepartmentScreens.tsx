@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useApp } from '../../../app/AppContext';
-import type { ZoneLayout } from '../../../game/world/officeLayout';
-import { DEPARTMENT_NAME_MAX, validateDepartmentName } from '../../../domain/rules';
-import { useUntilClosed } from '../Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, UrlForm, useFieldForm, type Nav } from '../parts';
+import { useApp } from '@/app/AppContext';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import { DEPARTMENT_NAME_MAX, validateDepartmentName } from '@/domain/rules';
+import { useUntilClosed } from '@/components/dialogs/Modal';
+import { ConfirmFooter, DialogHeader, ErrorLine, UrlForm, useFieldForm, type Nav } from '@/components/dialogs/parts';
 
 /** 部署の追加 */
 export function CreateDepartment({ nav }: { nav: Nav }) {

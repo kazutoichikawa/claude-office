@@ -1,6 +1,6 @@
-import type { HookCandidate } from '../domain/sessionState';
-import type { NewSessionKind } from '../domain/types';
-import type { DepartmentFlow, FlowRun, StepMode } from '../domain/flow';
+import type { HookCandidate } from '@/domain/sessionState';
+import type { NewSessionKind } from '@/domain/types';
+import type { DepartmentFlow, FlowRun, StepMode } from '@/domain/flow';
 
 /** 部署のフローと、編集に要る情報（フローに入れられるセッション・動かし方・Webhook の URL・通知の設定） */
 export type FlowInfo = DepartmentFlow & {
@@ -9,10 +9,10 @@ export type FlowInfo = DepartmentFlow & {
   webhooks: Record<string, string>;
   notify: boolean;
 };
-import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '../domain/types';
-import { parseClaudeUrl, randomClaudeColor } from '../domain/rules';
-import { SCENARIOS } from '../domain/scenarios';
-import { DEPARTMENTS, SESSIONS } from '../domain/seedData';
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '@/domain/types';
+import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
+import { SCENARIOS } from '@/domain/scenarios';
+import { DEPARTMENTS, SESSIONS } from '@/domain/seedData';
 
 /**
  * アプリが表示するデータの取得口。

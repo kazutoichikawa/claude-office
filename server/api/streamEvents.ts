@@ -1,6 +1,6 @@
 import type { RouterContext } from '@koa/router';
-import { subscribe, type LiveEvent } from '../lib/liveEvents';
-import { getUnread } from '../lib/unread';
+import { subscribe, type LiveEvent } from '@server/lib/liveEvents';
+import { getUnread } from '@server/lib/unread';
 
 const PING_INTERVAL_MS = 25_000;
 

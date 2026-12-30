@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextSelection, switchStep } from './sessionSwitch';
+import { nextSelection, switchStep } from '@/domain/sessionSwitch';
 
 const press = (key: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods,

@@ -1,9 +1,9 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError, sendJson } from '../../lib/http';
-import type { NewSessionKind, SessionStatus } from '../../../src/domain/types';
-import { CLAUDE_COLORS, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName } from '../../../src/domain/rules';
-import { createLinkToken } from '../../../src/domain/sessionState';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError, sendJson } from '@server/lib/http';
+import type { NewSessionKind, SessionStatus } from '@/domain/types';
+import { CLAUDE_COLORS, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName } from '@/domain/rules';
+import { createLinkToken } from '@/domain/sessionState';
 
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];
 const KINDS: NewSessionKind[] = ['code', 'chat', 'cowork'];

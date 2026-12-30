@@ -10,7 +10,20 @@
 		"enabled": true,
 		"domains": { "react": "recommended" },
 		"rules": {
-			"preset": "recommended"
+			"preset": "recommended",
+			"style": {
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"patterns": [
+							{
+								"group": ["./**", "../**", ".", ".."],
+								"message": "相対パスでは読み込まず、@/（src）か @server/（server）から書く"
+							}
+						]
+					}
+				}
+			}
 		}
 	}
 }

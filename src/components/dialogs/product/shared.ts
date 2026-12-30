@@ -1,6 +1,6 @@
-import type { LedgerKind } from '../../../domain/types';
-import type { ReturnTarget } from '../../../app/store';
-import type { Nav } from '../parts';
+import type { LedgerKind } from '@/domain/types';
+import type { ReturnTarget } from '@/app/store';
+import type { Nav } from '@/components/dialogs/parts';
 
 export const KIND: Record<LedgerKind, { name: string; item: '費用項目' | '売上項目' }> = {
   costs: { name: '費用', item: '費用項目' },

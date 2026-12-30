@@ -1,5 +1,5 @@
 import type { RouterContext } from '@koa/router';
-import { pool } from '../db/client';
+import { pool } from '@server/db/client';
 
 /** GET /api/health — DB 接続確認 */
 export async function getHealth(ctx: RouterContext): Promise<void> {

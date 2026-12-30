@@ -1,12 +1,12 @@
-import * as repo from '../repository';
-import { publish } from './liveEvents';
-import { listHookLogs, markHookLinked } from './hookLog';
-import { readDesktopQueries } from './desktopCache';
-import { listDesktopSessions } from './desktopSession';
-import { bareId, itemsFromCache, missingItems } from '../../src/domain/desktopSync';
-import { autoSessionTitle } from '../../src/domain/sessionState';
-import { randomClaudeColor } from '../../src/domain/rules';
-import type { Session } from '../../src/domain/types';
+import * as repo from '@server/repository';
+import { publish } from '@server/lib/liveEvents';
+import { listHookLogs, markHookLinked } from '@server/lib/hookLog';
+import { readDesktopQueries } from '@server/lib/desktopCache';
+import { listDesktopSessions } from '@server/lib/desktopSession';
+import { bareId, itemsFromCache, missingItems } from '@/domain/desktopSync';
+import { autoSessionTitle } from '@/domain/sessionState';
+import { randomClaudeColor } from '@/domain/rules';
+import type { Session } from '@/domain/types';
 
 export interface SyncResult {
   added: Session[];

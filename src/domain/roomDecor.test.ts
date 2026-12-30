@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRONT_DECOR, roomDecor, SIDE_DECOR } from './roomDecor';
+import { FRONT_DECOR, roomDecor, SIDE_DECOR } from '@/domain/roomDecor';
 
 const SIZE: Record<string, readonly [number, number]> = { ...SIDE_DECOR, ...FRONT_DECOR };
 const ids = Array.from({ length: 200 }, (_, i) => `dept-${i}`);

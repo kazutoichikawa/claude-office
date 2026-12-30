@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { OfficeScene, type OfficeSceneData } from './scenes/OfficeScene';
-import type { WorldLayout } from './world/officeLayout';
+import { OfficeScene, type OfficeSceneData } from '@/game/scenes/OfficeScene';
+import type { WorldLayout } from '@/game/world/officeLayout';
 
 /** Phaser を起動し、OfficeScene の準備ができたら resolve する */
 export function createGame(parent: HTMLElement, world: WorldLayout): Promise<OfficeScene> {

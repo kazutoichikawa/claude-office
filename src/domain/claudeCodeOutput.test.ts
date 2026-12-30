@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastAssistantText, parseResultLine } from './claudeCodeOutput';
+import { lastAssistantText, parseResultLine } from '@/domain/claudeCodeOutput';
 
 test('parseResultLine picks the result message from stream-json output', () => {
   assert.equal(parseResultLine('{"type":"assistant","message":{}}'), null);

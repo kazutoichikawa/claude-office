@@ -1,6 +1,6 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { sendError } from '../../lib/http';
+import * as repo from '@server/repository';
+import { sendError } from '@server/lib/http';
 
 /** DELETE /api/sessions/:id — セッション削除 */
 export async function deleteSession(ctx: RouterContext): Promise<void> {

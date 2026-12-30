@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { db, pool, redactedUrl } from './db/client';
-import { departments, scenarios, sessions } from './db/schema';
-import { DEPARTMENTS, SESSIONS } from '../src/domain/seedData';
-import { SCENARIOS } from '../src/domain/scenarios';
+import { db, pool, redactedUrl } from '@server/db/client';
+import { departments, scenarios, sessions } from '@server/db/schema';
+import { DEPARTMENTS, SESSIONS } from '@/domain/seedData';
+import { SCENARIOS } from '@/domain/scenarios';
 
 /** 初期データを投入（既存行は上書き）。何度流しても同じ状態になる */
 await db.transaction(async (tx) => {

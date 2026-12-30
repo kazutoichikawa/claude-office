@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newestUnread, unreadOf, updatesFromCache } from './unread';
+import { newestUnread, unreadOf, updatesFromCache } from '@/domain/unread';
 
 const CHAT = '11111111-2222-3333-4444-555555555555';
 const q = (name: string, data: unknown) => ({ queryKey: [name], state: { data } });

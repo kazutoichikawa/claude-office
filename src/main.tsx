@@ -1,8 +1,8 @@
-import './style.css';
+import '@/style.css';
 import { createRoot } from 'react-dom/client';
-import { loadData } from './services/dataSource';
-import { AppProvider } from './app/AppContext';
-import { App } from './components/App';
+import { loadData } from '@/services/dataSource';
+import { AppProvider } from '@/app/AppContext';
+import { App } from '@/components/App';
 
 // StrictMode は使わない（開発時に effect が2回走り、Phaser・SSE・トーストが二重になる）
 async function main(): Promise<void> {

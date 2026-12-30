@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError, sendJson } from '../../lib/http';
-import type { LedgerKind, ProductInput } from '../../../src/domain/types';
-import { validateLedgerInput, validateProductInput } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError, sendJson } from '@server/lib/http';
+import type { LedgerKind, ProductInput } from '@/domain/types';
+import { validateLedgerInput, validateProductInput } from '@/domain/rules';
 
 const DUPLICATE_PRODUCT = 'この部署には同じ名前のプロダクトがあります';
 

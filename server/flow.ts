@@ -4,9 +4,9 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as repo from './repository';
-import { buildStepPrompt, detectSkillUse, outputDirName, stepMode, type FlowRun, type FlowTrigger } from '../src/domain/flow';
-import { lastAssistantText, parseResultLine, type StepResult } from '../src/domain/claudeCodeOutput';
+import * as repo from '@server/repository';
+import { buildStepPrompt, detectSkillUse, outputDirName, stepMode, type FlowRun, type FlowTrigger } from '@/domain/flow';
+import { lastAssistantText, parseResultLine, type StepResult } from '@/domain/claudeCodeOutput';
 
 /** アプリのフォルダ（outputs/ をここに作る） */
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

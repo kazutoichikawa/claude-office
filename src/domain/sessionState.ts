@@ -1,5 +1,5 @@
-import type { AgentState, NewSessionKind, SessionStatus } from './types';
-import { CLAUDE_NAME_MAX, toClaudeDesktopUrl } from './rules';
+import type { AgentState, NewSessionKind, SessionStatus } from '@/domain/types';
+import { CLAUDE_NAME_MAX, toClaudeDesktopUrl } from '@/domain/rules';
 
 /** Claude Code のフックから届く JSON（使う項目だけ） */
 export interface HookInput {

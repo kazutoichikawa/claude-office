@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../repository';
-import { getUnread } from '../lib/unread';
-import { petItems } from '../../src/domain/petItems';
+import * as repo from '@server/repository';
+import { getUnread } from '@server/lib/unread';
+import { petItems } from '@/domain/petItems';
 
 /** GET /api/attention — 画面の下を歩く Claude くんのまわりに出す吹き出し。{ items }（対応が要るもの、未読の順） */
 export async function getAttention(ctx: RouterContext): Promise<void> {

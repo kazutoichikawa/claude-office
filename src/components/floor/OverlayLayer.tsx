@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
-import type { Agent } from '../../game/objects/Agent';
-import type { OfficeScene } from '../../game/scenes/OfficeScene';
-import { FURNITURE_RECT, LOBBY_ID } from '../../game/world/officeLayout';
-import { useApp, useWorld } from '../../app/AppContext';
-import { useAgentsVersion, type EmoteTarget } from '../../app/useOfficeScene';
-import { pixelMark } from './pixelMarks';
+import type { Agent } from '@/game/objects/Agent';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
+import { FURNITURE_RECT, LOBBY_ID } from '@/game/world/officeLayout';
+import { useApp, useWorld } from '@/app/AppContext';
+import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
+import { pixelMark } from '@/components/floor/pixelMarks';
 
 type Variant = 'alert' | undefined;
 

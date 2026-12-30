@@ -1,9 +1,9 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { flows } from '../../lib/flowRunner';
-import { ntfyConfigured } from '../../notify';
-import { stepMode } from '../../../src/domain/flow';
-import { flowSessionsOf } from './flowSessions';
+import * as repo from '@server/repository';
+import { flows } from '@server/lib/flowRunner';
+import { ntfyConfigured } from '@server/notify';
+import { stepMode } from '@/domain/flow';
+import { flowSessionsOf } from '@server/api/flow/flowSessions';
 
 /**
  * GET /api/departments/:id/flow — 部署のフロー。

@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import v8 from 'node:v8';
-import type { CachedQuery } from '../../src/domain/desktopSync';
+import type { CachedQuery } from '@/domain/desktopSync';
 
 /**
  * Claude Desktop の画面（claude.ai）が IndexedDB に残しているキャッシュを読む。チャットや Cowork の一覧が入っている。

@@ -1,6 +1,6 @@
 import type { RouterContext } from '@koa/router';
-import { readRawText, sendError, sendJson } from '../lib/http';
-import { flows } from '../lib/flowRunner';
+import { readRawText, sendError, sendJson } from '@server/lib/http';
+import { flows } from '@server/lib/flowRunner';
 
 /**
  * POST /api/flow/hook/:token — 工程の完了を知らせる Webhook（同じ Wi-Fi のセッションから叩く）。

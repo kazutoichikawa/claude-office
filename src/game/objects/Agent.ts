@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { botTexKey, type Outfit } from '../world/sprites';
-import { createAgentFx, FURNITURE_RECT, type AgentFx, type Box } from '../world/officeLayout';
+import { botTexKey, type Outfit } from '@/game/world/sprites';
+import { createAgentFx, FURNITURE_RECT, type AgentFx, type Box } from '@/game/world/officeLayout';
 
 /**
  * 仕草。still=歩き回る / raise=立ち止まって跳ねる（承認待ち）/ ponder=立ち止まってゆっくり上下（回答待ち）

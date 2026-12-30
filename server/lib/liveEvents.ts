@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
-import type { Session, SessionStatus } from '../../src/domain/types';
-import type { FlowRun } from '../../src/domain/flow';
-import type { UnreadMap } from '../../src/domain/unread';
+import type { Session, SessionStatus } from '@/domain/types';
+import type { FlowRun } from '@/domain/flow';
+import type { UnreadMap } from '@/domain/unread';
 
 /** 画面へのお知らせ（Server-Sent Events で配る） */
 export type LiveEvent =

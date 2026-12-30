@@ -1,9 +1,9 @@
-import { K } from './sprites';
-import { FURNITURE_RECT, RH, RW, type ZoneLayout } from './officeLayout';
-import { drawDecor } from './furniture';
-import { fillRect, hex, type G } from './paint';
-import { roomDecor, type RoomDecor } from '../../domain/roomDecor';
-import type { Agent } from '../objects/Agent';
+import { K } from '@/game/world/sprites';
+import { FURNITURE_RECT, RH, RW, type ZoneLayout } from '@/game/world/officeLayout';
+import { drawDecor } from '@/game/world/furniture';
+import { fillRect, hex, type G } from '@/game/world/paint';
+import { roomDecor, type RoomDecor } from '@/domain/roomDecor';
+import type { Agent } from '@/game/objects/Agent';
 
 const BOOKS = ['#d9534f', '#4aa3df', '#f2b84b', '#4fbf8f', '#b06fd8', '#e8ecf5'];
 const CHECK: [number, number][] = [[0, 1], [1, 2], [2, 1], [3, 0]];

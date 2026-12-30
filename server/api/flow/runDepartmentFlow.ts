@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { sendError, sendJson } from '../../lib/http';
-import { flows } from '../../lib/flowRunner';
-import { startNodes } from '../../../src/domain/flow';
+import * as repo from '@server/repository';
+import { sendError, sendJson } from '@server/lib/http';
+import { flows } from '@server/lib/flowRunner';
+import { startNodes } from '@/domain/flow';
 
 /** POST /api/departments/:id/flow/run — フローを実行（入ってくる矢印の無い工程をすべて始める） */
 export async function runDepartmentFlow(ctx: RouterContext): Promise<void> {

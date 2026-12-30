@@ -1,7 +1,7 @@
 import { Router } from '@koa/router';
-import { receiveClaudeCodeHook } from '../webhooks/receiveClaudeCodeHook';
-import { receiveFlowHook } from '../webhooks/receiveFlowHook';
-import { handleApprovalAction, showApprovalPage } from '../webhooks/approval';
+import { receiveClaudeCodeHook } from '@server/webhooks/receiveClaudeCodeHook';
+import { receiveFlowHook } from '@server/webhooks/receiveFlowHook';
+import { handleApprovalAction, showApprovalPage } from '@server/webhooks/approval';
 
 /** 外部（Claude Code のフック・フローの工程のセッション・スマホの承認ページ）から呼ばれる Webhook */
 export const webhookRouter = new Router();

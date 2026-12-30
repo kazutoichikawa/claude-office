@@ -1,4 +1,4 @@
-import type { NewSessionKind } from './types';
+import type { NewSessionKind } from '@/domain/types';
 
 /** Claude Desktop の一覧にあったセッション1つ（このアプリに足すのに使う項目だけ） */
 export interface DesktopItem {

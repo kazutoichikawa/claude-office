@@ -1,6 +1,6 @@
 import { Router } from '@koa/router';
-import { apiRouter } from './routes/api_router';
-import { webhookRouter } from './routes/webhook_router';
+import { apiRouter } from '@server/routes/api_router';
+import { webhookRouter } from '@server/routes/webhook_router';
 
 /** 親ルーター。/api の下に API と Webhook をまとめる */
 export const router = new Router({ prefix: '/api' });

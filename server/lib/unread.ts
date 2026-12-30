@@ -3,11 +3,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import * as repo from '../repository';
-import { readDesktopQueries } from './desktopCache';
-import { listCodeUpdates } from './desktopSession';
-import { publish } from './liveEvents';
-import { unreadOf, updatesFromCache, type UnreadMap } from '../../src/domain/unread';
+import * as repo from '@server/repository';
+import { readDesktopQueries } from '@server/lib/desktopCache';
+import { listCodeUpdates } from '@server/lib/desktopSession';
+import { publish } from '@server/lib/liveEvents';
+import { unreadOf, updatesFromCache, type UnreadMap } from '@/domain/unread';
 
 /**
  * まだ読んでいない返答。Claude Desktop の記録（見た時刻・未読フラグ）から決めるので、Desktop で直接読んでも消える。

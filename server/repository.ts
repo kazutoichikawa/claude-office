@@ -1,10 +1,10 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
-import { idFromUrl } from '../src/domain/desktopSync';
-import { cellOf } from '../src/domain/rules';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
-import { db } from './db/client';
-import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from './db/schema';
-import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '../src/domain/flow';
+import { idFromUrl } from '@/domain/desktopSync';
+import { cellOf } from '@/domain/rules';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '@/domain/types';
+import { db } from '@server/db/client';
+import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from '@server/db/schema';
+import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '@/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
 

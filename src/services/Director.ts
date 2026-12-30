@@ -1,8 +1,8 @@
-import type { AgentState, Scenario } from '../domain/types';
-import type { Agent, Pose } from '../game/objects/Agent';
-import type { OfficeScene } from '../game/scenes/OfficeScene';
-import { ACT_FURNITURE } from '../game/world/officeLayout';
-import { STATE_LOOK } from '../domain/sessionState';
+import type { AgentState, Scenario } from '@/domain/types';
+import type { Agent, Pose } from '@/game/objects/Agent';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
+import { ACT_FURNITURE } from '@/game/world/officeLayout';
+import { STATE_LOOK } from '@/domain/sessionState';
 
 /** Director が UI に伝える内容 */
 export interface DirectorView {

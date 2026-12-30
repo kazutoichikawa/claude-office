@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useApp, useWorld } from '../../app/AppContext';
-import type { DialogState, ReturnTarget } from '../../app/store';
-import type { ZoneLayout } from '../../game/world/officeLayout';
-import { Modal } from './Modal';
-import { DeleteLedgerRow, Ledger, LedgerRowForm } from './product/LedgerScreens';
-import { DeleteProduct, ProductDetail, ProductForm } from './product/ProductScreens';
-import type { Product } from '../../domain/types';
-import type { ProductNav } from './product/shared';
+import { useApp, useWorld } from '@/app/AppContext';
+import type { DialogState, ReturnTarget } from '@/app/store';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import { Modal } from '@/components/dialogs/Modal';
+import { DeleteLedgerRow, Ledger, LedgerRowForm } from '@/components/dialogs/product/LedgerScreens';
+import { DeleteProduct, ProductDetail, ProductForm } from '@/components/dialogs/product/ProductScreens';
+import type { Product } from '@/domain/types';
+import type { ProductNav } from '@/components/dialogs/product/shared';
 
 type ProductDialogState = Extract<
   DialogState,

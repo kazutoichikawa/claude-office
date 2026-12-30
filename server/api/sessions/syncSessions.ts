@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import { checkDesktopRemoved } from '../../lib/desktopRemoved';
-import { readJsonBody } from '../../lib/http';
-import { syncDesktop } from '../../lib/syncDesktop';
+import { checkDesktopRemoved } from '@server/lib/desktopRemoved';
+import { readJsonBody } from '@server/lib/http';
+import { syncDesktop } from '@server/lib/syncDesktop';
 
 /**
  * POST /api/sessions/sync — Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。{ added, listRead } を返す。

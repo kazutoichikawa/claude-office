@@ -1,7 +1,7 @@
-import { M, RH, RW, type WorldLayout } from './officeLayout';
-import { DepartmentRoom } from './DepartmentRoom';
-import { fillRect, hex, type G } from './paint';
-import type { Agent } from '../objects/Agent';
+import { M, RH, RW, type WorldLayout } from '@/game/world/officeLayout';
+import { DepartmentRoom } from '@/game/world/DepartmentRoom';
+import { fillRect, hex, type G } from '@/game/world/paint';
+import type { Agent } from '@/game/objects/Agent';
 
 /** フローの矢印（Claude から Claude へ）。active=矢印の先が実行中 */
 export interface FlowLink {

@@ -1,8 +1,8 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { petItems } from './petItems';
-import type { Session, SessionStatus } from './types';
+import { petItems } from '@/domain/petItems';
+import type { Session, SessionStatus } from '@/domain/types';
 
 const code = (id: string, status: SessionStatus): Session =>
   ({ id, title: id, color: '#fff', departmentId: null, status, url: `https://claude.ai/code/${id}`, claudeCodeConnected: true });

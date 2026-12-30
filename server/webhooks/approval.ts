@@ -1,10 +1,10 @@
 import type { RouterContext } from '@koa/router';
 import { execFile } from 'node:child_process';
-import * as repo from '../repository';
-import { readRawText, sendError, sendHtml, sendJson } from '../lib/http';
-import { flows } from '../lib/flowRunner';
-import { approvalPage, messagePage } from '../approvalPage';
-import { desktopOpenUrl } from '../../src/domain/sessionState';
+import * as repo from '@server/repository';
+import { readRawText, sendError, sendHtml, sendJson } from '@server/lib/http';
+import { flows } from '@server/lib/flowRunner';
+import { approvalPage, messagePage } from '@server/approvalPage';
+import { desktopOpenUrl } from '@/domain/sessionState';
 
 /** GET /api/flow/approve/:token — 承認ページ（スマホ向けの HTML。推測できないトークン付きの URL だけ） */
 export async function showApprovalPage(ctx: RouterContext): Promise<void> {

@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { validateDepartmentName } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { validateDepartmentName } from '@/domain/rules';
 
 /** PATCH /api/departments/:id — 部署名の変更 { name } */
 export async function renameDepartment(ctx: RouterContext): Promise<void> {

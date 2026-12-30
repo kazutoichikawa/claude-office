@@ -1,6 +1,6 @@
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { DATABASE_URL, db, pool, redactedUrl } from './db/client';
+import { DATABASE_URL, db, pool, redactedUrl } from '@server/db/client';
 
 /** 接続先 DB が無ければ作る（同じサーバーの postgres DB に繋いで CREATE DATABASE） */
 async function ensureDatabase(): Promise<void> {

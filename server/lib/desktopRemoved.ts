@@ -2,12 +2,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
-import * as repo from '../repository';
-import { readDesktopQueries } from './desktopCache';
-import { listCodeRecordIds } from './desktopSession';
-import { publish } from './liveEvents';
-import { goneIds, listsFromCache, type SeenMap } from '../../src/domain/desktopRemoved';
-import type { Session } from '../../src/domain/types';
+import * as repo from '@server/repository';
+import { readDesktopQueries } from '@server/lib/desktopCache';
+import { listCodeRecordIds } from '@server/lib/desktopSession';
+import { publish } from '@server/lib/liveEvents';
+import { goneIds, listsFromCache, type SeenMap } from '@/domain/desktopRemoved';
+import type { Session } from '@/domain/types';
 
 /**
  * Claude Desktop で消したセッションを、オフィスからも外す。外すのはオフィスを開いたときだけ。

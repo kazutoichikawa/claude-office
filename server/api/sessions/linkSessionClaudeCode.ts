@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { publish } from '../../lib/liveEvents';
-import { listHookCandidates, markHookLinked } from '../../lib/hookLog';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { publish } from '@server/lib/liveEvents';
+import { listHookCandidates, markHookLinked } from '@server/lib/hookLog';
 
 /**
  * PUT /api/sessions/:id/claude-code — Claude Code のセッションと連携 { claudeCodeSessionId }（フックの session_id）。null で解除。

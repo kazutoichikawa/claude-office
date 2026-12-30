@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useApp } from '../../../app/AppContext';
-import type { ZoneLayout } from '../../../game/world/officeLayout';
-import { CLAUDE_NAME_MAX, SEATS_PER_DEPARTMENT, validateClaudeName } from '../../../domain/rules';
-import { claudeCodeOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
-import { useUntilClosed } from '../Modal';
-import type { Result } from '../../../app/actions';
-import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '../parts';
+import { useApp } from '@/app/AppContext';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import { CLAUDE_NAME_MAX, SEATS_PER_DEPARTMENT, validateClaudeName } from '@/domain/rules';
+import { claudeCodeOpenUrl, STATE_LOOK, type HookCandidate } from '@/domain/sessionState';
+import { useUntilClosed } from '@/components/dialogs/Modal';
+import type { Result } from '@/app/actions';
+import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '@/components/dialogs/parts';
 
 interface AgentScreenProps {
   nav: Nav;

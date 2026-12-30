@@ -1,9 +1,9 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { DesktopItem } from '../../src/domain/desktopSync';
-import type { DesktopUpdate } from '../../src/domain/unread';
-import { claudeCodeOpenUrl, isDesktopSessionId } from '../../src/domain/sessionState';
+import type { DesktopItem } from '@/domain/desktopSync';
+import type { DesktopUpdate } from '@/domain/unread';
+import { claudeCodeOpenUrl, isDesktopSessionId } from '@/domain/sessionState';
 
 /**
  * Claude Desktop がこの Mac に保存している Code のセッションの記録（…/claude-code-sessions/<a>/<b>/local_….json）。

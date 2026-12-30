@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { validateClaudeName } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { validateClaudeName } from '@/domain/rules';
 
 /** PATCH /api/sessions/:id — Claude の名前の変更 { title } */
 export async function renameSession(ctx: RouterContext): Promise<void> {

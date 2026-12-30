@@ -1,5 +1,5 @@
-import * as repo from '../../repository';
-import { stepMode } from '../../../src/domain/flow';
+import * as repo from '@server/repository';
+import { stepMode } from '@/domain/flow';
 
 /** その部署でフローに入れられるセッション（Code は自動、URL のあるセッションは承認で動かす） */
 export const flowSessionsOf = async (departmentId: string) =>

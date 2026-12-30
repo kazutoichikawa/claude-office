@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { useApp } from '../../../app/AppContext';
-import type { ZoneLayout } from '../../../game/world/officeLayout';
-import type { Product, ProductInput } from '../../../domain/types';
+import { useApp } from '@/app/AppContext';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import type { Product, ProductInput } from '@/domain/types';
 import {
   DOC_PATH_MAX,
   docPathLabel,
@@ -10,10 +10,10 @@ import {
   PRODUCT_DESCRIPTION_MAX,
   PRODUCT_NAME_MAX,
   validateProductInput,
-} from '../../../domain/rules';
-import { useUntilClosed } from '../Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, useFocusOnMount, useFieldForm } from '../parts';
-import { KIND, sum, type ProductNav as Nav } from './shared';
+} from '@/domain/rules';
+import { useUntilClosed } from '@/components/dialogs/Modal';
+import { ConfirmFooter, DialogHeader, ErrorLine, useFocusOnMount, useFieldForm } from '@/components/dialogs/parts';
+import { KIND, sum, type ProductNav as Nav } from '@/components/dialogs/product/shared';
 
 const TITLE_ID = 'pdlg-title';
 

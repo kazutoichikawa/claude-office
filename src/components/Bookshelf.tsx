@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { docPathLabel, obsidianFolderUrl } from '../domain/rules';
-import { useApp } from '../app/AppContext';
+import { docPathLabel, obsidianFolderUrl } from '@/domain/rules';
+import { useApp } from '@/app/AppContext';
 
 const GAP = 8;
 

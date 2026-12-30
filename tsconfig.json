@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
+    "paths": { "@/*": ["./src/*"], "@server/*": ["./server/*"] },
     "jsx": "react-jsx",
     "strict": true,
     "noUnusedLocals": true,

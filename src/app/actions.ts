@@ -1,13 +1,13 @@
-import type { CompanyDataSource, FlowInfo } from '../services/dataSource';
-import { isNotFound } from '../services/dataSource';
-import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '../domain/types';
-import type { DepartmentFlow, FlowRun } from '../domain/flow';
-import type { HookCandidate } from '../domain/sessionState';
-import type { UnreadMap } from '../domain/unread';
-import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '../domain/sessionState';
-import { toClaudeDesktopUrl } from '../domain/rules';
-import type { Action, AppState } from './store';
-import { agentIdOf } from './ids';
+import type { CompanyDataSource, FlowInfo } from '@/services/dataSource';
+import { isNotFound } from '@/services/dataSource';
+import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '@/domain/types';
+import type { DepartmentFlow, FlowRun } from '@/domain/flow';
+import type { HookCandidate } from '@/domain/sessionState';
+import type { UnreadMap } from '@/domain/unread';
+import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
+import { toClaudeDesktopUrl } from '@/domain/rules';
+import type { Action, AppState } from '@/app/store';
+import { agentIdOf } from '@/app/ids';
 
 export type Result = { ok: true } | { ok: false; error: string };
 

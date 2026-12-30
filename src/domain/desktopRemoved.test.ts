@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { goneIds, listsFromCache } from './desktopRemoved';
+import { goneIds, listsFromCache } from '@/domain/desktopRemoved';
 
 const list = (key: string, items: Record<string, number>, complete = true) => ({ key, items, complete });
 

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createGame } from '../../game/createGame';
-import type { OfficeScene } from '../../game/scenes/OfficeScene';
-import type { Scenario } from '../../domain/types';
-import { useApp, useWorld } from '../../app/AppContext';
-import { useOfficeScene, type EmoteTarget } from '../../app/useOfficeScene';
-import { OverlayLayer } from './OverlayLayer';
-import { ResizeHandle, useStoredSize } from '../ResizeHandle';
-import { attachAgentDrag } from './agentDrag';
-import { attachScrollControls } from './scrollControls';
+import { createGame } from '@/game/createGame';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
+import type { Scenario } from '@/domain/types';
+import { useApp, useWorld } from '@/app/AppContext';
+import { useOfficeScene, type EmoteTarget } from '@/app/useOfficeScene';
+import { OverlayLayer } from '@/components/floor/OverlayLayer';
+import { ResizeHandle, useStoredSize } from '@/components/ResizeHandle';
+import { attachAgentDrag } from '@/components/floor/agentDrag';
+import { attachScrollControls } from '@/components/floor/scrollControls';
 
 /** 表示枠の高さの範囲（px） */
 const MIN_HEIGHT = 160;

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { idFromUrl, itemsFromCache, missingItems, type DesktopItem } from './desktopSync';
+import { idFromUrl, itemsFromCache, missingItems, type DesktopItem } from '@/domain/desktopSync';
 
 const NOW = Date.parse('2026-12-30T00:00:00Z');
 const UUID = '11111111-2222-3333-4444-555555555555';

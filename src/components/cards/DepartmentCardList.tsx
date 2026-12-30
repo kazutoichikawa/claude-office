@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { useApp, useWorld } from '../../app/AppContext';
-import { useSeatOrder } from '../../app/useOfficeScene';
-import { DepartmentCard } from './DepartmentCard';
+import { useApp, useWorld } from '@/app/AppContext';
+import { useSeatOrder } from '@/app/useOfficeScene';
+import { DepartmentCard } from '@/components/cards/DepartmentCard';
 
 /**
  * フロアの下に並ぶ部署カードの一覧と、最後の「部署を追加」。

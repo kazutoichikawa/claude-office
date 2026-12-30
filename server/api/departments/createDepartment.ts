@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError, sendJson } from '../../lib/http';
-import { DEPARTMENT_COLORS, nextFreeCell, validateDepartmentName } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError, sendJson } from '@server/lib/http';
+import { DEPARTMENT_COLORS, nextFreeCell, validateDepartmentName } from '@/domain/rules';
 
 /**
  * POST /api/departments — 部署の作成 { name }。

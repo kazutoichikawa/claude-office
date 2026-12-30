@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
-import type { NewSessionKind, ScenarioStep, SessionStatus } from '../../src/domain/types';
-import type { FlowRunStatus, FlowTrigger } from '../../src/domain/flow';
-import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../src/domain/rules';
+import type { NewSessionKind, ScenarioStep, SessionStatus } from '@/domain/types';
+import type { FlowRunStatus, FlowTrigger } from '@/domain/flow';
+import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '@/domain/rules';
 
 /*
  * DB スキーマ（Drizzle）。ここを編集したら `npm run db:generate` でマイグレーションを作り、

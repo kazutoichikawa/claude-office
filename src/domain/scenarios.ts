@@ -1,4 +1,4 @@
-import type { Scenario } from './types';
+import type { Scenario } from '@/domain/types';
 
 /** 台本どおりに動くデモ用シナリオ */
 export const SCENARIOS: Scenario[] = [

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
-import { useApp } from '../../app/AppContext';
-import type { DialogState, ReturnTarget } from '../../app/store';
-import type { SeatedAgent } from '../../app/useOfficeScene';
-import type { ZoneLayout } from '../../game/world/officeLayout';
-import { DEPARTMENT_NAME_MAX, SEATS_PER_DEPARTMENT, validateDepartmentName } from '../../domain/rules';
-import { STATE_LOOK, agentStateOf } from '../../domain/sessionState';
-import { ProductCard } from './ProductCard';
+import { useApp } from '@/app/AppContext';
+import type { DialogState, ReturnTarget } from '@/app/store';
+import type { SeatedAgent } from '@/app/useOfficeScene';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import { DEPARTMENT_NAME_MAX, SEATS_PER_DEPARTMENT, validateDepartmentName } from '@/domain/rules';
+import { STATE_LOOK, agentStateOf } from '@/domain/sessionState';
+import { ProductCard } from '@/components/cards/ProductCard';
 
 export interface DepartmentCardProps {
   zone: ZoneLayout;

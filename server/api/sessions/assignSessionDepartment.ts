@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { publish } from '../../lib/liveEvents';
-import { SEATS_PER_DEPARTMENT } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { publish } from '@server/lib/liveEvents';
+import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 
 /**
  * PUT /api/sessions/:id/department — セッションを部署に入れる・別の部署へ移す { departmentId }。

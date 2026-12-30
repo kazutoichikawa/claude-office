@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import { markRead } from '../../lib/unread';
-import * as repo from '../../repository';
-import { sendError } from '../../lib/http';
+import { markRead } from '@server/lib/unread';
+import * as repo from '@server/repository';
+import { sendError } from '@server/lib/http';
 
 /** POST /api/sessions/:id/read — このアプリから開いたセッションを、読んだことにする */
 export async function markSessionRead(ctx: RouterContext): Promise<void> {

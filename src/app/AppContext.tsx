@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react';
-import type { CompanyDataSource } from '../services/dataSource';
-import type { OfficeScene } from '../game/scenes/OfficeScene';
-import type { Department, Product, Session } from '../domain/types';
-import type { FlowRun } from '../domain/flow';
-import type { UnreadMap } from '../domain/unread';
-import { reducer, initialState, type Action, type AppState } from './store';
-import { computeWorld, type WorldLayout } from '../game/world/officeLayout';
-import { makeActions, makeEventHandlers, type Actions } from './actions';
+import type { CompanyDataSource } from '@/services/dataSource';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
+import type { Department, Product, Session } from '@/domain/types';
+import type { FlowRun } from '@/domain/flow';
+import type { UnreadMap } from '@/domain/unread';
+import { reducer, initialState, type Action, type AppState } from '@/app/store';
+import { computeWorld, type WorldLayout } from '@/game/world/officeLayout';
+import { makeActions, makeEventHandlers, type Actions } from '@/app/actions';
 
 interface AppValue {
   state: AppState;

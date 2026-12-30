@@ -1,4 +1,4 @@
-import { bareId, taskRunOf, listOf, time, type CachedQuery } from './desktopSync';
+import { bareId, taskRunOf, listOf, time, type CachedQuery } from '@/domain/desktopSync';
 
 /** Claude Desktop のセッションに、最後に返答があった時刻と、最後に見た時刻（ミリ秒） */
 export interface DesktopUpdate {

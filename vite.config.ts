@@ -5,6 +5,7 @@ const apiPort = process.env.API_PORT ?? '8787';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: { tsconfigPaths: true }, // @/ は tsconfig.json の paths から
   server: {
     port: 5173,
     open: false,

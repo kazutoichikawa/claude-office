@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useApp } from '../../../app/AppContext';
-import type { ZoneLayout } from '../../../game/world/officeLayout';
-import type { LedgerKind, Product } from '../../../domain/types';
-import { formatYen, LEDGER_ITEM_MAX, validateLedgerInput } from '../../../domain/rules';
-import { useUntilClosed } from '../Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm } from '../parts';
-import { KIND, sum, type ProductNav as Nav } from './shared';
+import { useApp } from '@/app/AppContext';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import type { LedgerKind, Product } from '@/domain/types';
+import { formatYen, LEDGER_ITEM_MAX, validateLedgerInput } from '@/domain/rules';
+import { useUntilClosed } from '@/components/dialogs/Modal';
+import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm } from '@/components/dialogs/parts';
+import { KIND, sum, type ProductNav as Nav } from '@/components/dialogs/product/shared';
 
 const TITLE_ID = 'pdlg-title';
 

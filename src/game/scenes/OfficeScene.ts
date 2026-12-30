@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import { Agent, type AgentOptions } from '../objects/Agent';
-import { Chats } from './Chats';
-import { Floor, type FlowLink } from '../world/Floor';
-import { LOBBY_ID, lobbyCells, RH, roomWalk, RW, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
-import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
-import { SEATS_PER_DEPARTMENT } from '../../domain/rules';
-import type { SessionKind } from '../../domain/sessionState';
-import { bus } from '../../core/EventBus';
+import { Agent, type AgentOptions } from '@/game/objects/Agent';
+import { Chats } from '@/game/scenes/Chats';
+import { Floor, type FlowLink } from '@/game/world/Floor';
+import { LOBBY_ID, lobbyCells, RH, roomWalk, RW, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
+import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
+import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
+import type { SessionKind } from '@/domain/sessionState';
+import { bus } from '@/core/EventBus';
 
 export interface OfficeSceneData {
   world: WorldLayout;

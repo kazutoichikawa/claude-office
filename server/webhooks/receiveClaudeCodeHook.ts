@@ -1,11 +1,11 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../repository';
-import { readJsonBody, sendJson } from '../lib/http';
-import { logHook } from '../lib/hookLog';
-import { publish } from '../lib/liveEvents';
-import { flows, seenSkills } from '../lib/flowRunner';
-import { detectSkillUse } from '../../src/domain/flow';
-import { claudeCodeOpenUrl, findLinkToken, isDesktopSessionId, stateFromHook, type HookInput } from '../../src/domain/sessionState';
+import * as repo from '@server/repository';
+import { readJsonBody, sendJson } from '@server/lib/http';
+import { logHook } from '@server/lib/hookLog';
+import { publish } from '@server/lib/liveEvents';
+import { flows, seenSkills } from '@server/lib/flowRunner';
+import { detectSkillUse } from '@/domain/flow';
+import { claudeCodeOpenUrl, findLinkToken, isDesktopSessionId, stateFromHook, type HookInput } from '@/domain/sessionState';
 
 type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; tool_input?: unknown; transcript_path?: unknown };
 

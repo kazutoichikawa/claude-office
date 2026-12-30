@@ -1,5 +1,5 @@
-import type { SessionStatus } from '../../src/domain/types';
-import { hookCandidates, type HookCandidate, type HookInput } from '../../src/domain/sessionState';
+import type { SessionStatus } from '@/domain/types';
+import { hookCandidates, type HookCandidate, type HookInput } from '@/domain/sessionState';
 
 /** 直近に届いたフック（デバッグ用。GET /api/hooks/recent で見る） */
 export type HookLog = {

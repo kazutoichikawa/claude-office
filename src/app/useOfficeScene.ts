@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { OfficeScene } from '../game/scenes/OfficeScene';
-import { LOBBY_ID, type WorldLayout } from '../game/world/officeLayout';
-import { Director, type DirectorView } from '../services/Director';
-import { agentStateOf, sessionKindOf } from '../domain/sessionState';
-import type { Department, Scenario, Session } from '../domain/types';
-import { bus } from '../core/EventBus';
-import { useApp, useWorld } from './AppContext';
-import { agentIdOf } from './ids';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
+import { LOBBY_ID, type WorldLayout } from '@/game/world/officeLayout';
+import { Director, type DirectorView } from '@/services/Director';
+import { agentStateOf, sessionKindOf } from '@/domain/sessionState';
+import type { Department, Scenario, Session } from '@/domain/types';
+import { bus } from '@/core/EventBus';
+import { useApp, useWorld } from '@/app/AppContext';
+import { agentIdOf } from '@/app/ids';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
 export type EmoteTarget = Pick<DirectorView, 'emote'>;

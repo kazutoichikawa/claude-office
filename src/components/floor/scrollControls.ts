@@ -1,4 +1,4 @@
-import type { OfficeScene } from '../../game/scenes/OfficeScene';
+import type { OfficeScene } from '@/game/scenes/OfficeScene';
 
 /**
  * オフィスの表示枠を、マウスホイールとトラックパッドで動かす・拡大縮小する。

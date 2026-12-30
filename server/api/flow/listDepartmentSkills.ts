@@ -2,8 +2,8 @@ import type { RouterContext } from '@koa/router';
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { seenSkills } from '../../lib/flowRunner';
-import { codeSessionsOf } from './flowSessions';
+import { seenSkills } from '@server/lib/flowRunner';
+import { codeSessionsOf } from '@server/api/flow/flowSessions';
 
 /** GET /api/departments/:id/skills — スキルの候補：~/.claude/skills、部署のセッションの作業フォルダの .claude/skills、フックで使われたスキル */
 export async function listDepartmentSkills(ctx: RouterContext): Promise<void> {

@@ -1,7 +1,7 @@
-import { floorColumns } from '../domain/rules';
-import type { UnreadMap } from '../domain/unread';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '../domain/types';
-import type { FlowEdge, FlowRun } from '../domain/flow';
+import { floorColumns } from '@/domain/rules';
+import type { UnreadMap } from '@/domain/unread';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '@/domain/types';
+import type { FlowEdge, FlowRun } from '@/domain/flow';
 
 /** 開いているモーダルの画面 */
 export type DialogState =

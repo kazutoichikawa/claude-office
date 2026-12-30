@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { publish } from '../../lib/liveEvents';
-import { parseClaudeUrl } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { publish } from '@server/lib/liveEvents';
+import { parseClaudeUrl } from '@/domain/rules';
 
 /**
  * PUT /api/sessions/:id/claude-session — Claude（chat/cowork）のセッションを紐づけ { url }（https://claude.ai/…）。{ url: null } で解除。

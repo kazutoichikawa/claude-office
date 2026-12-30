@@ -1,5 +1,5 @@
-import type { Agent } from '../objects/Agent';
-import { LOBBY_ID, lobbyWalk, roomWalk, type Box, type WorldLayout } from '../world/officeLayout';
+import type { Agent } from '@/game/objects/Agent';
+import { LOBBY_ID, lobbyWalk, roomWalk, type Box, type WorldLayout } from '@/game/world/officeLayout';
 
 /** 向かい合って立つ間隔（ドット）。会話中の短い名札（style.css の .chat）が重ならない広さ */
 const APART = 34;

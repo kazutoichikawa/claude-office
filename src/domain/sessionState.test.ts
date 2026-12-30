@@ -13,7 +13,7 @@ import {
   newSessionOpenUrl,
   sessionKindOf,
   sessionOpenUrl,
-} from './sessionState';
+} from '@/domain/sessionState';
 
 test('hookCandidates groups recent hooks by Claude Code session, newest first', () => {
   const logs = [

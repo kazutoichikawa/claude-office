@@ -1,4 +1,4 @@
-import type { ActKind, Department, FurnitureKey } from '../../domain/types';
+import type { ActKind, Department, FurnitureKey } from '@/domain/types';
 
 /** 外壁 / 部屋の幅・高さ / 廊下の幅 */
 export const M = 8;

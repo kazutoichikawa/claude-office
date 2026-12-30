@@ -62,6 +62,7 @@ Claude くんが画面の下を歩き、クリックするとオフィスが開�
 - `npm test` で `src/**/*.test.ts` のテスト（Node の組み込みテストランナー + tsx）。
 - `npm run typecheck` で型チェック（`tsconfig.json`＝画面、`server/tsconfig.json`＝サーバー・`src/domain`・`drizzle.config.ts`・`vite.config.ts`）。
 - `npm run lint` で Linter（[Biome](https://biomejs.dev/)、設定は `biome.json`。推奨ルール＋React のルール、整形はしない）。エラーがあると失敗し、警告（`!` の非 null 表明など）は表示だけ。
+  - 相対パスのインポート（`./`・`../`）は禁止。`@/`（＝`src/`）と `@server/`（＝`server/`）から書く。別名は `tsconfig.json` と `server/tsconfig.json` の `paths` で決める。
   - TypeScript 7（Go 版）はプログラムから呼べる API が無く ESLint の typescript-eslint が使えないため、TypeScript に頼らない Biome を使う。
   - 意図的にルールから外す行は `// biome-ignore <ルール>: <理由>` を書く（JSX の中は `{/* biome-ignore … */}`）。
 - `npm run check` で Linter → 型チェック → テストをまとめて実行。

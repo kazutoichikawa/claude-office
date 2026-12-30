@@ -1,4 +1,4 @@
-import { bareId, listOf, time, type CachedQuery } from './desktopSync';
+import { bareId, listOf, time, type CachedQuery } from '@/domain/desktopSync';
 
 /** Claude Desktop の一覧1つに、いま載っているもの */
 export interface DesktopList {

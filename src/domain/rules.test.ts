@@ -16,7 +16,7 @@ import {
   validateDocPath,
   docPathLabel,
   obsidianFolderUrl,
-} from './rules';
+} from '@/domain/rules';
 
 test('validateAmount', () => {
   assert.deepEqual(validateAmount('120000', '金額'), { ok: true, value: 120000 });

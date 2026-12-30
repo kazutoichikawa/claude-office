@@ -1,5 +1,5 @@
-import { useApp } from '../app/AppContext';
-import { useSeatOrder } from '../app/useOfficeScene';
+import { useApp } from '@/app/AppContext';
+import { useSeatOrder } from '@/app/useOfficeScene';
 
 /** ヘッダー：稼働中の Claude の人数 */
 export function Header() {

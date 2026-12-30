@@ -1,5 +1,5 @@
-import type { Department, Session } from './types';
-import { randomClaudeColor } from './rules';
+import type { Department, Session } from '@/domain/types';
+import { randomClaudeColor } from '@/domain/rules';
 
 /*
  * 初期データ。フロントのモック表示と、DB の seed（server/seed.ts）の両方で使う。

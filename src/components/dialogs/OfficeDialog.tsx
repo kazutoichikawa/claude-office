@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useApp, useWorld } from '../../app/AppContext';
-import { agentIdOf } from '../../app/ids';
-import type { DialogState, ReturnTarget } from '../../app/store';
-import type { ZoneLayout } from '../../game/world/officeLayout';
-import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '../../domain/rules';
-import { Modal } from './Modal';
-import type { AgentInfo, Nav } from './parts';
-import { CreateDepartment, DeleteDepartment, ProjectForm } from './office/DepartmentScreens';
-import { AgentMenu, AssignDepartment, ClaudeCodePicker, DeleteSession, RenameAgent, SessionUrl } from './office/AgentScreens';
-import { AddSession, CodeWaiting, NewChatUrl } from './office/AddSessionScreens';
+import { useApp, useWorld } from '@/app/AppContext';
+import { agentIdOf } from '@/app/ids';
+import type { DialogState, ReturnTarget } from '@/app/store';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '@/domain/rules';
+import { Modal } from '@/components/dialogs/Modal';
+import type { AgentInfo, Nav } from '@/components/dialogs/parts';
+import { CreateDepartment, DeleteDepartment, ProjectForm } from '@/components/dialogs/office/DepartmentScreens';
+import { AgentMenu, AssignDepartment, ClaudeCodePicker, DeleteSession, RenameAgent, SessionUrl } from '@/components/dialogs/office/AgentScreens';
+import { AddSession, CodeWaiting, NewChatUrl } from '@/components/dialogs/office/AddSessionScreens';
 
 type OfficeKind =
   | 'createDepartment'

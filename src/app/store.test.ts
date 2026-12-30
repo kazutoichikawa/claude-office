@@ -1,9 +1,9 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reducer, initialState, type AppState } from './store';
-import type { Department, Product, Session } from '../domain/types';
-import type { FlowRun } from '../domain/flow';
+import { reducer, initialState, type AppState } from '@/app/store';
+import type { Department, Product, Session } from '@/domain/types';
+import type { FlowRun } from '@/domain/flow';
 
 const dept = (id: string, col: number, row: number): Department => ({
   id, name: id, color: '#fff', col, row, scenarioId: 's', claudeProjectUrl: null,

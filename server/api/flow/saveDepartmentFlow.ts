@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { validateFlow } from '../../../src/domain/flow';
-import { flowSessionsOf } from './flowSessions';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { validateFlow } from '@/domain/flow';
+import { flowSessionsOf } from '@server/api/flow/flowSessions';
 
 /** PUT /api/departments/:id/flow — フローを保存 { steps: [{ sessionId, skill, args }], edges: [{ from, to }] } */
 export async function saveDepartmentFlow(ctx: RouterContext): Promise<void> {

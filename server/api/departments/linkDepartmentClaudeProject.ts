@@ -1,7 +1,7 @@
 import type { RouterContext } from '@koa/router';
-import * as repo from '../../repository';
-import { readJsonBody, sendError } from '../../lib/http';
-import { parseClaudeUrl } from '../../../src/domain/rules';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError } from '@server/lib/http';
+import { parseClaudeUrl } from '@/domain/rules';
 
 /** PUT /api/departments/:id/claude-project — Claude プロジェクトの紐づけ { url }（https://claude.ai/…）。{ url: null } で解除 */
 export async function linkDepartmentClaudeProject(ctx: RouterContext): Promise<void> {

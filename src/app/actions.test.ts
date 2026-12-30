@@ -1,10 +1,10 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeActions, makeEventHandlers } from './actions';
-import { reducer, initialState, type Action, type AppState } from './store';
-import { ApiError, type CompanyDataSource } from '../services/dataSource';
-import type { Department, Product, Session } from '../domain/types';
+import { makeActions, makeEventHandlers } from '@/app/actions';
+import { reducer, initialState, type Action, type AppState } from '@/app/store';
+import { ApiError, type CompanyDataSource } from '@/services/dataSource';
+import type { Department, Product, Session } from '@/domain/types';
 
 const dept = (id: string, name: string): Department => ({ id, name, color: '#fff', col: 0, row: 0, scenarioId: 's', claudeProjectUrl: null });
 const sess = (id: string, departmentId: string, title = id): Session => ({ id, title, color: '#000', departmentId, status: 'idle' });

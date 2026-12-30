@@ -1,4 +1,4 @@
-import type { DecorKind, RoomDecor } from '../../domain/roomDecor';
+import type { DecorKind, RoomDecor } from '@/domain/roomDecor';
 
 /** 左上からの位置で四角を塗る */
 type Rect = (x: number, y: number, w: number, h: number, col: string, a?: number) => void;

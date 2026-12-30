@@ -11,7 +11,7 @@ import {
   validateFlow,
   webhookInstruction,
   wouldCreateCycle,
-} from './flow';
+} from '@/domain/flow';
 
 const edges = [
   { from: 'a', to: 'b' },

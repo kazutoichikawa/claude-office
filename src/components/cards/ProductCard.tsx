@@ -1,5 +1,5 @@
-import { useApp } from '../../app/AppContext';
-import type { Product } from '../../domain/types';
+import { useApp } from '@/app/AppContext';
+import type { Product } from '@/domain/types';
 
 /** プロダクト1件（アイコン・名前・説明）。押すとプロダクトの詳細を開く */
 export function ProductCard({ product }: { product: Product }) {

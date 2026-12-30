@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useApp, useWorld } from '../../app/AppContext';
-import { useSeatOrder } from '../../app/useOfficeScene';
-import type { ZoneLayout } from '../../game/world/officeLayout';
-import { FLOW_ARGS_MAX, validateFlow, type DepartmentFlow, type FlowRun } from '../../domain/flow';
-import type { FlowInfo } from '../../services/dataSource';
-import type { Session } from '../../domain/types';
-import { Modal } from './Modal';
-import { DialogHeader, ErrorLine } from './parts';
+import { useApp, useWorld } from '@/app/AppContext';
+import { useSeatOrder } from '@/app/useOfficeScene';
+import type { ZoneLayout } from '@/game/world/officeLayout';
+import { FLOW_ARGS_MAX, validateFlow, type DepartmentFlow, type FlowRun } from '@/domain/flow';
+import type { FlowInfo } from '@/services/dataSource';
+import type { Session } from '@/domain/types';
+import { Modal } from '@/components/dialogs/Modal';
+import { DialogHeader, ErrorLine } from '@/components/dialogs/parts';
 
 const TITLE_ID = 'fdlg-title';
 

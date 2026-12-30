@@ -1,16 +1,16 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { Scenario } from '../domain/types';
-import { useApp } from '../app/AppContext';
-import { Header } from './Header';
-import { Footer } from './Footer';
-import { Area } from './floor/Area';
-import { ResizeHandle, useStoredSize } from './ResizeHandle';
-import { SessionList } from './SessionList';
-import { DepartmentCardList } from './cards/DepartmentCardList';
-import { OfficeDialog } from './dialogs/OfficeDialog';
-import { ProductDialog } from './dialogs/ProductDialog';
-import { FlowDialog } from './dialogs/FlowDialog';
-import { Bookshelf } from './Bookshelf';
+import type { Scenario } from '@/domain/types';
+import { useApp } from '@/app/AppContext';
+import { Header } from '@/components/Header';
+import { Footer } from '@/components/Footer';
+import { Area } from '@/components/floor/Area';
+import { ResizeHandle, useStoredSize } from '@/components/ResizeHandle';
+import { SessionList } from '@/components/SessionList';
+import { DepartmentCardList } from '@/components/cards/DepartmentCardList';
+import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
+import { ProductDialog } from '@/components/dialogs/ProductDialog';
+import { FlowDialog } from '@/components/dialogs/FlowDialog';
+import { Bookshelf } from '@/components/Bookshelf';
 
 /** 一覧の幅の下限と、フロアに残す幅（px）。style.css の .main と合わせる */
 const LIST_MIN = 120;

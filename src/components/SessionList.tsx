@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useApp, useWorld } from '../app/AppContext';
-import { useSeatOrder } from '../app/useOfficeScene';
-import { LOBBY_ID } from '../game/world/officeLayout';
-import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK, type SessionKind } from '../domain/sessionState';
-import { nextSelection, switchStep } from '../domain/sessionSwitch';
-import type { Session } from '../domain/types';
+import { useApp, useWorld } from '@/app/AppContext';
+import { useSeatOrder } from '@/app/useOfficeScene';
+import { LOBBY_ID } from '@/game/world/officeLayout';
+import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK, type SessionKind } from '@/domain/sessionState';
+import { nextSelection, switchStep } from '@/domain/sessionSwitch';
+import type { Session } from '@/domain/types';
 
 const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
 

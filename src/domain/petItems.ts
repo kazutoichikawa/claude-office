@@ -1,6 +1,6 @@
-import { agentStateOf, sessionOpenUrl, STATE_LOOK } from './sessionState';
-import type { AgentState, Session } from './types';
-import { newestUnread, type UnreadMap } from './unread';
+import { agentStateOf, sessionOpenUrl, STATE_LOOK } from '@/domain/sessionState';
+import type { AgentState, Session } from '@/domain/types';
+import { newestUnread, type UnreadMap } from '@/domain/unread';
 
 /** 画面の下を歩く Claude くんのまわりに出す吹き出し1つ（1セッションに1つ） */
 export interface PetItem {

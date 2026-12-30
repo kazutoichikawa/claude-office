@@ -1,10 +1,10 @@
 import Koa from 'koa';
 import { bodyParser } from '@koa/bodyparser';
-import { redactedUrl } from './db/client';
-import * as repo from './repository';
-import { errorHandler, requestLogger } from './lib/middleware';
-import { watchUnread } from './lib/unread';
-import { router } from './router';
+import { redactedUrl } from '@server/db/client';
+import * as repo from '@server/repository';
+import { errorHandler, requestLogger } from '@server/lib/middleware';
+import { watchUnread } from '@server/lib/unread';
+import { router } from '@server/router';
 
 const app = new Koa();
 
