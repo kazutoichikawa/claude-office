@@ -3,7 +3,6 @@ import type { Agent, Pose } from '../game/objects/Agent';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
 import { ACT_FURNITURE } from '../game/world/officeLayout';
 import { STATE_LOOK } from '../domain/sessionState';
-import { settings } from '../core/settings';
 
 /** Director が UI に伝える内容 */
 export interface DirectorView {
@@ -83,7 +82,7 @@ export class Director {
       fx.highlight = ACT_FURNITURE[s.act] ?? null;
       if (s.act === 'check') {
         fx.boardT0 = performance.now();
-        fx.boardDur = s.dur / settings.speed;
+        fx.boardDur = s.dur;
       }
 
       await this.sleep(s.dur);
@@ -97,6 +96,6 @@ export class Director {
   }
 
   private sleep(ms: number): Promise<void> {
-    return new Promise((r) => setTimeout(r, ms / settings.speed));
+    return new Promise((r) => setTimeout(r, ms));
   }
 }

@@ -6,9 +6,7 @@ export type ActKind = 'in' | 'think' | 'read' | 'file' | 'type' | 'error' | 'che
 
 export interface ScenarioStep {
   act: ActKind;
-  emoji: string;
-  text: string;
-  /** ミリ秒（速度 1.0 のとき） */
+  /** ミリ秒 */
   dur: number;
 }
 

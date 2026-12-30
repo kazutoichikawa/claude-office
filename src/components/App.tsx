@@ -36,7 +36,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
       <div className="app">
         <Header />
         <div className="main" ref={mainRef} style={listWidth ? ({ '--slw': `${listWidth}px` } as CSSProperties) : undefined}>
-          <section id="office">
+          <section>
             <Area scenarios={scenarios} />
             <DepartmentCardList />
           </section>

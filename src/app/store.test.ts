@@ -24,7 +24,7 @@ const run = (sessionId: string, status: FlowRun['status']): FlowRun => ({
 
 function base(): AppState {
   return {
-    ...initialState({ departments: [dept('d1', 0, 0), dept('d2', 1, 0)], sessions: [sess('a', 'd1'), sess('b', 'd2')], products: [prod('p1', 'd1'), prod('p2', 'd2')] }, false),
+    ...initialState({ departments: [dept('d1', 0, 0), dept('d2', 1, 0)], sessions: [sess('a', 'd1'), sess('b', 'd2')], products: [prod('p1', 'd1'), prod('p2', 'd2')] }),
     flowEdges: { d1: [{ from: 'a', to: 'b' }], d2: [] },
     requests: { d1: 'x', d2: 'y' },
     bookshelf: { zoneId: 'd1', anchor: { x: 1, y: 2 } },

@@ -25,7 +25,7 @@ export function AppProvider(props: {
   children: ReactNode;
 }) {
   const { data, source, fallback, children } = props;
-  const [state, dispatch] = useReducer(reducer, undefined, () => initialState(data, fallback));
+  const [state, dispatch] = useReducer(reducer, undefined, () => initialState(data));
   const stateRef = useRef(state);
   stateRef.current = state;
   const [scene, setScene] = useState<OfficeScene | null>(null);

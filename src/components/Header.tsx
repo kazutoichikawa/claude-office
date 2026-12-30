@@ -9,7 +9,7 @@ export function Header() {
     <header className="top">
       <div className="online">
         <i className="dot" />
-        <span id="activeCount">{scene ? `${activeCount}人のClaudeが稼働中` : ''}</span>
+        <span>{scene ? `${activeCount}人のClaudeが稼働中` : ''}</span>
       </div>
     </header>
   );

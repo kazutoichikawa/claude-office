@@ -162,12 +162,7 @@ async function dismiss(tx: Tx, rows: (typeof sessions.$inferSelect)[]): Promise<
   if (ids.length) await tx.insert(dismissedSessions).values(ids.map((id) => ({ id }))).onConflictDoNothing();
 }
 
-/** 削除済みのセッションか（Claude Code・Claude Desktop どちらかの ID で） */
-export async function isDismissed(ids: string[]): Promise<boolean> {
-  const rows = await db.select({ id: dismissedSessions.id }).from(dismissedSessions).where(inArray(dismissedSessions.id, ids));
-  return rows.length > 0;
-}
-
+/** 削除済みのセッションの ID（Claude Code・Claude Desktop・URL のどれか） */
 export async function listDismissed(): Promise<string[]> {
   return (await db.select({ id: dismissedSessions.id }).from(dismissedSessions)).map((r) => r.id);
 }

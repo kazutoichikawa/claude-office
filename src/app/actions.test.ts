@@ -14,9 +14,7 @@ const prod = (id: string, departmentId: string): Product => ({
 
 function setup(source: Partial<CompanyDataSource>) {
   let state: AppState = initialState(
-    { departments: [dept('d1', '開発')], sessions: [sess('a', 'd1', 'Claude')], products: [prod('p1', 'd1')] },
-    false,
-  );
+    { departments: [dept('d1', '開発')], sessions: [sess('a', 'd1', 'Claude')], products: [prod('p1', 'd1')] });
   const dispatch = (a: Action) => { state = reducer(state, a); };
   const actions = makeActions(source as CompanyDataSource, () => state, dispatch, false);
   return { actions, get: () => state };
@@ -44,7 +42,7 @@ test('suggestName は使われている名前を避ける', () => {
 });
 
 test('未配属のセッションは、届いたら足され、部署に入れると部署が付く', async () => {
-  let state: AppState = initialState({ departments: [dept('d1', '開発')], sessions: [], products: [] }, false);
+  let state: AppState = initialState({ departments: [dept('d1', '開発')], sessions: [], products: [] });
   const dispatch = (a: Action) => { state = reducer(state, a); };
   const h = makeEventHandlers(() => state, dispatch);
   const lone: Session = { ...sess('u', 'd1', '新しい仕事'), departmentId: null };

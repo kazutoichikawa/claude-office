@@ -60,8 +60,6 @@ export class Agent {
   y: number;
   /** 状態に応じた仕草 */
   pose: Pose = 'still';
-  /** 服装（セッションの種類で変わる） */
-  outfit: Outfit = 'plain';
   private walkArea: Box;
   private room?: { x: number; y: number };
   private target: { x: number; y: number } | null = null;
@@ -105,7 +103,6 @@ export class Agent {
 
   /** 服装を変える（服装のテクスチャはシーンが用意しておく） */
   setLook(outfit: Outfit): void {
-    this.outfit = outfit;
     this.body.setTexture(botTexKey(this.color, outfit));
   }
 

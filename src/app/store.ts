@@ -51,13 +51,12 @@ export interface AppState {
   returnTo: ReturnTarget | null;
   bookshelf: { zoneId: string; anchor: { x: number; y: number } } | null;
   toast: { text: string; id: number } | null;
-  /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
   /** フロアに並べる部屋の列の数（枠の幅で決まる） */
   floorCols: 2 | 3;
   /** まだ読んでいない返答（セッション ID → 返答の時刻など） */
   unread: UnreadMap;
+  /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
   selectedAgentId: string | null;
-  fallback: boolean;
 }
 
 export type Action =
@@ -83,10 +82,7 @@ export type Action =
   | { type: 'floor/width'; width: number }
   | { type: 'agent/select'; agentId: string | null };
 
-export function initialState(
-  data: { departments: Department[]; sessions: Session[]; products: Product[] },
-  fallback: boolean,
-): AppState {
+export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[] }): AppState {
   return {
     departments: sortDepartments(data.departments),
     sessions: data.sessions,
@@ -102,7 +98,6 @@ export function initialState(
     selectedAgentId: null,
     unread: {},
     floorCols: 2,
-    fallback,
   };
 }
 

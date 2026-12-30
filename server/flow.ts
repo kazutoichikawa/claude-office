@@ -169,10 +169,6 @@ export class FlowRunner {
     await this.finish(run, abs, { ok: false, result: null, error: '承認ページで取り消しました', prompt: run.prompt });
   }
 
-  isRunning(sessionId: string): boolean {
-    return this.running.has(sessionId);
-  }
-
   /** 工程を実行する（そのセッションが実行中なら順番待ち） */
   runStep(job: Job): void {
     if (this.running.has(job.sessionId)) {

@@ -311,8 +311,7 @@ src/
 │  ├─ AppContext.tsx          AppProvider / useApp（状態・操作・scene を配る。SSE の購読）
 │  └─ useOfficeScene.ts       ストアの変化を Phaser のフロアへ送る（部屋・着席・状態・フローの矢印）
 ├─ core/
-│  ├─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:click / agent:added / agent:removed）
-│  └─ settings.ts             再生速度など共有設定
+│  └─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:click / agent:added / agent:removed）
 ├─ domain/
 │  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
 │  ├─ flow.ts                 フローの決まり（輪の検出・工程の動かし方・プロンプト・出力フォルダ名）。flow.test.ts がテスト
