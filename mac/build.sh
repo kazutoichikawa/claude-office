@@ -9,9 +9,9 @@ trap 'rm -rf "$work"' EXIT
 app="$work/office.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset" "$HOME/Applications"
 
-swiftc -O "$here/main.swift" "$here/pet.swift" "$here/zoom.swift" "$here/hotkey.swift" -o "$app/Contents/MacOS/ClaudeOffice" &
+swiftc -O "$here/main.swift" "$here/sprite.swift" "$here/pet.swift" "$here/zoom.swift" "$here/hotkey.swift" -o "$app/Contents/MacOS/ClaudeOffice" &
 main_pid=$!
-swiftc "$here/icon.swift" -o "$work/icon"
+swiftc "$here/icon.swift" "$here/sprite.swift" -o "$work/icon"
 wait "$main_pid"
 
 for n in 16 32 128 256 512; do
@@ -38,4 +38,5 @@ set_key ProjectDir string "$project" # サーバーを起動する場所。プ�
 codesign --force --sign - "$app"
 rm -rf "$target"
 mv "$app" "$target"
+touch "$target" # Finder と Dock に、アイコンが変わったことを気づかせる
 echo "できました：$target"

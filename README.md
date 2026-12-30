@@ -46,7 +46,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 - 閉じる・しまうボタン（⌘W / ⌘M）で Claude くんに戻る。Dock のアイコンや ⌘0 でも開く。Claude くんの右クリックから終了できる。
 - 開いたオフィスは常に手前に出る。「表示 > 常に手前に表示」（⌘T）で切り替える。⌘R で読み込み直す。
 - 画面（アプリ専用のポート 5273）と API（8787）のサーバーが止まっていれば、アプリが起動する。アプリを終了すると、アプリが起動した分だけ止まる。Postgres は先に動かしておく。
-- `main.swift`＝ウインドウ・サーバー・メニュー、`pet.swift`＝歩く Claude くん、`zoom.swift`＝開く・閉じるアニメーション、`hotkey.swift`＝ショートカット。
+- `main.swift`＝ウインドウ・サーバー・メニュー、`pet.swift`＝歩く Claude くん、`sprite.swift`＝Claude くんのドット絵（アイコンにも使う）、`zoom.swift`＝開く・閉じるアニメーション、`hotkey.swift`＝ショートカット。
 - サーバーのログは `~/Library/Logs/claude-company/server.log`。
 - 画面のコードの変更はそのまま反映される。作り直しが要るのは、`mac/` を変えたときと、プロジェクトのフォルダを移したとき。
 
