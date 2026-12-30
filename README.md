@@ -378,9 +378,8 @@ src/
 │     ├─ paint.ts             ドット描画の共通ヘルパー
 │     └─ sprites.ts           Claude のドット配列
 └─ components/                DOM 側（React）
-   ├─ App.tsx                 画面全体（フロア・下の行・連携セッションの一覧・フッター・ダイアログ・本棚）
+   ├─ App.tsx                 画面全体（フロア・下の行・連携セッションの一覧・ダイアログ・本棚）
    ├─ OfficeBar.tsx           フロアの下の行（稼働中の人数・部署を追加）
-   ├─ Footer.tsx              フッター
    ├─ Bookshelf.tsx           部署の本棚パネル（プロダクトの資料フォルダを Obsidian で開く）
    ├─ floor/
    │  ├─ Area.tsx             フロアの表示枠：Phaser のキャンバス＋重ね表示、ホイール／ピンチでの移動・拡大縮小

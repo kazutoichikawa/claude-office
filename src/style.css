@@ -127,7 +127,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .pd{color:var(--sub);font-size:12px;line-height:1.45}
 .pbtn .pd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.foot{color:var(--sub);font-size:12px;margin:12px 2px 0}
 /* メニュー・フォームのモーダル */
 .dlg{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 48px);box-shadow:0 18px 48px rgba(0,0,0,.45)}
 .dlg::backdrop{background:rgba(8,10,24,.62)}
