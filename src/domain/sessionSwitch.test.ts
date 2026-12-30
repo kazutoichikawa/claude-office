@@ -18,12 +18,14 @@ test('switchStep: control + ] は下へ、control + [ は上へ。ほかの組�
   assert.equal(switchStep(press('Escape', { ctrlKey: true })), null);
 });
 
-test('viewKey: ⌘1 はオフィス、⌘2 はタスク。ほかの組み合わせは無視', () => {
-  assert.equal(viewKey(press('1', { metaKey: true })), 'sessions');
-  assert.equal(viewKey(press('2', { metaKey: true })), 'tasks');
-  assert.equal(viewKey(press('3', { metaKey: true })), null);
+test('viewKey: control + 1 はオフィス、control + 2 はタスク。ほかの組み合わせは無視', () => {
+  assert.equal(viewKey(press('1', { ctrlKey: true })), 'sessions');
+  assert.equal(viewKey(press('2', { ctrlKey: true })), 'tasks');
+  assert.equal(viewKey({ ...press('\u0000', { ctrlKey: true }), code: 'Digit2' }), 'tasks');
+  assert.equal(viewKey(press('3', { ctrlKey: true })), null);
   assert.equal(viewKey(press('1')), null);
-  for (const mod of ['ctrlKey', 'altKey', 'shiftKey'] as const) assert.equal(viewKey(press('1', { metaKey: true, [mod]: true })), null);
+  assert.equal(viewKey(press('1', { metaKey: true })), null);
+  for (const mod of ['metaKey', 'altKey', 'shiftKey'] as const) assert.equal(viewKey(press('1', { ctrlKey: true, [mod]: true })), null);
 });
 
 test('nextSelection: 先頭から下へ進み、端で回る。消えた選択は最初から', () => {

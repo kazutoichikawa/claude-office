@@ -1,4 +1,4 @@
-// どのアプリを使っていても効くショートカット（option + スペースと、オフィスが開いているあいだの control + ] / [）。
+// どのアプリを使っていても効くショートカット（option + スペースと、オフィスが開いているあいだの control + ] / [ / 1 / 2）。
 // Carbon の仕組みを使うと、キー入力を監視する許可（アクセシビリティ）が要らない
 import AppKit
 import Carbon.HIToolbox
@@ -66,7 +66,7 @@ enum HotKey {
     }
 }
 
-/// オフィスが開いているあいだ、ほかのアプリを使っていても control + ] / [ をオフィスで受ける。
+/// オフィスが開いているあいだ、ほかのアプリを使っていても control + ] / [（セッションを選ぶ）と control + 1 / 2（タブの切り替え）をオフィスで受ける。
 /// オフィスを使っているあいだは、画面がキーをじかに受けるので登録しない（押し続けたときの繰り返しも、そのまま効く）
 @MainActor
 final class SwitchKeys {
@@ -85,7 +85,7 @@ final class SwitchKeys {
         refs.forEach(HotKey.unregister)
         refs = []
         guard on else { return }
-        for (id, character) in [(UInt32(2), "]"), (UInt32(3), "[")] {
+        for (id, character) in [(UInt32(2), "]"), (UInt32(3), "["), (UInt32(4), "1"), (UInt32(5), "2")] {
             guard let key = HotKey.keyCode(for: character) else { continue }
             if let ref = HotKey.register(id: id, key: key, modifiers: controlKey, { [weak self] in self?.pressed(character) }) {
                 refs.append(ref)

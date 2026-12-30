@@ -31,7 +31,7 @@ export function ListPanel() {
     dispatch({ type: 'view/set', view: next });
   };
 
-  // ⌘1・⌘2 で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない
+  // control + 1 / 2 で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない
   const latest = useRef({ pick, busy: false });
   latest.current = { pick, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
   useEffect(() => {
@@ -75,8 +75,8 @@ export function ListPanel() {
           document.getElementById(`sltab-${next}`)?.focus();
         }}
       >
-        {tabButton('sessions', 'オフィス', '⌘1')}
-        {tabButton('tasks', 'タスク', '⌘2', open)}
+        {tabButton('sessions', 'オフィス', 'control + 1')}
+        {tabButton('tasks', 'タスク', 'control + 2', open)}
       </div>
       <div className="slbody" role="tabpanel" id="slpanel-sessions" aria-labelledby="sltab-sessions" hidden={tab !== 'sessions'}>
         <SessionList />

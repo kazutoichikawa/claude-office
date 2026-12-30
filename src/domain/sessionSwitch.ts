@@ -1,6 +1,8 @@
 /** キーの押し方（KeyboardEvent の使う項目だけ） */
 export interface KeyPress {
   key: string;
+  /** キーの位置（Mac アプリから渡すときは無い） */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
@@ -18,10 +20,11 @@ export function switchStep(e: KeyPress): 1 | -1 | null {
   return e.key === ']' || e.key === '\u001d' ? 1 : null;
 }
 
-/** タブを切り替えるキー：⌘1 → オフィス、⌘2 → タスク、それ以外は null */
+/** タブを切り替えるキー：control + 1 → オフィス、control + 2 → タスク、それ以外は null。control を押していると、2 の代わりに制御文字が届くことがあるので、キーの位置でも見分ける */
 export function viewKey(e: KeyPress): 'sessions' | 'tasks' | null {
-  if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
-  return e.key === '1' ? 'sessions' : e.key === '2' ? 'tasks' : null;
+  if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
+  if (e.key === '1' || e.code === 'Digit1') return 'sessions';
+  return e.key === '2' || e.code === 'Digit2' ? 'tasks' : null;
 }
 
 /** 次に選ぶ ID。何も選んでいなければ、下へは先頭・上へは最後。端まで行ったら反対の端に回る。一覧が空なら null */

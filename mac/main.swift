@@ -181,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
-    // ---------- ほかのアプリを使っているときの control + ] / [ ----------
+    // ---------- ほかのアプリを使っているときの control + ] / [ / 1 / 2 ----------
 
     func applicationDidBecomeActive(_ notification: Notification) { updateSwitchKeys() }
     func applicationDidResignActive(_ notification: Notification) { updateSwitchKeys() }
