@@ -1,11 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createGame } from '../../game/createGame';
 import type { OfficeScene } from '../../game/scenes/OfficeScene';
 import type { Scenario } from '../../domain/types';
 import { useApp, useWorld } from '../../app/AppContext';
 import { useOfficeScene, type EmoteTarget } from '../../app/useOfficeScene';
 import { OverlayLayer } from './OverlayLayer';
+import { ResizeHandle, useStoredSize } from '../ResizeHandle';
 import { attachScrollControls } from './scrollControls';
+
+/** 表示枠の高さの範囲（px） */
+const MIN_HEIGHT = 160;
+const MAX_HEIGHT = 2000;
 
 /**
  * フロアの表示枠。ドット絵のフロア（Phaser のキャンバス）の上に、看板・名札・スクロールバー・トーストを重ね、
@@ -50,19 +55,44 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     return attachScrollControls(wrapRef.current, scene);
   }, [scene]);
 
+  // ドラッグで決めた高さ（px）を、フロアのドット数に直す。幅が変わっても決めた高さを保つ
+  const [height, setHeight] = useStoredSize('floor-height');
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const ro = new ResizeObserver(() => setWidth(stage.clientWidth));
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, []);
+  const viewHeight = height && width ? Math.round((height * world.view.width) / width) : null;
+  // 縦横比（下の style）が画面に反映されたあとで、キャンバスを合わせる
+  useLayoutEffect(() => scene?.setViewHeight(viewHeight), [scene, viewHeight]);
+
   useOfficeScene(scene, scenarios, overlayRef);
 
   return (
-    <div className="wrap" ref={wrapRef}>
-      {/* 表示枠の縦横比をオフィスの大きさに合わせる（fitAspect） */}
-      <div
-        className="stage"
-        ref={stageRef}
-        role="img"
-        aria-label="ドット絵のオフィス。部署の部屋それぞれでロボットのClaudeが作業している"
-        style={{ aspectRatio: `${world.view.width} / ${world.view.height}` }}
+    <>
+      <div className="wrap" ref={wrapRef}>
+        {/* 表示枠の縦横比をオフィスの大きさに合わせる（fitAspect） */}
+        <div
+          className="stage"
+          ref={stageRef}
+          role="img"
+          aria-label="ドット絵のオフィス。部署の部屋それぞれでロボットのClaudeが作業している"
+          style={{ aspectRatio: `${world.view.width} / ${viewHeight ?? world.view.height}` }}
+        />
+        <OverlayLayer scene={scene} ref={overlayRef} />
+      </div>
+      <ResizeHandle
+        axis="y"
+        grow={1}
+        label="フロアの高さを変える"
+        min={MIN_HEIGHT}
+        value={height}
+        measure={() => ({ size: stageRef.current?.clientHeight ?? MIN_HEIGHT, max: MAX_HEIGHT })}
+        onResize={setHeight}
       />
-      <OverlayLayer scene={scene} ref={overlayRef} />
-    </div>
+    </>
   );
 }

@@ -81,7 +81,26 @@ export class OfficeScene extends Phaser.Scene {
       a.x = z.ox + st.x + SEAT_OFFSET_X;
       a.y = z.oy + SEAT_Y + st.dy;
     }
-    const { width, height } = world.view;
+    this.fitView();
+  }
+
+  /** 表示枠の高さ（ドット）。null なら部署の数で決まるいつもの高さ */
+  private viewHeight: number | null = null;
+
+  /** 表示枠の大きさ（ドット）。高さはドラッグで変えられる */
+  get view(): { width: number; height: number } {
+    return { width: this.world.view.width, height: this.viewHeight ?? this.world.view.height };
+  }
+
+  setViewHeight(height: number | null): void {
+    if (this.viewHeight === height) return;
+    this.viewHeight = height;
+    this.fitView();
+  }
+
+  /** 表示枠の大きさが変わったあと、キャンバスとカメラを合わせ直す */
+  private fitView(): void {
+    const { width, height } = this.view;
     this.scale.setGameSize(width, height);
     this.scale.refresh(); // 表示枠（#stage）の縦横比が変わったので、キャンバスを枠に合わせ直す
     this.cameras.main.setSize(width, height);
@@ -110,14 +129,15 @@ export class OfficeScene extends Phaser.Scene {
 
   /** 縮小の下限：オフィス全体が表示枠に収まるまで（標準より広い場合のみ縮小できる） */
   get minZoom(): number {
-    const { width, height, view } = this.world;
+    const { width, height } = this.world;
+    const { view } = this;
     return Math.min(1, view.width / width, view.height / height);
   }
 
   /** 表示枠に映るオフィスの広さ（ドット） */
   get visibleSize(): { width: number; height: number } {
     const z = this.zoom;
-    return { width: this.world.view.width / z, height: this.world.view.height / z };
+    return { width: this.view.width / z, height: this.view.height / z };
   }
 
   /**

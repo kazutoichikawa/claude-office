@@ -10,7 +10,7 @@ export function createGame(parent: HTMLElement, world: WorldLayout): Promise<Off
       parent,
       width: world.view.width,
       height: world.view.height,
-      backgroundColor: '#000000',
+      backgroundColor: '#161a33',
       pixelArt: true,
       roundPixels: true,
       banner: false,

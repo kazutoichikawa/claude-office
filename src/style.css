@@ -9,7 +9,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .space small{color:var(--sub);font-size:12px}
 .online{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
-.main{display:grid;grid-template-columns:minmax(0,1fr) 198px;gap:12px;align-items:start}
+.main{display:grid;--slw:198px;grid-template-columns:minmax(0,1fr) 12px clamp(120px,var(--slw),max(120px,100% - 252px));align-items:start}
 .slist{position:sticky;top:12px;display:flex;flex-direction:column;max-height:calc(100vh - 24px);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;justify-content:space-between}
 .slhead span{color:var(--sub);font-weight:400}
@@ -24,7 +24,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .slempty,.slhint{margin:0;padding:8px 12px;color:var(--sub);font-size:11px}
 .slhint{border-top:1px solid var(--line);margin-top:6px}
 .slhint kbd{font:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
-@media(max-width:640px){.main{grid-template-columns:minmax(0,1fr) 140px;gap:8px}}
+@media(max-width:640px){.main{--slw:140px}}
 .wrap{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#000}
 /* aspect-ratio は Area でオフィスの大きさから設定 */
 .stage{position:relative;width:100%}
@@ -54,7 +54,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .sbar[hidden]{display:none}
 .toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(18,21,46,.92);color:#fff;font-size:12px;padding:6px 12px;border-radius:8px;opacity:0;transition:opacity .2s;white-space:nowrap}
 .toast.show{opacity:1}
-.zones{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:8px}
+.zones{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
 .zadd{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;background:transparent;border:1px dashed var(--line);border-left:1px dashed var(--line);color:var(--sub);font:inherit;font-weight:600;cursor:pointer}
 .zadd:hover{background:var(--panel);color:var(--ink);border-color:var(--acc)}
 .zadd:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -246,3 +246,12 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .shelfpn{font-weight:600;overflow-wrap:anywhere}
 .shelfpp{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
 .shelfpempty{color:var(--sub);font-size:13px;padding:10px 8px}
+/* 枠の境目のつまみ（ドラッグで大きさを変える） */
+.rsz{display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+.rsz.x{align-self:stretch;cursor:col-resize;align-items:flex-start}
+.rsz.y{height:14px;cursor:row-resize}
+.rsz .rszgrip{background:var(--line);border-radius:999px}
+.rsz.x .rszgrip{position:sticky;top:45vh;width:4px;height:44px;margin-top:80px}
+.rsz.y .rszgrip{width:44px;height:4px}
+.rsz:hover .rszgrip,.rsz:active .rszgrip{background:var(--acc)}
+.rsz:focus-visible .rszgrip{background:#fff}
