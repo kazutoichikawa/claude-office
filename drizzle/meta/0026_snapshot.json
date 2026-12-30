@@ -1,5 +1,5 @@
 {
-  "id": "db313f96-4084-4442-adba-588b2083b51a",
+  "id": "769f5976-5223-4322-b4e7-d060aeddbf82",
   "prevId": "d7f716fd-64fa-4cf7-b30f-799aaa0881fa",
   "version": "7",
   "dialect": "postgresql",
@@ -926,6 +926,80 @@
       },
       "isRLSEnabled": false
     },
+    "public.task_files": {
+      "name": "task_files",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "task_files_task_id_idx": {
+          "name": "task_files_task_id_idx",
+          "columns": [
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "task_files_task_id_fkey": {
+          "name": "task_files_task_id_fkey",
+          "tableFrom": "task_files",
+          "tableTo": "tasks",
+          "columnsFrom": [
+            "task_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.tasks": {
       "name": "tasks",
       "schema": "",
@@ -1076,180 +1150,6 @@
         "tasks_dates_check": {
           "name": "tasks_dates_check",
           "value": "(\"tasks\".\"start_date\" IS NULL) = (\"tasks\".\"end_date\" IS NULL) AND (\"tasks\".\"start_date\" IS NULL OR \"tasks\".\"start_date\" <= \"tasks\".\"end_date\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.ticket_connections": {
-      "name": "ticket_connections",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "'default'"
-        },
-        "site_url": {
-          "name": "site_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cloud_id": {
-          "name": "cloud_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "space_id": {
-          "name": "space_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "space_key": {
-          "name": "space_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_email": {
-          "name": "account_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_type_id": {
-          "name": "issue_type_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "start_date_field_id": {
-          "name": "start_date_field_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ticket_connections_single_check": {
-          "name": "ticket_connections_single_check",
-          "value": "\"ticket_connections\".\"id\" = 'default'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.ticket_links": {
-      "name": "ticket_links",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "issue_id": {
-          "name": "issue_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issue_key": {
-          "name": "issue_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'build'"
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ticket_links_session_id_idx": {
-          "name": "ticket_links_session_id_idx",
-          "columns": [
-            {
-              "expression": "session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ticket_links_session_id_fkey": {
-          "name": "ticket_links_session_id_fkey",
-          "tableFrom": "ticket_links",
-          "tableTo": "sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "ticket_links_issue_id_key": {
-          "name": "ticket_links_issue_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "issue_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ticket_links_kind_check": {
-          "name": "ticket_links_kind_check",
-          "value": "\"ticket_links\".\"kind\" IN ('research', 'work', 'build')"
         }
       },
       "isRLSEnabled": false

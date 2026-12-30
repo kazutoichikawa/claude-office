@@ -200,10 +200,8 @@ export function TaskBoard() {
               </button>
             ) : null}
             {session ? (
-              <span className="tkwho" title={`担当：${session.title}`}>
-                <i className="tkwhoc" style={{ background: session.color }} />
-                {t.ticket ? null : <span className="tkwhon">{session.title}</span>}
-              </span>
+              // Claude の名前はタスク名と同じなので、色の印だけにする
+              <i className="tkwhoc" style={{ background: session.color }} title="担当の Claude" />
             ) : null}
             {t.ticket ? <span className="tkjst" title={`Jira のステータス：${t.ticket.statusName}`}>{t.ticket.statusName}</span> : null}
             {t.minutes ? <span className="tkmin">{t.minutes}分</span> : null}

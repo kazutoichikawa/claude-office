@@ -31,7 +31,8 @@ export type DialogState =
   | { kind: 'flow'; zoneId: string }
   // タスク
   /** taskId なし：作成 */
-  | { kind: 'taskForm'; taskId?: string }
+  /** error は、開いたときに出しておくエラー */
+  | { kind: 'taskForm'; taskId?: string; error?: string }
   | { kind: 'deleteTask'; taskId: string }
   /** チケット（Jira）のステータスを選ぶ */
   | { kind: 'moveTicket'; taskId: string }

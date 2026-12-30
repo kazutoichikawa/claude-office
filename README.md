@@ -80,7 +80,8 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
 Jira の Planyway のようなタイムライン。1行に1タスクで、左にタスク名・ボタン・×（削除）、右に期間の長さのバーを置く。バーと左の丸の色はステータス。部署は出さない。
 
 - バーを運ぶと日程が、端をつまむと期間が変わる。日程の無いタスク（下に並ぶ）は、行を押す・引くと日程が付く。運んでいるあいだに Esc を押すとやめる。
-- フロアの下の「＋ タスクを追加」（「＋ 部署を追加」と同じ場所）で足す（バックログに入る）。タスク名を押すと編集：手順・参照URL・発生した会議・目安時間（分）・期間。
+- フロアの下の「＋ タスクを追加」（「＋ 部署を追加」と同じ場所）で足す。はじめは種別が調査、ステータスが TODO、開始日と終了日が今日になっている（`newTaskDefaults`。「手順を作成」で Claude に具体化してもらうなら、バックログを選ぶ）。タスク名を押すと編集：手順・参照URL・参照資料・発生した会議・目安時間（分）・期間。
+- ⌘1 で「オフィス」、⌘2 で「タスク」のタブに切り替える（モーダルか本棚を開いているあいだは切り替えない。ブラウザでは、ブラウザのタブの切り替えが優先されることがある）。
 - × を押すと、確認なしですぐ消える（編集画面の「削除…」は確認する）。
 - control を押したまま `]` で下、`[` で上のタスクを選び、離すとそのセッションを開く（「オフィス」のタブと同じ動き。`src/components/useSessionSwitch.ts`）。選べるのは、表に出ているタスク。まだセッションの始まっていないものは、開く代わりに始め方を知らせる。
 - 丸を押すとステータスを選び直せる。上の札を押すと、そのステータスを隠す。完了は、はじめは隠してある（札を押すと出る）。期日（終了日）まで残り2日以内の行はオレンジ、過ぎた行は赤くなり、「あと2日」「今日まで」「3日超過」のような札が付く。
@@ -91,21 +92,32 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 
 | ステータス | ボタン | すること | 工場での動き |
 | --- | --- | --- | --- |
-| バックログ | 手順を作成 | 手書きの手順をもとに、Claude が具体化する。返答の `<手順>…</手順>` をタスクに保存し、TODO に進む | 設計図の前で考える |
+| バックログ | 手順を作成 | 手書きの手順をもとに、Claude が具体化する。できた手順をタスクに保存し、TODO に進む | 設計図の前で考える |
 | TODO | 作業開始 | 手順どおりに作業を頼み、進行中に進む。Claude が返答の最後に `[作業完了]` と書くと、レビュー中に進む | 部品を台車で運ぶ |
 | 進行中・レビュー中 | 作業確認 | そのセッションを開く | プレス機を動かす・製品を検査する |
 | 完了 | なし | 一覧から隠れる | 出荷口から退場する |
 
 - 新しいセッションは、指示を入力欄に入れて Claude Desktop で開く（送信は利用者。Code なら作業フォルダもそこで選ぶ）。どの種類も、送信すると自動で紐づく（だめなときは URL を画面に貼る）。
 - すでにあるセッションには、リンクで文章を渡せない。指示をコピーして開くので、貼り付けて送信する。
-- 手順の保存とステータスの自動の進みは、実装（Code）だけ。返答を Claude Code のフック（Stop）で受け取り、読むのはバックログか進行中のタスクの担当だけ。調査と作業では返答を受け取れないので、できた手順はコピーしてタスクに貼り、ステータスは手で進める（「作業開始」を押すと進行中にはなる）。
-- 「タスク」のタブを開くと、オフィスは工場になる（`src/game/world/factoryLayout.ts`・`FactoryFloor.ts`）。完了していないタスクの担当だけがいて、処理中のあいだは道具が速く動く。Claude を押すとタスクが開く。
+- 実装（Code）の返答は Claude Code のフック（Stop）で受け取り、手順の保存とステータスの進みに使う。読むのはバックログか進行中のタスクの担当だけ。調査と作業では、作業が終わったことは受け取れないので、レビュー中へは手で進める。
+- 調査（チャット）と作業（Cowork）にはフックが無いので、できた手順は Claude Desktop の画面キャッシュに残った会話から5秒ごとに探す（`server/lib/watchSteps.ts`）。読むのは手順を頼んだタスクの会話だけで、頼んだあとの返答の最後が「1.」から始まるコードブロックなら受け取る。Desktop が会話をキャッシュに残すまで遅れることも、残らないこともある。そのときは手順をコピーしてタスクに貼り、保存すると TODO に進む（`stepsPasted`）。
+- 工場の Claude の名札は、セッション名ではなくタスク名（いくつも受け持っていれば、いちばん進んでいるもの）。タスク名を変えると、開いているほかの画面でもすぐ書き換わる（SSE の `task-changed`）。
+- 「タスク」のタブを開くと、オフィスは工場になる（`src/game/world/factoryLayout.ts`・`FactoryFloor.ts`）。完了していないタスクの担当だけがいて、処理中のあいだは道具が速く動く。Claude を押すとタスクの編集画面が開き、いちばん上の「作業確認」（ステータスで変わる。上の表のボタン）でセッションを開ける。
 - 工場の Claude を別の持ち場へドラッグ＆ドロップすると、タスクのステータスが変わる。出荷口の付近で離すと完了。どちらもステータスを変えるだけで、Claude への指示は送らない（指示はボタンで送る）。Esc でやめる。
 - 期日（終了日）まで残り2日以内のタスクの Claude は、汗を飛ばしながら急いで働く。過ぎると体が赤く点滅して湯気を噴き、慌てて走り回っては仕事に戻る（`dueOf`）。
 - タスクのために始めた Claude（部署の無いもの）は工場だけにいて、オフィスのフロアと一覧には出ない（`taskOnlyIds`）。部署に入れると、部署にも出る。
 - 完了すると、Claude は出荷口でお金を受け取り、笑顔で退場する（丸で完了を選んだときも同じ）。
 - 受け持ったタスクがすべて完了した未配属の Claude は、「オフィス」のタブのフロアと一覧からもいなくなる（セッションは消さない。完了をやめると戻る）。部署の Claude は部署に残る。
 - タスクを消してもセッションは残る。ただし、発行してまだ送信していないセッションは一緒に消す。担当の Claude を消しても、タスクは担当なしで残る。
+
+### 参照資料
+
+タスクの編集画面で、ファイルを選ぶかドロップすると付けられる（`src/domain/taskFiles.ts`）。
+
+- PDF・画像（png / jpg / gif / webp）・Word・Excel・PowerPoint・txt・md・csv。1つ20MB、1タスク10個まで。
+- この Mac の `~/Library/Application Support/Claude Office/task-files/<タスクの ID>/` に写しを保存する（`server/lib/taskFiles.ts`）。元のファイルには触らない。名前を押すと開く（PDF・画像・文字は表示、ほかはダウンロード）。
+- Code への指示には保存場所を書くので、Claude がそのまま読める。チャットと Cowork にはリンクでファイルを渡せないので、名前だけを書く。送信するときに手で添付する。
+- 資料を外すか、タスクを消すと、保存した写しも消える。
 
 ## Jira のチケット（「タスク」タブに混ぜて出す）
 
@@ -141,9 +153,8 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 - 開いたときのほか、戻ってきたときと、開いているあいだは1分ごとに、Claude Desktop の一覧との差分を読む。チャット・Cowork・スケジュールのタスク・Code（この Mac とクラウド）が対象。スマホで作ったものも、Claude Desktop の一覧に出ていれば入る。
   - 直近7日に動いたものだけを足す（`SYNC_DAYS`。スケジュールのタスクは日数に関係なく足す）。
   - 一覧は Claude Desktop の画面キャッシュ（`~/Library/Application Support/Claude/IndexedDB`）から読む。Claude Desktop を起動していないと新しくならない。公開された仕様ではないので、Desktop の更新で読めなくなることがある（そのときは画面で知らせる）。Cookie などのログイン情報は読まない。
-- 部署の部屋へドラッグ＆ドロップすると、その部署に入る（つまんでいるあいだは足をバタバタさせる。Esc でやめる）。押してメニューの「部署に入れる」からでもよい。承認待ち・回答待ちのあいだは立ち止まる。
+- 部署の部屋へドラッグ＆ドロップすると、その部署に入る（つまんでいるあいだは足をバタバタさせる。Esc でやめる）。承認待ち・回答待ちのあいだは立ち止まる。
 - 名前は Claude Desktop のタイトル（まだ無ければ作業フォルダの名前）。手で名前を変えるまで、Desktop のタイトルに合わせ続ける。タイトルは Desktop がこの Mac に保存している記録（`~/Library/Application Support/Claude/claude-code-sessions`）から読む。公開された仕様ではないので、読めなければフォルダの名前のままになる。
-- 部署の Claude の「Claude Code と連携」で、未配属のセッションを選んでもよい（未配属の Claude は消え、その Claude に連携する）。
 - 足さないもの：ターミナルで始めたセッション、スケジュールのタスクが動かした1回ごとのセッション、アーカイブ済み・一時チャット、このアプリから削除したことのあるセッション（`dismissed_sessions`）。
 
 ## 未読の返答
@@ -216,18 +227,19 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | POST | `/api/hooks/link` | 紐づけのスキルの受け口 `{ token }`。目印の Claude に、いま始まったチャット・Cowork を紐づける（裏で探すので、先に 202 を返す。目印が無ければ 404） |
-| GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す。`{ opened: true }`（オフィスを開いたとき）なら、Desktop で消えたセッションも外す |
 | GET | `/api/attention` | Claude くんのまわりに出す吹き出し `{ items }`。利用者の対応を待っているセッション（急ぐ順）と、未読の返答があるセッション（新しい順） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
 | PUT | `/api/sessions/:id/department` | セッションを部署に入れる・別の部署へ移す `{ departmentId }`。満席・すでにその部署にいる・フローでつながっている・フローの実行中なら 409 |
-| PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
 | GET | `/api/tasks` | タスク一覧（作った順） |
 | POST | `/api/tasks` | タスクの作成 `{ title, kind, status?, startDate?, endDate?, refUrl?, meeting?, minutes?, steps?, sessionId? }`。日付は `YYYY-MM-DD` で、開始日と終了日をそろえて送る（日程なしなら両方 null） |
 | PATCH | `/api/tasks/:id` | タスクの編集（送った項目だけ更新） |
-| DELETE | `/api/tasks/:id` | タスクの削除 |
+| DELETE | `/api/tasks/:id` | タスクの削除（参照資料も消える） |
+| POST | `/api/tasks/:id/files?name=…` | 参照資料を1つ足す。本文はファイルそのもの（`application/octet-stream`）。大きすぎれば 413、10個を超えれば 409 |
+| GET | `/api/tasks/:id/files/:fileId` | 参照資料を開く |
+| DELETE | `/api/tasks/:id/files/:fileId` | 参照資料を消す |
 | POST | `/api/tasks/:id/start` | 担当の Claude に頼む（バックログなら手順の具体化、TODO なら作業）。担当がいなければ、種別に合うセッションを発行する。開くリンク `openUrl` を返す。完了なら 409 |
 | GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、資料フォルダ `docPath`（Obsidian の保管庫「Obsidian Vault」の中のパス）、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
 | POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url?, docPath? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)、docPath は300文字以内（前後の / を除く。`..` は不可）。部署の中で最後に並ぶ。部署内で同名なら 409 |
@@ -252,10 +264,8 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | セッション未作成 | セッションの URL がない（Claude Code とも未連携） | 赤い ❗ の吹き出しで、ぴょんと跳ねる |
 | Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 部屋を歩き回る |
 
-- **Claude Code との連携**：Claude のメニュー（アバターか、部署のモーダルの Claude を押す）→「Claude Code と連携」で、直近にフックを送ってきた Claude Code のセッション（作業フォルダ・状態・時刻）から選ぶ。選んだセッションの `session_id` を `sessions.claude_code_session_id` に保存し、以降そのセッションのフックでこの Claude の見た目がリアルタイムに変わる。
+- **Claude Code との連携**：自動で行う。このアプリから始めたセッションは最初のメッセージの目印で、Claude Desktop で始めたものは未配属として足すときに結びつく。`session_id` を `sessions.claude_code_session_id` に保存し、以降そのセッションのフックでこの Claude の見た目がリアルタイムに変わる。
   - フックが送る `session_id` はローカルの Claude Code のセッション ID で、claude.ai の URL（`/code/cshk_…`）には含まれないため、URL だけでは結びつけられない。
-  - 一覧はサーバーが覚えている直近のフック（再起動で空になる）。出てこないときは、そのセッションで何か操作する。
-  - 同じ Claude Code のセッションは1体の Claude にだけ連携できる。「連携を解除」で未連携に戻る。
 - フックの対象は `?session=` → 連携した Claude Code のセッション ID → `session_id` を URL に含むセッション、の順に探す。
 - フックのイベントを一度でも受け取ったセッションは「連携済み」（`sessions.last_hook_at`）になり、以降は上の状態どおりに動く。
 - 部署のモーダルの Claude の一覧にも状態を表示する（未連携は「セッション未紐づけ」または「Claude Code 未連携」）。
@@ -324,7 +334,7 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 
 | 工程の動かし方 | 対象のセッション | 動き |
 | --- | --- | --- |
-| 自動（Code） | Claude Code と連携し、一度フックが届いた（作業フォルダが分かる）セッション | サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行する。終わったら次へ |
+| 自動（Code） | Code のセッションと紐づき、一度フックが届いた（作業フォルダが分かる）セッション | サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行する。終わったら次へ |
 | スマホで承認 | それ以外で `sessions.url` を紐づけたセッション（チャット・Cowork など） | プロンプト（`/スキル 追加の指示`＋前の結果＋その工程の Webhook を叩く一文）を作り、承認待ちにして ntfy でスマホに通知する。承認ページからそのセッション（`sessions.url`）を開いて貼り付け・送信してもらう |
 
 - **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、工程の Webhook が叩かれたとき、Code のセッションが Desktop で手でそのスキルを使い終えたとき
@@ -389,6 +399,11 @@ tasks（タスク）
       kind: 種別 research（調査）/ work（作業）/ build（実装） / title: 1〜80文字 / status: backlog / todo / doing / review / done
       steps: 手順（5000文字以内） / ref_url: 参照URL / meeting: 発生した会議（100文字以内） / minutes: 目安時間（分。NULL 可）
       start_date / end_date: 期間（両端の日を含む。日程なしなら両方 NULL）
+      steps_asked_at: 手順の具体化を頼んだ時刻（バックログを出たら NULL）
+   │ 1
+   │ *
+task_files（参照資料。中身は Mac の中のファイル）
+      name: ファイル名 / size: 大きさ（バイト）
 
 ticket_links（Jira のチケットとの紐付け。中身は持たない）
       issue_id（UNIQUE） / issue_key / kind: 種別（tasks と同じ） / session_id（担当の Claude）  NULL 可 / ON DELETE SET NULL
@@ -463,6 +478,7 @@ src/
 │  ├─ flow.ts                 フローの決まり（輪の検出・工程の動かし方・プロンプト・出力フォルダ名）。flow.test.ts がテスト
 │  ├─ rules.ts                画面・API で共通の決まり（入力チェック・上限・金額の表示）。rules.test.ts がテスト
 │  ├─ taskPlan.ts            タスクの決まり（種別・ステータス・日付の計算・入力チェック）。taskPlan.test.ts がテスト
+│  ├─ taskFiles.ts           参照資料の決まり（形式・上限）。taskFiles.test.ts がテスト
 │  ├─ taskWork.ts            タスクと Claude のつながり（指示・返答の読み取り・ボタン・工場にいる人）。taskWork.test.ts がテスト
 │  ├─ seedData.ts             部署・セッション・プロダクトの初期データ
 │  └─ scenarios.ts            デモ用の台本（部署ごとの仕事）
@@ -485,7 +501,7 @@ src/
    ├─ App.tsx                 画面全体（フロア・下の行・連携セッションの一覧・ダイアログ・本棚）
    ├─ ListPanel.tsx           フロアの下の枠（「オフィス」と「タスク」のタブ）
    ├─ useSessionSwitch.ts     control + ] / [ で選んで開く（オフィスとタスクの一覧で共通）
-   ├─ tasks/                  タスクのタイムライン（TaskBoard）・ドラッグ（useTaskDrag）
+   ├─ tasks/                  タスクのタイムライン（TaskBoard）・ドラッグ（useTaskDrag）・参照資料の欄（TaskFiles）
    ├─ OfficeBar.tsx           フロアの下の行（稼働中の人数・部署かタスクを追加）
    ├─ SplitHandle.tsx         オフィスと一覧の高さを変えるつまみ
    ├─ Bookshelf.tsx           部署の本棚パネル（プロダクトの資料フォルダを Obsidian で開く）

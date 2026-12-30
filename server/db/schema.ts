@@ -234,6 +234,8 @@ export const tasks = pgTable(
     steps: text('steps').notNull().default(''),
     /** 担当の Claude */
     sessionId: text('session_id'),
+    /** 手順の具体化を頼んだ時刻。これよりあとの返答から手順を受け取る。バックログを出たら null */
+    stepsAskedAt: timestamp('steps_asked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -247,6 +249,24 @@ export const tasks = pgTable(
     check('tasks_kind_check', sql`${t.kind} IN (${sql.raw(TASK_KINDS.map((k) => `'${k}'`).join(', '))})`),
     check('tasks_status_check', sql`${t.status} IN (${sql.raw(TASK_STATUSES.map((s) => `'${s}'`).join(', '))})`),
     check('tasks_dates_check', sql`(${t.startDate} IS NULL) = (${t.endDate} IS NULL) AND (${t.startDate} IS NULL OR ${t.startDate} <= ${t.endDate})`),
+  ],
+);
+
+/** タスクの参照資料。中身は Mac の中のファイル（server/lib/taskFiles.ts）で、ここには名前と大きさだけを置く */
+export const taskFiles = pgTable(
+  'task_files',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    taskId: text('task_id').notNull(),
+    /** 選んだときのファイル名 */
+    name: text('name').notNull(),
+    /** 大きさ（バイト） */
+    size: integer('size').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'task_files_task_id_fkey', columns: [t.taskId], foreignColumns: [tasks.id] }).onDelete('cascade'),
+    index('task_files_task_id_idx').on(t.taskId),
   ],
 );
 

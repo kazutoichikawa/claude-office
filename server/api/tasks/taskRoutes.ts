@@ -2,6 +2,7 @@ import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { readJsonBody, sendError, sendJson } from '@server/lib/http';
 import { publish } from '@server/lib/liveEvents';
+import { removeTaskFolder } from '@server/lib/taskFiles';
 import type { TaskInput } from '@/domain/types';
 import { validateTaskInput } from '@/domain/taskPlan';
 import { isUnsent } from '@/domain/taskWork';
@@ -29,13 +30,15 @@ export async function updateTask(ctx: RouterContext): Promise<void> {
   const res = await repo.updateTask(ctx.params.id, check.value);
   if (res === 'no-parent') return sendError(ctx, 409, NO_PARENT);
   if (!res) return sendError(ctx, 404, 'タスクが見つかりません');
+  publish({ type: 'task-changed', task: res });
   ctx.body = res;
 }
 
-/** DELETE /api/tasks/:id — タスクの削除。このタスクのために発行して、まだ送信していないセッションも一緒に消す */
+/** DELETE /api/tasks/:id — タスクの削除。参照資料と、このタスクのために発行して、まだ送信していないセッションも一緒に消す */
 export async function deleteTask(ctx: RouterContext): Promise<void> {
   const task = await repo.deleteTask(ctx.params.id);
   if (!task) return sendError(ctx, 404, 'タスクが見つかりません');
+  await removeTaskFolder(task.id);
   const session = task.sessionId ? await repo.getSession(task.sessionId) : null;
   if (session && session.departmentId === null && isUnsent(session) && !(await repo.hasWork(session.id))) {
     await repo.removeUnassignedSession(session.id);

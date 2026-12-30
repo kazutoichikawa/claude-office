@@ -17,6 +17,8 @@ export type LiveEvent =
   | { type: 'session-removed'; sessionId: string; title?: string }
   /** まだ読んでいない返答が変わった（全部を送る） */
   | { type: 'unread'; unread: UnreadMap }
+  /** タスクが編集された（ほかに開いている画面を合わせる） */
+  | { type: 'task-changed'; task: Task }
   /** タスクの Claude が、手順を書き終えた・作業を終えた */
   | { type: 'task-updated'; task: Task }
   /** Jira のチケットを取得した（全部を送る） */

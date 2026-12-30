@@ -5,6 +5,7 @@ import * as repo from '@server/repository';
 import { errorHandler, requestLogger } from '@server/lib/middleware';
 import { watchTickets } from '@server/lib/ticketSync';
 import { watchUnread } from '@server/lib/unread';
+import { watchSteps } from '@server/lib/watchSteps';
 import { router } from '@server/router';
 
 const app = new Koa();
@@ -20,6 +21,7 @@ const port = Number(process.env.API_PORT ?? 8787);
 // 前回のサーバーで実行中のまま残ったフローの工程（アプリが裏で動かしていたもの）は失敗にする
 void repo.failStaleFlowRuns().catch((e) => console.error('[flow] 中断した記録の整理に失敗しました', e));
 watchUnread();
+watchSteps();
 watchTickets();
 app.listen(port, () => {
   console.log(`[api] http://localhost:${port}/api  (db: ${redactedUrl()})`);

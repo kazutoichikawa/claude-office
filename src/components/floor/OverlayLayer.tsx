@@ -65,7 +65,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
   // 看板・本棚の中身（名前・色・A1 などの記号）はストアの部署から
   const { zones, stations } = useFloorWorld();
-  // 名札は scene に座っている Claude（着席・退席で読み直す）。名前はセッションのもの
+  // 名札は scene に座っている Claude（着席・退席で読み直す）。名前は titleOf
   // biome-ignore lint/correctness/useExhaustiveDependencies: version は着席・退席の合図（そのたびに scene の Claude を読み直す）
   const agents = useMemo(
     () => (scene ? [...scene.agents.values()] : []),
@@ -73,7 +73,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   );
   /** 1カラムの部屋。名札が隣の部屋にはみ出さないよう短くする */
   const narrow = new Set(zones.filter((z) => z.span === 1).map((z) => z.dept.id));
-  const titleOf = useMemo(() => new Map(sessions.map((s) => [s.id, s.title])), [sessions]);
+  // 工場では、セッションではなく受け持つタスクの名前を出す（タスク名を変えると、すぐ書き換わる）
+  const titleOf = useMemo(() => {
+    const crew = stations ? crewOf(state.tasks) : null;
+    return new Map(sessions.map((s) => [s.id, crew?.get(s.id)?.title ?? s.title]));
+  }, [sessions, state.tasks, stations]);
 
   // ---------- 毎フレームの位置合わせ ----------
 

@@ -16,5 +16,6 @@ export async function startTask(ctx: RouterContext): Promise<void> {
   const session = await sessionFor(found);
   const task = await repo.updateTask(found.id, { sessionId: session.id, ...(found.status === 'todo' ? { status: 'doing' as const } : {}) });
   if (!task || task === 'no-parent') return sendError(ctx, 409, 'タスクか担当の Claude が見つかりません。画面を読み込み直してください');
+  if (job === 'steps') await repo.markStepsAsked(task.id);
   ctx.body = { task, session, openUrl: await startUrl(task, session, job) } satisfies TaskStart;
 }

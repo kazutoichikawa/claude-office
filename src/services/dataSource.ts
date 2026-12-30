@@ -10,7 +10,7 @@ export type FlowInfo = DepartmentFlow & {
 };
 import type { TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
-import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskInput } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
 import { DEPARTMENTS, SESSIONS } from '@/domain/seedData';
@@ -75,6 +75,9 @@ export interface CompanyDataSource {
   /** タスクの送った項目だけを変える（期間は開始日と終了日をそろえて送る） */
   updateTask(taskId: string, patch: Partial<TaskInput>): Promise<Task>;
   deleteTask(taskId: string): Promise<void>;
+  /** タスクに参照資料を1つ足す */
+  addTaskFile(taskId: string, file: File): Promise<TaskFile>;
+  deleteTaskFile(taskId: string, fileId: string): Promise<void>;
   /** タスクを Claude に頼む（バックログなら手順の具体化、TODO なら作業）。担当がいなければセッションを発行する */
   startTask(taskId: string): Promise<TaskStart>;
   /** Jira のチケット。sync=true なら、いま取得し直す */
@@ -180,6 +183,8 @@ export class MockDataSource implements CompanyDataSource {
   async createTask(): Promise<Task> { throw new Error(TASK_OFFLINE); }
   async updateTask(): Promise<Task> { throw new Error(TASK_OFFLINE); }
   async deleteTask(): Promise<void> { throw new Error(TASK_OFFLINE); }
+  async addTaskFile(): Promise<TaskFile> { throw new Error(TASK_OFFLINE); }
+  async deleteTaskFile(): Promise<void> { throw new Error(TASK_OFFLINE); }
   async startTask(): Promise<TaskStart> { throw new Error(TASK_OFFLINE); }
   async getTickets(): Promise<TicketList> { throw new Error(TASK_OFFLINE); }
   async updateTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
@@ -396,6 +401,14 @@ export class HttpDataSource implements CompanyDataSource {
   createTask(input: TaskInput) { return this.send<Task>('POST', '/tasks', input); }
   updateTask(taskId: string, patch: Partial<TaskInput>) { return this.send<Task>('PATCH', `/tasks/${encodeURIComponent(taskId)}`, patch); }
   deleteTask(taskId: string) { return this.remove(`/tasks/${encodeURIComponent(taskId)}`); }
+  addTaskFile(taskId: string, file: File) {
+    return this.request<TaskFile>(`/tasks/${encodeURIComponent(taskId)}/files?name=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: file,
+    });
+  }
+  deleteTaskFile(taskId: string, fileId: string) { return this.remove(`/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(fileId)}`); }
   startTask(taskId: string) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, {}); }
 
   private ticketPath(id: string, rest = ''): string { return `/tickets/${encodeURIComponent(id)}${rest}`; }

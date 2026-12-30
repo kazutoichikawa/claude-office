@@ -64,7 +64,7 @@ test('未配属のセッションは、届いたら足され、部署に入れ�
 
 test('updateTask は、先に画面を変え、保存できなければ変えた項目だけを元に戻す', async () => {
   const task: Task = {
-  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a',
+  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], sessionId: 'a',
   };
   let fail = (_e: Error) => {};
   const { actions, get } = setup({
@@ -82,7 +82,7 @@ test('updateTask は、先に画面を変え、保存できなければ変えた
 
 test('runTask は、つながっているセッションなら指示をコピーして開き、いなければ発行された下書きを開く', async () => {
   const task: Task = {
-    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '1. 直す', sessionId: 'a',
+    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '1. 直す', files: [], sessionId: 'a',
   };
   const opened: string[] = [];
   const copied: string[] = [];
@@ -112,8 +112,8 @@ test('runTask は、つながっているセッションなら指示をコピー
 test('moveOnFactory は、その Claude のいちばん進んでいるタスクのステータスを変える', async () => {
   const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a', kind: 'build' } as const;
   const tasks: Task[] = [
-    { ...base, id: 't1', title: '下書き', status: 'todo' },
-    { ...base, id: 't2', title: '見積もり', status: 'review' },
+    { ...base, files: [], id: 't1', title: '下書き', status: 'todo' },
+    { ...base, files: [], id: 't2', title: '見積もり', status: 'review' },
   ];
   const sent: unknown[] = [];
   const { actions, get } = setup({ getTasks: async () => tasks, updateTask: async (id, patch) => { sent.push([id, patch]); return tasks[1]; } });
@@ -124,8 +124,31 @@ test('moveOnFactory は、その Claude のいちばん進んでいるタスク�
   assert.equal((await actions.moveOnFactory('claude:none', 'done')).ok, false);
 });
 
+test('createTask は、参照資料を続けて送り、送れなかったものだけを知らせてタスクは残す', async () => {
+  const task: Task = {
+    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], sessionId: null,
+  };
+  const { actions, get } = setup({
+    getTasks: async () => [],
+    createTask: async () => task,
+    addTaskFile: async (_id, file) => {
+      if (file.name === 'b.txt') throw new Error('途中で切れました');
+      return { id: file.name, name: file.name, size: file.size, path: `/x/${file.name}` };
+    },
+    deleteTaskFile: async () => {},
+  });
+  await actions.loadTasks();
+  const { files: _files, id: _id, ...input } = task;
+  const res = await actions.createTask(input, ['a.txt', 'b.txt', 'c.exe'].map((name) => new File(['x'], name)));
+  assert.ok(res.ok && res.taskId === 't');
+  assert.match(res.fileError, /「b\.txt」：途中で切れました\n「c\.exe」：対応していない形式/);
+  assert.deepEqual(get().tasks?.[0].files.map((f) => f.name), ['a.txt']);
+  assert.deepEqual(await actions.deleteTaskFile('t', 'a.txt'), { ok: true });
+  assert.deepEqual(get().tasks?.[0].files, []);
+});
+
 test('チケットは、タスクと混ぜて持ち、変更・削除は Jira の口に送る', async () => {
-  const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', kind: 'build' } as const;
+  const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], kind: 'build' } satisfies Partial<Task>;
   const task: Task = { ...base, id: 't1', title: 'タスク', status: 'todo', sessionId: null };
   const ticket: Task = { ...base, id: 'k1', title: 'チケット', status: 'doing', sessionId: 'a', ticket: { key: 'ABC-1', url: 'https://x.atlassian.net/browse/ABC-1', statusName: '進行中', loaded: true, hasStartDate: true } };
   const sync = { configured: true, syncedAt: 1, error: null };

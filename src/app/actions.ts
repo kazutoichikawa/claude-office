@@ -6,6 +6,7 @@ import type { TicketConnectionInput, TicketList, TicketMove, TicketProbe } from 
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
+import { checkTaskFile } from '@/domain/taskFiles';
 import { crewOf, isUnsent, targetKind, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
@@ -39,7 +40,11 @@ export interface Actions {
   removeRow(kind: LedgerKind, productId: string, rowId: string): Promise<Result>;
   // タスク
   loadTasks(): Promise<Result>;
-  createTask(input: TaskInput): Promise<Result>;
+  /** タスクを作り、続けて参照資料を送る。送れなかった資料があれば fileError（タスクは残る） */
+  createTask(input: TaskInput, files?: File[]): Promise<{ ok: true; taskId: string; fileError: string } | { ok: false; error: string }>;
+  /** 参照資料を足す。送れなかったものがあれば、名前と理由を返す（送れたものは残る） */
+  addTaskFiles(taskId: string, files: File[]): Promise<Result>;
+  deleteTaskFile(taskId: string, fileId: string): Promise<Result>;
   /** 画面を先に変えてから保存する。保存できなければ元に戻す */
   updateTask(taskId: string, patch: Partial<TaskInput>): Promise<Result>;
   deleteTask(taskId: string): Promise<Result>;
@@ -108,13 +113,15 @@ export function makeActions(
     if (shell) shell.postMessage(url);
     else openUrl(url);
   };
+  /** 知らせに出す Claude の名前。「タスク」のタブでは、受け持つタスクの名前 */
+  const nameOf = (session: Session) => (getState().view === 'tasks' && crewOf(getState().tasks).get(session.id)?.title) || session.title;
   const openSession = (session: Session, behind = false) => {
     const { [session.id]: unread, ...rest } = getState().unread;
     const url = sessionOpenUrl(session, unread?.url);
     if (!url) return false;
     dispatch({ type: 'unread/set', unread: rest });
     void source.markRead(session.id).catch(() => {}); // 届かなくても、Desktop で読めば消える
-    toast(`「${session.title}」のセッションを開きます`);
+    toast(`「${nameOf(session)}」のセッションを開きます`);
     (behind ? openBehind : openUrl)(url);
     return true;
   };
@@ -144,7 +151,8 @@ export function makeActions(
     else openUrl(started.openUrl);
     // チャット・Cowork は、スキルの知らせで紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
     if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
-    toast(paste ? '指示をコピーしました。開いたセッションに貼り付けて（⌘V）送信してください' : '指示を入れて開きます。Claude Desktop で送信すると始まります');
+    const attach = kind !== 'code' && started.task.files.length ? '参照資料を添付してから、' : '';
+    toast(paste ? `指示をコピーしました。開いたセッションに貼り付けて（⌘V）、${attach}送信してください` : `指示を入れて開きます。Claude Desktop で${attach}送信すると始まります`);
   };
 
   // ---------- Jira のチケット ----------
@@ -406,12 +414,41 @@ export function makeActions(
         return failure(e, 'タスクを読み込めませんでした');
       }
     },
-    createTask: async (input) => {
+    createTask: async (input, files = []) => {
+      let task: Task;
       try {
-        dispatch({ type: 'tasks/upsert', task: await source.createTask(input) });
-        return { ok: true };
+        task = await source.createTask(input);
       } catch (e) {
         return failure(e, 'タスクを追加できませんでした');
+      }
+      dispatch({ type: 'tasks/upsert', task });
+      const sent = await self.addTaskFiles(task.id, files);
+      return { ok: true, taskId: task.id, fileError: sent.ok ? '' : sent.error };
+    },
+    addTaskFiles: async (taskId, files) => {
+      const errors: string[] = [];
+      for (const file of files) {
+        const check = checkTaskFile(file.name, file.size);
+        try {
+          if (!check.ok) throw new Error(check.error);
+          const added = await source.addTaskFile(taskId, file);
+          const now = getState().tasks?.find((t) => t.id === taskId);
+          // 待つあいだに一覧を読み直していたら、もう入っている
+          if (now && !now.files.some((f) => f.id === added.id)) dispatch({ type: 'tasks/upsert', task: { ...now, files: [...now.files, added] } });
+        } catch (e) {
+          errors.push(`「${file.name}」：${e instanceof Error ? e.message : 'アップロードできませんでした'}`);
+        }
+      }
+      return errors.length ? { ok: false, error: `アップロードできなかった参照資料があります。\n${errors.join('\n')}` } : { ok: true };
+    },
+    deleteTaskFile: async (taskId, fileId) => {
+      try {
+        await source.deleteTaskFile(taskId, fileId);
+        const now = getState().tasks?.find((t) => t.id === taskId);
+        if (now) dispatch({ type: 'tasks/upsert', task: { ...now, files: now.files.filter((f) => f.id !== fileId) } });
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '参照資料を消せませんでした');
       }
     },
     updateTask: async (taskId, patch) => {
@@ -611,6 +648,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
         id: s.id,
         patch: { status: d.status, claudeCodeConnected: true, ...(d.claudeDesktopSessionId ? { claudeDesktopSessionId: d.claudeDesktopSessionId } : {}) },
       });
+    },
+    /** タスクが、別の画面などで変わった */
+    taskChanged(task: Task): void {
+      if (getState().tasks) dispatch({ type: 'tasks/upsert', task });
     },
     /** タスクの Claude が、手順を書き終えた・作業を終えた */
     taskUpdated(task: Task): void {

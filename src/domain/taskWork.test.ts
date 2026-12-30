@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findLinkToken } from '@/domain/sessionState';
-import { crewOf, progressFromReply, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
+import { crewOf, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
 import type { Session, Task } from '@/domain/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
-  id: 't', title: '見積もり', kind: 'build', status: 'backlog', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', ...over,
+  id: 't', title: '見積もり', kind: 'build', status: 'backlog', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], ...over,
 });
 const session = (id: string, departmentId: string | null): Session => ({ id, title: id, color: '#fff', departmentId, status: 'idle' });
 
@@ -66,4 +66,32 @@ test('チャット・Cowork への指示には、受け取れない形を頼ま�
   const p = taskPrompt(task({ kind: 'research' }), 'steps', { kind: 'chat', token: 'abcd1234' });
   assert.ok(!p.includes('<手順>') && p.includes('company-link スキル') && findLinkToken(p) === 'abcd1234');
   assert.ok(!taskPrompt(task(), 'work', { kind: 'cowork' }).includes('[作業完了]'));
+});
+
+test('taskPrompt は、Code には参照資料の保存場所を、ほかには添付してもらう名前を書く', () => {
+  const files = [{ id: 'f', name: '見積もり.pdf', size: 1, path: '/files/t/f.pdf' }];
+  assert.ok(taskPrompt(task({ files }), 'work', { kind: 'code' }).includes('- 見積もり.pdf：/files/t/f.pdf'));
+  const chat = taskPrompt(task({ files }), 'work', { kind: 'chat' });
+  assert.ok(chat.includes('- 見積もり.pdf') && chat.includes('添付してください') && !chat.includes('/files/'));
+  assert.ok(!taskPrompt(task(), 'work', { kind: 'code' }).includes('参照資料'));
+});
+
+test('stepsFromReply は、最後のコードブロックが番号付きの手順のときだけ受け取る', () => {
+  assert.equal(stepsFromReply('まとめました。\n```\n1. 調べる\n2. 比べる\n```\nどうぞ'), '1. 調べる\n2. 比べる');
+  assert.equal(stepsFromReply('```text\n1. 古い\n```\n直しました\n```markdown\n1. 新しい\n```'), '1. 新しい');
+  assert.equal(stepsFromReply('対象はどの会社ですか？\n1. A社\n2. B社'), null);
+  assert.equal(stepsFromReply('```bash\nnpm test\n```'), null);
+});
+
+test('stepsPasted は、チャット・Cowork で頼んだ手順を、バックログのまま書き換えたとき', () => {
+  const chat: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
+  const before = task({ kind: 'research', steps: 'おおまか' });
+  const after = { status: 'backlog' as const, steps: '1. 調べる' };
+  assert.equal(stepsPasted(before, after, chat), true);
+  assert.equal(stepsPasted(before, { ...after, steps: 'おおまか' }, chat), false);
+  assert.equal(stepsPasted(before, { ...after, steps: ' ' }, chat), false);
+  assert.equal(stepsPasted(before, { ...after, status: 'doing' }, chat), false);
+  assert.equal(stepsPasted(before, after, undefined), false); // まだ頼んでいない
+  assert.equal(stepsPasted(before, after, { ...session('a', null), kind: 'chat' }), false); // まだ送信していない
+  assert.equal(stepsPasted(task(), after, { ...chat, url: 'https://claude.ai/code/session_1' }), false);
 });
