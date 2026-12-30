@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
 import { accessSync, constants, createWriteStream } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as repo from '@server/repository';
+import { readTranscriptReply } from '@server/lib/transcript';
 import { buildStepPrompt, detectSkillUse, outputDirName, stepMode, type FlowRun, type FlowTrigger } from '@/domain/flow';
-import { lastAssistantText, parseResultLine, type StepResult } from '@/domain/claudeCodeOutput';
+import { parseResultLine, type StepResult } from '@/domain/claudeCodeOutput';
 
 /** アプリのフォルダ（outputs/ をここに作る） */
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -371,18 +372,5 @@ function isExecutable(file: string): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-/** フックの transcript_path（~/.claude/projects の下だけ）から最後の返答を読む */
-async function readTranscriptReply(p: unknown): Promise<string | null> {
-  if (typeof p !== 'string') return null;
-  const root = path.join(homedir(), '.claude', 'projects') + path.sep;
-  const file = path.resolve(p);
-  if (!file.startsWith(root) || !file.endsWith('.jsonl')) return null;
-  try {
-    return lastAssistantText(await readFile(file, 'utf8'));
-  } catch {
-    return null;
   }
 }
