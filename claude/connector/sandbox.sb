@@ -1,0 +1,15 @@
+(version 1)
+; この MCP サーバーに許すことだけを並べる（ほかはすべて禁止：書き込み・ほかのプログラムの起動・外への通信・利用者のファイルの読み取り）
+(deny default)
+; Node.js を起動する
+(allow process-exec (literal (param "NODE")))
+(allow sysctl-read)
+(allow file-read-metadata (literal "/opt") (literal "/opt/homebrew") (literal "/usr") (literal "/private") (literal "/var") (literal "/tmp")
+  (path-ancestors (param "NODE")) (path-ancestors (param "ENTRY")))
+(allow file-read* (literal "/") (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share") (subpath "/Library/Apple")
+  (subpath "/private/var/db/dyld") (subpath "/opt/homebrew/Cellar") (subpath "/opt/homebrew/opt") (subpath "/opt/homebrew/lib")
+  (subpath (param "NODE_HOME")) (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom"))
+; 自分のコード
+(allow file-read* (literal (param "ENTRY")))
+; Claude Office の API だけにつなぐ
+(allow network-outbound (remote tcp (string-append "localhost:" (param "PORT"))))

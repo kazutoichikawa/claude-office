@@ -3,9 +3,10 @@ import { createInterface } from 'node:readline';
 /**
  * Claude からタスクを作る、ローカルの MCP サーバー（標準入出力で1行1つの JSON-RPC）。
  * この Mac で動いているアプリの POST /api/tasks を呼ぶだけ。入力の規則はサーバー（validateTaskInput）が見る。
- * 標準出力には JSON-RPC しか書かない
+ * 標準出力には JSON-RPC しか書かない。直接ではなく、権限を絞る run.sh から起動する
  */
-const API = process.env.CLAUDE_COMPANY_API ?? 'http://localhost:8787';
+// 接続先はこの Mac の中だけ。run.sh のサンドボックスも、このポートにしかつながせない
+const API = `http://127.0.0.1:${process.env.CLAUDE_COMPANY_PORT ?? 8787}`;
 const TIMEOUT_MS = Number(process.env.CLAUDE_COMPANY_TIMEOUT_MS ?? 10_000);
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const KIND_LABELS = { research: '調査', work: '作業', build: '実装' };

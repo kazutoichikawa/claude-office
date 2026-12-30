@@ -6,9 +6,9 @@
   "description": "Claude との会話から、この Mac の Claude Office にタスクを作る",
   "author": { "name": "claude-company" },
   "server": {
-    "type": "node",
-    "entry_point": "index.mjs",
-    "mcp_config": { "command": "node", "args": ["${__dirname}/index.mjs"], "env": {} }
+    "type": "binary",
+    "entry_point": "run.sh",
+    "mcp_config": { "command": "/bin/bash", "args": ["${__dirname}/run.sh"], "env": {} }
   },
   "tools": [{ "name": "create_task", "description": "Claude Office にタスクを1つ追加する" }],
   "compatibility": { "platforms": ["darwin"] }

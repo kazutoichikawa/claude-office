@@ -144,11 +144,12 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 
 Claude に「これを Claude Office のタスクにして」と頼むと、この Mac の中で動く MCP サーバー（`claude/connector/index.mjs`、ツールは `create_task` の1つ）が `POST /api/tasks` を呼んで追加する。
 
-- Claude Desktop：`npm run mcp:pack` で作った `claude/dist/claude-office.mcpb` をダブルクリックして入れる。直したときは、作り直して入れ直す。
-- Claude Code（ターミナル）：このフォルダで `claude mcp add --scope user claude-office -- node "$PWD/claude/connector/index.mjs"`。
+- Claude Desktop：`npm run mcp:pack` で作った `claude/dist/claude-office.mcpb` をダブルクリックして入れる。直したときは、作り直して入れ直す。「すべてのデータへのアクセス権」の警告は、この Mac の中で動く拡張機能すべてに出るもので、下のように絞っていても消えない。
+- Claude Code（ターミナル）：このフォルダで `claude mcp add --scope user claude-office -- /bin/bash "$PWD/claude/connector/run.sh"`。
 - 種別は Claude が内容から選ぶ。手順・期間・参照URL・会議・目安時間も入れられる。期間を言わなければ日程なし。
 - TODO・担当なしで入り、開いている画面にもすぐ出る（SSE の `task-changed`）。作業は始まらない。
-- アプリ（API）が動いている Mac だけで使える。接続先を変えるときは、環境変数 `CLAUDE_COMPANY_API`（既定は `http://localhost:8787`）。
+- アプリ（API）が動いている Mac だけで使える。接続先を変えるときは、環境変数 `CLAUDE_COMPANY_PORT`（既定は 8787）。つなげるのは、この Mac の中だけ。
+- 権限は、macOS のサンドボックスで必要な分に絞る（`run.sh` → `sandbox.sb`。書いていないことはすべて禁止）。できるのは、Node.js と自分のコードを読むことと、API のポートへの通信だけ。利用者のファイルの読み書き・ほかのプログラムの起動・インターネットへの通信はできず、環境変数も渡さない。絞れているかは `index.test.mjs` で確かめている。`index.mjs` を直接 `node` で動かすと、絞られない。
 - 一覧の取得・編集・削除、Jira への直接作成、参照資料の添付はできない。
 
 ### 参照資料
@@ -557,7 +558,7 @@ src/
       ├─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
       └─ FlowDialog.tsx       部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
 claude/
-├─ connector/                 タスクを作る MCP サーバー（index.mjs）と、Claude Desktop の拡張機能の定義（manifest.json）
+├─ connector/                 タスクを作る MCP サーバー（index.mjs）、権限を絞る起動役（run.sh・sandbox.sb）、Claude Desktop の拡張機能の定義（manifest.json）
 └─ pack.sh                    拡張機能（.mcpb）を claude/dist に作る（npm run mcp:pack）
 ```
 
