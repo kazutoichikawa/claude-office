@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '../objects/Agent';
+import { Chats } from './Chats';
 import { Floor, type FlowLink } from '../world/Floor';
 import { LOBBY_ID, lobbyCells, RH, roomWalk, RW, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
@@ -32,6 +33,7 @@ export class OfficeScene extends Phaser.Scene {
   readonly agents = new Map<string, Agent>();
 
   private floor!: Floor;
+  private readonly chats = new Chats();
   private onReady?: (scene: OfficeScene) => void;
   private frameListeners = new Set<(scene: OfficeScene) => void>();
 
@@ -61,6 +63,7 @@ export class OfficeScene extends Phaser.Scene {
   update(): void {
     const now = performance.now();
     this.floor.draw((id) => this.agentsIn(id), now, this.flowLinks, (id) => this.agents.get(id));
+    this.chats.update(now, this.agents, this.world);
     for (const a of this.agents.values()) a.update(now);
     for (const fn of this.frameListeners) fn(this);
   }

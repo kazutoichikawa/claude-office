@@ -57,7 +57,7 @@ export interface Box {
 export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 33, y: z.oy + 56, width: RW - 66, height: RH - 56 - 28 });
 
 /** 広場の中で Claude の足元（胴体の下端）が動ける範囲。上は名札と吹き出しが切れないように空ける */
-const lobbyWalk = (l: Box): Box => ({ x: l.x + 10, y: l.y + 36, width: l.width - 20, height: l.height - 44 });
+export const lobbyWalk = (l: Box): Box => ({ x: l.x + 10, y: l.y + 36, width: l.width - 20, height: l.height - 44 });
 
 const lobbyCols = (width: number) => Math.max(1, Math.floor((width - 20) / LOBBY_CELL));
 

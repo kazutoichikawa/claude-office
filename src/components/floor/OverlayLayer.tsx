@@ -93,7 +93,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
     scene.agents.forEach((a) => {
       const el = agentEls.get(a.id);
-      if (el) Object.assign(el.style, pct(a.x, a.y - a.height - 1));
+      if (!el) return;
+      Object.assign(el.style, pct(a.x, a.y - a.height - 1));
+      el.classList.toggle('chat', a.met); // 会話中は名札を短くして、相手にかからないようにする
     });
     // 選んでいる Claude の枠
     const sel = selRef.current;

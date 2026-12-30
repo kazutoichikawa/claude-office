@@ -19,6 +19,9 @@ const HURRY_SPEED = 45;
 /** 着いてから立ち止まる長さ（ミリ秒） */
 const REST_MIN = 800;
 const REST_MAX = 3200;
+/** 会話のようす。talk=話す / listen=聞く / laugh=笑う */
+export type Speech = 'talk' | 'listen' | 'laugh';
+
 /** 足の色 */
 const FOOT = 0x141824;
 
@@ -69,11 +72,16 @@ export class Agent {
   /** 離されて、元の場所へ急いで戻っている */
   private hurrying = false;
 
+  /** 会話：立つ場所・向き・いまのようす（近寄っているあいだは null） */
+  private meet: { x: number; y: number; faceLeft: boolean; speech: Speech | null } | null = null;
+  /** 話しているあいだ口元に出す点 */
+  private marks: Phaser.GameObjects.Rectangle[] = [];
+
   private body: Phaser.GameObjects.Image;
   /** 腰と、左右の足 */
   private feet: Phaser.GameObjects.Rectangle[];
 
-  constructor(scene: Phaser.Scene, opts: AgentOptions) {
+  constructor(private readonly scene: Phaser.Scene, opts: AgentOptions) {
     this.id = opts.id;
     this.name = opts.name;
     this.color = opts.color;
@@ -112,6 +120,7 @@ export class Agent {
 
   /** つまみ上げる。(x, y) は持っている頭の位置。離すまで足をバタバタさせる */
   hold(x: number, y: number): void {
+    this.endMeeting();
     this.held = true;
     this.target = null;
     this.x = x;
@@ -127,6 +136,57 @@ export class Agent {
       ? { x: Phaser.Math.Clamp(this.x, area.x, area.x + area.width), y: Phaser.Math.Clamp(this.y, area.y, area.y + area.height) }
       : { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
     this.hurrying = true;
+  }
+
+  /** 手が空いていて、話しかけられる */
+  get canChat(): boolean {
+    return !this.held && !this.hurrying && !this.meet && this.idle;
+  }
+
+  /** 仕事の動きも、利用者を待つ仕草もしていない */
+  private get idle(): boolean {
+    return this.pose === 'still' && this.fx.act === 'idle' && !this.fx.highlight;
+  }
+
+  get meeting(): boolean {
+    return this.meet !== null && this.idle;
+  }
+
+  /** 会話の場所に着いた */
+  get met(): boolean {
+    return this.meet !== null && this.x === this.meet.x && this.y === this.meet.y;
+  }
+
+  /** 会話のために (x, y) へ行き、着いたら相手のほうを向く */
+  meetAt(x: number, y: number, faceLeft: boolean): void {
+    this.meet = { x, y, faceLeft, speech: null };
+  }
+
+  say(speech: Speech): void {
+    if (this.meet) this.meet.speech = speech;
+  }
+
+  /** 会話をやめて、また歩き出す */
+  endMeeting(): void {
+    if (!this.meet) return;
+    this.meet = null;
+    this.target = null;
+    this.restUntil = 0;
+    for (const m of this.marks) m.destroy();
+    this.marks = [];
+  }
+
+  /** 口元から相手のほうへ、点を1つずつ出す */
+  private drawSpeech(now: number, x0: number, y0: number): void {
+    const talking = this.meet?.speech === 'talk';
+    if (talking && !this.marks.length) this.marks = [0, 1, 2].map(() => this.scene.add.rectangle(0, 0, 2, 2, 0xffffff).setOrigin(0, 0));
+    const shown = Math.floor(now / 220) % 4;
+    const dir = this.meet?.faceLeft ? -1 : 1;
+    for (const [i, m] of this.marks.entries()) {
+      m.setVisible(talking && i < shown);
+      m.setPosition(x0 + dir * (8 + i * 3) - 1, y0 - this.height + 5 - i);
+      m.setDepth(101 + this.y);
+    }
   }
 
   resetFx(): void {
@@ -152,6 +212,7 @@ export class Agent {
     }
     const spot = this.furnitureSpot();
     if (this.pose === 'raise' || this.pose === 'ponder') this.target = null;
+    else if (this.meet) this.target = this.met ? null : { x: this.meet.x, y: this.meet.y };
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
     else if (!this.target && now >= this.restUntil) {
       const area = this.walkArea;
@@ -178,6 +239,12 @@ export class Agent {
         step = Math.floor(now / (hurry ? 90 : 170)) % 2;
         lift = step;
       }
+    } else if (this.meet) {
+      this.body.setFlipX(this.meet.faceLeft);
+      const { speech } = this.meet;
+      if (speech === 'laugh') lift = Math.floor(now / 110) % 2 ? 2 : 0;
+      else if (speech === 'talk') lift = Math.floor(now / 160) % 2;
+      else if (speech === 'listen') lift = now % 1_100 < 160 ? -1 : 0; // うなずく
     } else if (this.pose === 'raise' || this.pose === 'hop') {
       const t = (now + this.seat * 170) % HOP_EVERY;
       lift = t < HOP_DUR ? Math.round(Math.sin((t / HOP_DUR) * Math.PI) * HOP_HEIGHT) : 0;
@@ -192,6 +259,7 @@ export class Agent {
     footL.setSize(2, 1).setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
     footR.setSize(2, 1).setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
     for (const o of this.parts()) o.setDepth(100 + this.y);
+    if (this.meet) this.drawSpeech(now, x0, y0);
   }
 
   /** つまみ上げられているあいだ：伸ばした足を交互にバタバタさせる。どの部屋よりも手前に描く */
@@ -210,6 +278,7 @@ export class Agent {
 
   /** 部屋が動いた・広さが変わった（部署の増減や並び替え）→ 部屋の中の位置を保って移し、範囲に収める */
   setWalkArea(area: Box, room?: { x: number; y: number }): void {
+    this.endMeeting();
     const x = this.x + area.x - this.walkArea.x;
     const y = this.y + area.y - this.walkArea.y;
     this.walkArea = area;
@@ -221,6 +290,7 @@ export class Agent {
 
   /** 歩く範囲だけを変える。もう歩いていれば今いる場所から歩いて移り、登場する前か jump なら範囲の中から始める */
   roam(area: Box, jump = false): void {
+    this.endMeeting();
     this.walkArea = area;
     if (jump || this.lastNow === 0) {
       this.x = area.x + Math.random() * area.width;
@@ -235,6 +305,6 @@ export class Agent {
   }
 
   destroy(): void {
-    for (const o of this.parts()) o.destroy();
+    for (const o of [...this.parts(), ...this.marks]) o.destroy();
   }
 }
