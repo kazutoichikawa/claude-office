@@ -34,6 +34,10 @@ export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind;
     task.meeting && `発生した会議：${task.meeting}`,
     task.minutes && `目安時間：${task.minutes}分`,
     task.startDate && `期間：${task.startDate}〜${task.endDate}`,
+    task.files.length &&
+      (code
+        ? `参照資料（作業の前に読んでください）：\n${task.files.map((f) => `- ${f.name}：${f.path}`).join('\n')}`
+        : `参照資料（この資料を添付してください。添付が見当たらなければ、始める前に知らせてください）：\n${task.files.map((f) => `- ${f.name}`).join('\n')}`),
   ].filter(Boolean);
   const ask =
     job === 'steps'

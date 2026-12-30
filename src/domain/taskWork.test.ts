@@ -5,7 +5,7 @@ import { crewOf, progressFromReply, targetKind, taskAction, taskOnlyIds, taskPro
 import type { Session, Task } from '@/domain/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
-  id: 't', title: '見積もり', kind: 'build', status: 'backlog', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', ...over,
+  id: 't', title: '見積もり', kind: 'build', status: 'backlog', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], ...over,
 });
 const session = (id: string, departmentId: string | null): Session => ({ id, title: id, color: '#fff', departmentId, status: 'idle' });
 
@@ -66,4 +66,12 @@ test('チャット・Cowork への指示には、受け取れない形を頼ま�
   const p = taskPrompt(task({ kind: 'research' }), 'steps', { kind: 'chat', token: 'abcd1234' });
   assert.ok(!p.includes('<手順>') && p.includes('company-link スキル') && findLinkToken(p) === 'abcd1234');
   assert.ok(!taskPrompt(task(), 'work', { kind: 'cowork' }).includes('[作業完了]'));
+});
+
+test('taskPrompt は、Code には参照資料の保存場所を、ほかには添付してもらう名前を書く', () => {
+  const files = [{ id: 'f', name: '見積もり.pdf', size: 1, path: '/files/t/f.pdf' }];
+  assert.ok(taskPrompt(task({ files }), 'work', { kind: 'code' }).includes('- 見積もり.pdf：/files/t/f.pdf'));
+  const chat = taskPrompt(task({ files }), 'work', { kind: 'chat' });
+  assert.ok(chat.includes('- 見積もり.pdf') && chat.includes('添付してください') && !chat.includes('/files/'));
+  assert.ok(!taskPrompt(task(), 'work', { kind: 'code' }).includes('参照資料'));
 });

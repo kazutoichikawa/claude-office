@@ -33,6 +33,7 @@ import {
   updateProduct,
 } from '@server/api/products/productRoutes';
 import { startTask } from '@server/api/tasks/startTask';
+import { addTaskFile, deleteTaskFile, getTaskFile } from '@server/api/tasks/taskFileRoutes';
 import { createTask, deleteTask, listTasks, updateTask } from '@server/api/tasks/taskRoutes';
 
 /** 画面（フロントエンド）向けの API */
@@ -54,6 +55,9 @@ apiRouter
   .patch('/tasks/:id', updateTask)
   .delete('/tasks/:id', deleteTask)
   .post('/tasks/:id/start', startTask)
+  .post('/tasks/:id/files', addTaskFile)
+  .get('/tasks/:id/files/:fileId', getTaskFile)
+  .delete('/tasks/:id/files/:fileId', deleteTaskFile)
   .get('/hooks/recent', listRecentHooks)
   .get('/attention', getAttention)
 

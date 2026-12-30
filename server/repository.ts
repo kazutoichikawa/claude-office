@@ -2,9 +2,11 @@ import { and, asc, count, desc, eq, ilike, inArray, isNull, max, ne, or, sql } f
 import { idFromUrl } from '@/domain/desktopSync';
 import { cellOf } from '@/domain/rules';
 import { createLinkToken } from '@/domain/sessionState';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus, Task, TaskInput } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus, Task, TaskFile, TaskInput } from '@/domain/types';
+import { TASK_FILES_MAX } from '@/domain/taskFiles';
+import { taskFilePath } from '@server/lib/taskFiles';
 import { db } from '@server/db/client';
-import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions, tasks } from '@server/db/schema';
+import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions, taskFiles, tasks } from '@server/db/schema';
 import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '@/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
@@ -548,11 +550,21 @@ export async function failStaleFlowRuns(): Promise<void> {
 
 // ---------- タスク ----------
 
-const toTask = ({ createdAt: _createdAt, ...t }: typeof tasks.$inferSelect): Task => t;
+const toTaskFile = (f: typeof taskFiles.$inferSelect): TaskFile => ({ id: f.id, name: f.name, size: f.size, path: taskFilePath(f) });
+
+/** タスクの行に、参照資料（足した順）を付ける */
+async function toTasks(rows: (typeof tasks.$inferSelect)[]): Promise<Task[]> {
+  if (!rows.length) return [];
+  const files = await db.select().from(taskFiles).where(inArray(taskFiles.taskId, rows.map((t) => t.id))).orderBy(asc(taskFiles.createdAt), asc(taskFiles.id));
+  const byTask = new Map<string, TaskFile[]>();
+  for (const f of files) byTask.set(f.taskId, [...(byTask.get(f.taskId) ?? []), toTaskFile(f)]);
+  return rows.map(({ createdAt: _createdAt, ...t }) => ({ ...t, files: byTask.get(t.id) ?? [] }));
+}
+const toTask = async (row: typeof tasks.$inferSelect): Promise<Task> => (await toTasks([row]))[0];
 
 /** タスク一覧（作った順） */
 export async function listTasks(): Promise<Task[]> {
-  return (await db.select().from(tasks).orderBy(asc(tasks.createdAt), asc(tasks.id))).map(toTask);
+  return toTasks(await db.select().from(tasks).orderBy(asc(tasks.createdAt), asc(tasks.id)));
 }
 
 export async function getTask(id: string): Promise<Task | null> {
@@ -562,14 +574,14 @@ export async function getTask(id: string): Promise<Task | null> {
 
 /** その Claude が受け持つタスク（作った順） */
 export async function listSessionTasks(sessionId: string): Promise<Task[]> {
-  return (await db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).orderBy(asc(tasks.createdAt), asc(tasks.id))).map(toTask);
+  return toTasks(await db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).orderBy(asc(tasks.createdAt), asc(tasks.id)));
 }
 
 /** タスクを作る。担当の Claude が無ければ 'no-parent' */
 export async function createTask(input: TaskInput): Promise<Task | 'no-parent'> {
   try {
     const [row] = await db.insert(tasks).values(input).returning();
-    return toTask(row);
+    return await toTask(row);
   } catch (e) {
     if (isMissingParent(e)) return 'no-parent';
     throw e;
@@ -582,7 +594,7 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
     const [row] = Object.keys(patch).length
       ? await db.update(tasks).set(patch).where(eq(tasks.id, id)).returning()
       : await db.select().from(tasks).where(eq(tasks.id, id));
-    return row ? toTask(row) : null;
+    return row ? await toTask(row) : null;
   } catch (e) {
     if (isMissingParent(e)) return 'no-parent';
     throw e;
@@ -593,4 +605,29 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
 export async function deleteTask(id: string): Promise<Task | null> {
   const [row] = await db.delete(tasks).where(eq(tasks.id, id)).returning();
   return row ? toTask(row) : null;
+}
+
+/** 参照資料を足す。タスクが無ければ 'no-parent'、上限なら 'full'（同時に足しても超えないよう、タスクの行を押さえて数える） */
+export async function addTaskFile(input: { id: string; taskId: string; name: string; size: number }): Promise<TaskFile | 'no-parent' | 'full'> {
+  return db.transaction(async (tx) => {
+    const [task] = await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, input.taskId)).for('update');
+    if (!task) return 'no-parent';
+    const [{ n }] = await tx.select({ n: count() }).from(taskFiles).where(eq(taskFiles.taskId, input.taskId));
+    if (n >= TASK_FILES_MAX) return 'full';
+    const [row] = await tx.insert(taskFiles).values(input).returning();
+    return toTaskFile(row);
+  });
+}
+
+const taskFileIs = (taskId: string, id: string) => and(eq(taskFiles.taskId, taskId), eq(taskFiles.id, id));
+
+export async function getTaskFile(taskId: string, id: string): Promise<TaskFile | null> {
+  const [row] = await db.select().from(taskFiles).where(taskFileIs(taskId, id));
+  return row ? toTaskFile(row) : null;
+}
+
+/** 参照資料の記録を消し、消したものを返す。無ければ null */
+export async function deleteTaskFile(taskId: string, id: string): Promise<TaskFile | null> {
+  const [row] = await db.delete(taskFiles).where(taskFileIs(taskId, id)).returning();
+  return row ? toTaskFile(row) : null;
 }

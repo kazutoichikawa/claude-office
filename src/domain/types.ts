@@ -128,7 +128,18 @@ export interface TaskInput {
   sessionId: string | null;
 }
 
+/** タスクの参照資料（この Mac の中に保存したファイル） */
+export interface TaskFile {
+  id: string;
+  name: string;
+  /** 大きさ（バイト） */
+  size: number;
+  /** 保存場所のフルパス。Code への指示に書く */
+  path: string;
+}
+
 /** タスク。担当の Claude が消えても、担当なしとして残る */
 export interface Task extends TaskInput {
   id: string;
+  files: TaskFile[];
 }

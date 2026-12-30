@@ -104,7 +104,7 @@ test('session/patch は他のフィールドを残して一部だけ書き換え
 
 test('部署や Claude が消えても、タスクは担当なしで残る', () => {
   const task: Task = {
-  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a',
+  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], sessionId: 'a',
   };
   const s = reducer(base(), { type: 'tasks/set', tasks: [task, { ...task, id: 'u', sessionId: 'b' }] });
   const where = (x: AppState) => x.tasks?.map((t) => t.sessionId);
