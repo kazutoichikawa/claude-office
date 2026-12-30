@@ -13,7 +13,7 @@ type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; 
 /**
  * POST /api/hooks — Claude Code のフックの受け口。フックの JSON（標準入力の中身）をそのまま POST する。
  * 対象のセッション：?session=<このアプリのセッション ID> → 連携した Claude Code のセッション ID → session_id を URL に含むセッション。
- * 見つからなければ、最初のメッセージの目印 [claude-company:<token>] で、作成した Code のセッションに結びつける。
+ * 見つからなければ、最初のメッセージの目印 [claude-office:<token>] で、作成した Code のセッションに結びつける。
  * それも無く、同じ Claude Desktop のセッションがいれば（/clear などで Claude Code の ID だけ変わった）、その Claude に付け替える。
  * いないセッションはここでは足さない（オフィスを開いたときの同期で足す）。
  * フックを止めないよう、対象が無くても 202 を返す。

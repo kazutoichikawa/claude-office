@@ -35,7 +35,7 @@ const json = (res, status, body) => res.writeHead(status, { 'content-type': 'app
 
 /** MCP サーバーを、使うときと同じ run.sh（サンドボックスの中）で起動する。戻り値の関数に、送るメッセージを渡すと返事が返る */
 function connect(port, env = {}) {
-  const child = spawn('/bin/bash', [RUN], { env: { ...process.env, CLAUDE_COMPANY_PORT: String(port), ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn('/bin/bash', [RUN], { env: { ...process.env, CLAUDE_OFFICE_PORT: String(port), ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
   closers.push(() => child.kill());
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let id = 0;
@@ -107,7 +107,7 @@ test('アプリが止まっていれば、起動を促す', async () => {
 
 test('返事が来なければ、作られたかもしれないと伝える', async () => {
   const api = await fakeApi(() => {});
-  const got = await connect(api.port, { CLAUDE_COMPANY_TIMEOUT_MS: '100' }).create({ title: 'a', kind: 'work' });
+  const got = await connect(api.port, { CLAUDE_OFFICE_TIMEOUT_MS: '100' }).create({ title: 'a', kind: 'work' });
   assert.equal(got.isError, true);
   assert.match(got.text, /作られている可能性/);
 });
@@ -147,7 +147,7 @@ console.log(JSON.stringify({
   );
   // run.sh と設定は、本物をそのまま写す
   for (const name of ['run.sh', 'sandbox.sb']) writeFileSync(join(dir, name), readFileSync(new URL(name, import.meta.url)));
-  const child = spawn('/bin/bash', [join(dir, 'run.sh')], { env: { ...process.env, CLAUDE_COMPANY_PORT: String(allowed.port), SECRET_TOKEN: 'x' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn('/bin/bash', [join(dir, 'run.sh')], { env: { ...process.env, CLAUDE_OFFICE_PORT: String(allowed.port), SECRET_TOKEN: 'x' }, stdio: ['ignore', 'pipe', 'inherit'] });
   let out = '';
   for await (const chunk of child.stdout) out += chunk;
   const got = JSON.parse(out);
@@ -168,6 +168,6 @@ test('標準エラーがログのファイルにつながっていても、起�
 });
 
 test('ポートが数字でなければ、起動しない', () => {
-  const got = spawnSync('/bin/bash', [RUN], { env: { ...process.env, CLAUDE_COMPANY_PORT: '*' }, input: '' });
+  const got = spawnSync('/bin/bash', [RUN], { env: { ...process.env, CLAUDE_OFFICE_PORT: '*' }, input: '' });
   assert.notEqual(got.status, 0);
 });

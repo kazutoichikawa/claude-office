@@ -110,7 +110,7 @@ export function CodeWaiting({ nav, zone, agent, openUrl }: { nav: Nav; zone: Zon
       <p className="dnote dwait" role="status">
         ⏳ 送信を待っています…
       </p>
-      <p className="dnote">閉じても、送信すれば裏で紐づきます。メッセージ末尾の [claude-company:…] は紐づけの目印なので消さないでください。</p>
+      <p className="dnote">閉じても、送信すれば裏で紐づきます。メッセージ末尾の [claude-office:…] は紐づけの目印なので消さないでください。</p>
       <div className="dfoot">
         <button type="button" className="dbtn" onClick={() => actions.openUrl(openUrl)}>
           Desktop をもう一度開く

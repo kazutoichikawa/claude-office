@@ -36,7 +36,7 @@ export async function createSession(ctx: RouterContext): Promise<void> {
   if ((await repo.countSessions(departmentId)) >= SEATS_PER_DEPARTMENT) {
     return sendError(ctx, 409, `この部署は満席です（${SEATS_PER_DEPARTMENT}席）`);
   }
-  // 送信されたセッションと結びつける目印（最初のメッセージの [claude-company:<token>]）を発行する
+  // 送信されたセッションと結びつける目印（最初のメッセージの [claude-office:<token>]）を発行する
   const linkToken = kind && !url ? createLinkToken() : undefined;
   // 受け取った項目のうち、使うものだけを渡す（id など任意の項目を DB に入れない）
   const session = await repo.createSession({ title: name.name, color, departmentId, status, url, kind, linkToken });
