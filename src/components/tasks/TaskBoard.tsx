@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useApp } from '@/app/AppContext';
 import { crewIdOf } from '@/app/ids';
 import { useToday } from '@/app/useToday';
+import { ColumnHandle } from '@/components/tasks/ColumnHandle';
+import { COLUMNS, fitColumns, loadColumns, saveColumns, type Column } from '@/app/taskColumns';
 import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
 import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch';
@@ -11,9 +13,6 @@ import { taskAction } from '@/domain/taskWork';
 import { ticketFamily } from '@/domain/ticketFamily';
 import type { Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
-/** 左に貼り付くタスクの欄と、その左のエピックの欄（チケットがあるときだけ） */
-const LABEL_W = 280;
-const EPIC_W = 156;
 /** ふつうのチケットには付けない */
 const LEVEL_LABEL: Record<TicketLevel, string | null> = { epic: 'エピック', task: null, subtask: 'サブ' };
 const HEAD_H = 46;
@@ -54,7 +53,28 @@ export function TaskBoard() {
 
   // ---------- 並べる日の範囲 ----------
   const all = tasks ?? [];
-  const labelW = LABEL_W + (all.some((t) => t.ticket) ? EPIC_W : 0);
+  // 左に貼り付くタスクの欄と、その左のエピックの欄（チケットがあるときだけ）。幅は境目のドラッグで変わる
+  const hasEpic = all.some((t) => t.ticket);
+  const [columns, setColumns] = useState(loadColumns);
+  useEffect(() => saveColumns(columns), [columns]);
+  const [frame, setFrame] = useState({ width: 0, height: 0 });
+  const loaded = !!tasks;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!loaded || !el) return;
+    const measure = () => setFrame({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loaded]);
+  const { epic: epicW, task: taskW } = fitColumns(columns, frame.width, hasEpic);
+  const labelW = epicW + taskW;
+  // 入りきらない幅は覚えない（戻すときに、動かし始めが遅れないように）
+  const resize = (column: Column, width: number) => setColumns({ ...columns, [column]: fitColumns({ ...columns, [column]: width }, frame.width, hasEpic)[column] });
+  const handle = (column: Column, label: string, width: number, left: number) => (
+    <ColumnHandle label={label} left={left} height={frame.height} width={width} onChange={(w) => resize(column, w)} onReset={() => resize(column, COLUMNS[column])} />
+  );
   const inReach = (s: Span | null): s is Span => !!s && s.end >= today - LIMIT && s.start <= today + LIMIT;
   const spans = all.map(spanOf).filter(inReach);
   const origin = monthStart(Math.max(today - LIMIT, Math.min(today - BEFORE, ...spans.map((s) => s.start - 7))));
@@ -318,7 +338,7 @@ export function TaskBoard() {
 
   const group = (g: BoardGroup) => (
     <div className="tkgroup" key={g.key} style={{ '--ec': colors.get(g.key) ?? 'var(--line)' } as CSSProperties}>
-      {labelW > LABEL_W ? epicCell(g) : null}
+      {hasEpic ? epicCell(g) : null}
       <div className="tkrows">
         {g.epic?.task ? epicRow(g.epic.task) : null}
         {g.rows.map((r) => (r.task ? row(r.task, r.depth) : heading(r.parent, r.depth)))}
@@ -381,12 +401,14 @@ export function TaskBoard() {
         <div
           className="tkgrid"
           ref={gridRef}
-          style={{ width: labelW + days.length * dayW, '--day': `${dayW}px`, '--label': `${labelW}px`, '--epic': `${labelW - LABEL_W}px`, '--sun': `${((7 - days[0].weekday) % 7) * dayW}px` } as CSSProperties}
+          style={{ width: labelW + days.length * dayW, '--day': `${dayW}px`, '--label': `${labelW}px`, '--epic': `${epicW}px`, '--sun': `${((7 - days[0].weekday) % 7) * dayW}px` } as CSSProperties}
         >
           <div className="tkhead" style={{ height: HEAD_H }}>
             <div className="tkcorner">
-              {labelW > LABEL_W ? <span className="tkcornere">エピック</span> : null}
+              {hasEpic ? <span className="tkcornere">エピック</span> : null}
               タスク
+              {hasEpic ? handle('epic', 'エピック', epicW, epicW) : null}
+              {handle('task', 'タスク', taskW, labelW)}
             </div>
             <div className="tkmonths">
               {months.map((m) => (

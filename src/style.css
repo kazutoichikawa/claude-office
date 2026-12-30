@@ -387,7 +387,11 @@ a.tkkey:hover{text-decoration:underline}
 .tkepicin .tkst{margin-top:3px}
 .tkepicin .tkkind,.tkepicin .tkwhoc{display:none}
 .tkepicin .tkjst{flex:1 0 100%}
-.tkcornere{width:var(--epic)}
+.tkcornere{flex:none;width:var(--epic)}
+.tkresize{position:absolute;top:0;width:9px;margin-left:-5px;cursor:col-resize;touch-action:none;outline:none}
+.tkresize::after{content:"";position:absolute;inset:0 3px}
+.tkresize:hover::after,.tkresize:active::after{background:var(--acc)}
+.tkresize:focus-visible::after{background:#fff}
 .tkepicrow{height:26px}
 .tkepicrow{color:var(--sub);font-size:10px}
 .tkepicrow .tkbar,.tkepicrow .tkghost{top:4px;height:17px;line-height:13px}
