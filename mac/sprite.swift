@@ -24,6 +24,32 @@ enum Sprite {
         "P": NSColor(red: 0x8d / 255, green: 0x4d / 255, blue: 0x39 / 255, alpha: 1),
         "w": .white,
         "h": NSColor(red: 0xff / 255, green: 0x5d / 255, blue: 0x7d / 255, alpha: 1),
+        "r": NSColor(red: 0xe0 / 255, green: 0x4a / 255, blue: 0x3a / 255, alpha: 1),
+        "b": NSColor(red: 0x5a / 255, green: 0x3a / 255, blue: 0x28 / 255, alpha: 1),
+        "s": NSColor(red: 0xf6 / 255, green: 0xb7 / 255, blue: 0x7c / 255, alpha: 1),
+        "t": NSColor(red: 0x2f / 255, green: 0x9e / 255, blue: 0x8f / 255, alpha: 1),
     ]
     static let rows = head.count + eyes.count + chinAndBody.count + stand.count
+}
+
+/// 吹き出しの中の印。オフィスの画面（src/components/floor/pixelMarks.ts）と同じ絵
+enum Glyph {
+    static let dot: CGFloat = 2
+    static let marks: [String: [String]] = [
+        "🙋": ["s...bbb..", "s..bbbbb.", "s..bkskb.", "ss..sss..", ".tttttt..", "..tttttt.", "...ttttt.", "...ttttt."],
+        "❓": [".rrrr.", "rr..rr", "....rr", "...rr.", "..rr..", "..rr..", "......", "..rr..", "..rr.."],
+        "❗": ["rr", "rr", "rr", "rr", "rr", "rr", "..", "rr", "rr"],
+    ]
+    private static let digits: [Character: [String]] = [
+        "+": ["...", ".k.", "kkk", ".k.", "..."],
+        "0": ["kkk", "k.k", "k.k", "k.k", "kkk"], "1": [".k.", "kk.", ".k.", ".k.", "kkk"],
+        "2": ["kkk", "..k", "kkk", "k..", "kkk"], "3": ["kkk", "..k", "kkk", "..k", "kkk"],
+        "4": ["k.k", "k.k", "kkk", "..k", "..k"], "5": ["kkk", "k..", "kkk", "..k", "kkk"],
+        "6": ["kkk", "k..", "kkk", "k.k", "kkk"], "7": ["kkk", "..k", "..k", ".k.", ".k."],
+        "8": ["kkk", "k.k", "kkk", "k.k", "kkk"], "9": ["kkk", "k.k", "kkk", "..k", "kkk"],
+    ]
+    /// 数字と + を横に並べる
+    static func text(_ s: String) -> [String] {
+        (0..<5).map { y in s.compactMap { digits[$0]?[y] }.joined(separator: ".") }
+    }
 }

@@ -4,6 +4,7 @@ import type { OfficeScene } from '../../game/scenes/OfficeScene';
 import { FURNITURE_RECT, LOBBY_ID } from '../../game/world/officeLayout';
 import { useApp, useWorld } from '../../app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '../../app/useOfficeScene';
+import { pixelMark } from './pixelMarks';
 
 type Variant = 'alert' | undefined;
 
@@ -15,7 +16,7 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
     e.textContent = '';
     return;
   }
-  e.textContent = emoji;
+  e.replaceChildren(pixelMark(emoji));
   e.style.display = 'block';
   e.classList.remove('pop');
   void e.offsetWidth;
@@ -291,7 +292,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             />
             {a.sessionId && unread[a.sessionId] ? (
               <button type="button" className="upd" title="未読の返答を開く" aria-label={`${name}の未読の返答を開く`} onClick={() => onBubble(a.id)}>
-                更新
+                <i />
+                <i />
+                <i />
               </button>
             ) : null}
             <div className="tag">

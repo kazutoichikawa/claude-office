@@ -23,7 +23,10 @@ struct PetItem: Decodable, Equatable {
 
 /// 吹き出しの並べ方。体を囲む半円に、頭の上から左右へ交互に置く。いっぱいになったら、ひと回り外の半円へ
 private enum Ring {
-    static let bubble = NSSize(width: 34, height: 26)
+    /// 吹き出しのドット絵の1マス（pt）と、枠を含めたマスの数
+    static let cell: CGFloat = 3
+    static let cols = 11, rows = 9
+    static let bubble = NSSize(width: CGFloat(cols) * cell, height: CGFloat(rows) * cell)
     /// 半円ごとの、横・縦の半径と、並べられる数
     static let rings: [(rx: CGFloat, ry: CGFloat, slots: Int)] = [(54, 62, 5), (94, 98, 9)]
     static let capacity = rings.reduce(0) { $0 + $1.slots }
@@ -104,7 +107,7 @@ private final class PetView: NSView {
             let beat: CGFloat = look.bubbleBeat == (i % 2 == 0) ? 1 : -1
             return NSRect(
                 x: (center.x + o.x - Ring.bubble.width / 2).rounded(),
-                y: min(center.y - o.y - look.lift + beat, bounds.height - Ring.bubble.height / 2 - 1).rounded() - Ring.bubble.height / 2,
+                y: (min(center.y - o.y - look.lift + beat, bounds.height - Ring.bubble.height / 2 - 1) - Ring.bubble.height / 2).rounded(),
                 width: Ring.bubble.width, height: Ring.bubble.height)
         }
     }
@@ -134,33 +137,51 @@ private final class PetView: NSView {
         }
     }
 
-    /// 吹き出し1つ。対応が要るものは白地にオフィスの Claude と同じ絵文字、未読の返答は青地に「更新」。しっぽは体のほうへ向ける
+    /// 吹き出し1つ（ドット絵）。対応が要るものはオフィスの Claude と同じ印、未読の返答は点4つ「....」。しっぽは体のほうへ向ける
     private func drawBubble(_ i: Int, _ box: NSRect) {
         let item = look.items[i]
-        let unread = item.kind == "unread"
-        let more = isMore(i)
-        let fill = unread && !more ? NSColor(red: 0x2f / 255, green: 0x7f / 255, blue: 0xe0 / 255, alpha: 1) : .white
-        fill.setFill()
-        let body = NSPoint(x: bounds.midX, y: bounds.height - bodySize.height / 2 - look.lift)
-        let dx = body.x - box.midX, dy = body.y - box.midY
-        let len = max(1, hypot(dx, dy))
-        let ux = dx / len, uy = dy / len
-        // しっぽ：吹き出しの中心から、縁の少し外まで
-        let edge = min(box.width / 2 / max(abs(ux), 0.01), box.height / 2 / max(abs(uy), 0.01))
-        let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: box.midX - uy * 6, y: box.midY + ux * 6))
-        tail.line(to: NSPoint(x: box.midX + ux * (edge + 6), y: box.midY + uy * (edge + 6)))
-        tail.line(to: NSPoint(x: box.midX + uy * 6, y: box.midY - ux * 6))
-        tail.close()
-        tail.fill()
-        NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
-        let label = more ? "+\(look.items.count - Ring.capacity + 1)" : unread ? "更新" : item.emoji ?? "❗"
-        let text = NSAttributedString(string: label, attributes: [
-            .font: unread || more ? NSFont.systemFont(ofSize: 12, weight: .bold) : NSFont.systemFont(ofSize: 16),
-            .foregroundColor: unread && !more ? NSColor.white : NSColor.black,
-        ])
-        let t = text.size()
-        text.draw(at: NSPoint(x: box.midX - t.width / 2, y: box.midY - t.height / 2))
+        let cell = Ring.cell, cols = Ring.cols, rows = Ring.rows
+        func fill(_ c: Character, _ x: Int, _ y: Int, _ w: Int = 1, _ h: Int = 1) {
+            Sprite.colors[c]?.setFill()
+            NSRect(x: box.minX + CGFloat(x) * cell, y: box.minY + CGFloat(y) * cell, width: CGFloat(w) * cell, height: CGFloat(h) * cell).fill()
+        }
+        // 角を1マス欠いた枠と、白い中身
+        fill("k", 1, 0, cols - 2, rows)
+        fill("k", 0, 1, cols, rows - 2)
+        fill("w", 1, 1, cols - 2, rows - 2)
+
+        // しっぽ：体の中心へ向かう線が縁を横切るところに付ける。先へ行くほど細い
+        let dx = bounds.midX - box.midX, dy = bounds.height - bodySize.height / 2 - look.lift - box.midY
+        if abs(dy) * box.width >= abs(dx) * box.height {
+            let x = cols / 2 + min(3, max(-3, Int((dx / max(abs(dy), 1) * box.height / 2 / cell).rounded())))
+            let down = dy > 0
+            fill("w", x - 1, down ? rows - 1 : 0, 3, 1)
+            fill("k", x - 1, down ? rows : -1, 3, 1)
+            fill("w", x, down ? rows : -1)
+            fill("k", x, down ? rows + 1 : -2)
+        } else {
+            let y = rows / 2 + min(2, max(-2, Int((dy / max(abs(dx), 1) * box.width / 2 / cell).rounded())))
+            let right = dx > 0
+            fill("w", right ? cols - 1 : 0, y - 1, 1, 3)
+            fill("k", right ? cols : -1, y - 1, 1, 3)
+            fill("w", right ? cols : -1, y)
+            fill("k", right ? cols + 1 : -2, y)
+        }
+
+        if item.kind == "unread", !isMore(i) {
+            for n in 0..<4 { fill("k", 2 + n * 2, rows / 2) }
+            return
+        }
+        let glyph = isMore(i) ? Glyph.text("+\(min(99, look.items.count - Ring.capacity + 1))") : Glyph.marks[item.emoji ?? ""] ?? Glyph.marks["❗"]!
+        let g = Glyph.dot
+        let left = (box.midX - CGFloat(glyph[0].count) * g / 2).rounded(), top = (box.midY - CGFloat(glyph.count) * g / 2).rounded()
+        for (y, row) in glyph.enumerated() {
+            for (x, c) in row.enumerated() {
+                guard let color = Sprite.colors[c] else { continue }
+                color.setFill()
+                NSRect(x: left + CGFloat(x) * g, y: top + CGFloat(y) * g, width: g, height: g).fill()
+            }
+        }
     }
 
     override func isAccessibilityElement() -> Bool { true }
