@@ -1,6 +1,8 @@
 import { K } from './sprites';
 import { FURNITURE_RECT, RH, RW, type ZoneLayout } from './officeLayout';
+import { drawDecor } from './furniture';
 import { fillRect, hex, type G } from './paint';
+import { roomDecor, type RoomDecor } from '../../domain/roomDecor';
 import type { Agent } from '../objects/Agent';
 
 const BOOKS = ['#d9534f', '#4aa3df', '#f2b84b', '#4fbf8f', '#b06fd8', '#e8ecf5'];
@@ -8,10 +10,14 @@ const CHECK: [number, number][] = [[0, 1], [1, 2], [2, 1], [3, 0]];
 
 /**
  * フロアの上の部署の部屋1つ。カーペット・壁・窓・時計・本棚・ホワイトボード・キャビネット・
- * 観葉植物を描き、使用中の家具をハイライトする。
+ * 観葉植物と、部署ごとに違う飾りの家具を描き、使用中の家具をハイライトする。
  */
 export class DepartmentRoom {
-  constructor(private readonly g: G, readonly zone: ZoneLayout) {}
+  private readonly decor: RoomDecor;
+
+  constructor(private readonly g: G, readonly zone: ZoneLayout) {
+    this.decor = roomDecor(zone.dept.id);
+  }
 
   get zoneId(): string {
     return this.zone.dept.id;
@@ -86,6 +92,8 @@ export class DepartmentRoom {
     // 観葉植物
     this.plant(ox + 6, oy + RH - 24);
     this.plant(ox + 166, oy + RH - 24);
+    // 飾りの家具とラグ
+    drawDecor(r, this.decor, now);
   }
 
   private boardTicks(agents: Agent[], now: number): number {

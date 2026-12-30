@@ -53,8 +53,8 @@ export interface Box {
   height: number;
 }
 
-/** 部署の部屋の中で Claude の足元が動ける範囲。奥の家具と、手前の壁・観葉植物にかからないようにする */
-export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 14, y: z.oy + 56, width: RW - 28, height: RH - 56 - 28 });
+/** 部署の部屋の中で Claude の足元が動ける範囲。奥の家具と、左右・手前の壁ぎわの家具にかからないようにする */
+export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 33, y: z.oy + 56, width: RW - 66, height: RH - 56 - 28 });
 
 /** 広場の中で Claude の足元（胴体の下端）が動ける範囲。上は名札と吹き出しが切れないように空ける */
 const lobbyWalk = (l: Box): Box => ({ x: l.x + 10, y: l.y + 36, width: l.width - 20, height: l.height - 44 });
