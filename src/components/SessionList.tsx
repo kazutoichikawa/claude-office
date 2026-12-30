@@ -9,7 +9,7 @@ import type { Session } from '../domain/types';
 const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
 
 /**
- * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。部署・席の順で、最後に未紐づけ。
+ * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上が部署にいるもの（部署・席の順）、下が未配属。
  * ⌘Tab のように、control を押したまま ] で下へ選び（shift も押すと上へ）、control を離すとそのセッションを開く。
  * 選んでいるあいだは、フロアの Claude を枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
  */
@@ -18,11 +18,11 @@ export function SessionList() {
   const { sessions, unread, selectedAgentId: selected } = state;
   const { zones } = useWorld();
   const { byZone } = useSeatOrder();
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLElement>(null);
 
   const items = useMemo(() => {
     const byId = new Map(sessions.map((s) => [s.id, s]));
-    const places = [...zones.map((z) => z.dept), { id: LOBBY_ID, name: '未紐づけ' }];
+    const places = [...zones.map((z) => z.dept), { id: LOBBY_ID, name: '未配属' }];
     return places.flatMap((dept) =>
       (byZone[dept.id] ?? []).flatMap((a) => {
         const session = a.sessionId ? byId.get(a.sessionId) : undefined;
@@ -77,35 +77,43 @@ export function SessionList() {
 
   const sub = (s: Session) => (s.claudeCodeConnected ? STATE_LOOK[agentStateOf(s)].label : KIND_LABEL[sessionKindOf(s)]);
 
+  const sections = [
+    { title: '配属済み', empty: '部署にいるセッションはまだありません', list: items.filter((i) => i.dept.id !== LOBBY_ID) },
+    { title: '未配属', empty: '未配属のセッションはありません', list: items.filter((i) => i.dept.id === LOBBY_ID) },
+  ];
+
   return (
-    <aside className="slist" aria-label="連携セッション">
-      <h2 className="slhead">
-        連携セッション<span>{items.length}</span>
-      </h2>
-      {items.length === 0 ? (
-        <p className="slempty">連携したセッションはまだありません</p>
-      ) : (
-        <ul ref={listRef}>
-          {items.map(({ agentId, session, dept }) => (
-            <li key={agentId}>
-              <button
-                type="button"
-                className="slitem"
-                aria-current={selected === agentId ? 'true' : undefined}
-                title={`「${session.title}」を Claude Desktop で開く`}
-                onClick={() => actions.openSession(session)}
-              >
-                <i className="slcolor" style={{ background: session.color }} />
-                <span className="slname">{session.title}</span>
-                {unread[session.id] ? <i className="slnew" role="img" aria-label="未読の返答があります" title="未読の返答があります" /> : null}
-                <span className="slsub">
-                  {dept.name}・{sub(session)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <aside className="slist" aria-label="連携セッション" ref={listRef}>
+      {sections.map(({ title, empty, list }) => (
+        <section key={title} className="slsec" aria-label={title}>
+          <h2 className="slhead">
+            {title}
+            <span>{list.length}</span>
+          </h2>
+          {list.length === 0 ? (
+            <p className="slempty">{empty}</p>
+          ) : (
+            <ul>
+              {list.map(({ agentId, session, dept }) => (
+                <li key={agentId}>
+                  <button
+                    type="button"
+                    className="slitem"
+                    aria-current={selected === agentId ? 'true' : undefined}
+                    title={`「${session.title}」を Claude Desktop で開く`}
+                    onClick={() => actions.openSession(session)}
+                  >
+                    <i className="slcolor" style={{ background: session.color }} />
+                    <span className="slname">{session.title}</span>
+                    {unread[session.id] ? <i className="slnew" role="img" aria-label="未読の返答があります" title="未読の返答があります" /> : null}
+                    <span className="slsub">{dept.id === LOBBY_ID ? sub(session) : `${dept.name}・${sub(session)}`}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
       <p className="slhint">
         <kbd>control</kbd> を押したまま <kbd>]</kbd> で選び、離すと開く
       </p>

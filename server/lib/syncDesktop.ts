@@ -17,7 +17,7 @@ export interface SyncResult {
 let running: Promise<SyncResult> | null = null;
 
 /**
- * Claude Desktop の一覧と見比べて、このアプリにいないセッションを未紐づけとして足し、自動の名前を合わせる。
+ * Claude Desktop の一覧と見比べて、このアプリにいないセッションを未配属として足し、自動の名前を合わせる。
  * スマホなどで作ったものも、Claude Desktop の一覧に出ていれば入る。同時に頼まれたら1回にまとめる。
  */
 export function syncDesktop(): Promise<SyncResult> {

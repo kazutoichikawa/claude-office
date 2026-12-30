@@ -6,7 +6,7 @@ import { parseClaudeUrl } from '../../../src/domain/rules';
 
 /**
  * PUT /api/sessions/:id/claude-session — Claude（chat/cowork）のセッションを紐づけ { url }（https://claude.ai/…）。{ url: null } で解除。
- * 同期で先に足された未紐づけの Claude の URL なら、その Claude は外してこちらに紐づける
+ * 同期で先に足された未配属の Claude の URL なら、その Claude は外してこちらに紐づける
  */
 export async function linkSessionClaudeSession(ctx: RouterContext): Promise<void> {
   const id = ctx.params.id;

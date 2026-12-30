@@ -7,7 +7,7 @@ import { listHookCandidates, markHookLinked } from '../../lib/hookLog';
 /**
  * PUT /api/sessions/:id/claude-code — Claude Code のセッションと連携 { claudeCodeSessionId }（フックの session_id）。null で解除。
  * 連携すると、そのセッションの直近の状態から始めて、以降はフックで変わる。別の Claude に連携済みなら 409。
- * 自動で足した未紐づけの Claude と連携していたら、その Claude は外してこちらに連携し直す
+ * 自動で足した未配属の Claude と連携していたら、その Claude は外してこちらに連携し直す
  */
 export async function linkSessionClaudeCode(ctx: RouterContext): Promise<void> {
   const id = ctx.params.id;

@@ -8,11 +8,11 @@ export type LiveEvent =
   | { type: 'session-status'; sessionId: string; status: SessionStatus; claudeDesktopSessionId?: string }
   /** 作成した Code のセッションが、送信された Claude Code のセッションに結びついた（url なども変わる） */
   | { type: 'session-linked'; session: Session }
-  /** Claude Desktop で始めた Code のセッションを、未紐づけとして自動で足した */
+  /** Claude Desktop で始めた Code のセッションを、未配属として自動で足した */
   | { type: 'session-added'; session: Session }
   /** セッションの名前などが変わった */
   | { type: 'session-updated'; session: Session }
-  /** セッションが外れた。未紐づけのものが部署の Claude に連携されたか、Claude Desktop で消えた（title がある） */
+  /** セッションが外れた。未配属のものが部署の Claude に連携されたか、Claude Desktop で消えた（title がある） */
   | { type: 'session-removed'; sessionId: string; title?: string }
   /** まだ読んでいない返答が変わった（全部を送る） */
   | { type: 'unread'; unread: UnreadMap }

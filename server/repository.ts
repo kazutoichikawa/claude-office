@@ -152,7 +152,7 @@ export async function renameSession(id: string, title: string): Promise<Session 
   return row ? toSession(row) : null;
 }
 
-// ---------- 未紐づけ（Claude Desktop で始めた Code のセッションの自動登録） ----------
+// ---------- 未配属（Claude Desktop で始めた Code のセッションの自動登録） ----------
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -223,7 +223,7 @@ export async function hasFlowEdges(sessionId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** 未紐づけのセッションの記録を外す（部署の Claude が代わりに連携するとき。削除済みとしては覚えない） */
+/** 未配属のセッションの記録を外す（部署の Claude が代わりに連携するとき。削除済みとしては覚えない） */
 export async function removeUnassignedSession(id: string): Promise<void> {
   await db.delete(sessions).where(and(eq(sessions.id, id), isNull(sessions.departmentId)));
 }

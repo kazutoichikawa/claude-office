@@ -7,6 +7,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .main{display:grid;--slw:198px;grid-template-columns:minmax(0,1fr) 12px clamp(120px,var(--slw),max(120px,100% - 252px));align-items:start}
 .slist{position:sticky;top:12px;display:flex;flex-direction:column;max-height:calc(100vh - 24px);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+/* 上（配属済み）と下（未配属）は別々にスクロールする。多いほうが場所を多く取る */
+.slsec{display:flex;flex-direction:column;flex:0 1 auto;min-height:min(140px,30vh)}
+.slsec+.slsec{border-top:1px solid var(--line);margin-top:6px}
 .slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;justify-content:space-between}
 .slhead span{color:var(--sub);font-weight:400}
 .slist ul{list-style:none;margin:0;padding:0 6px;overflow:auto;min-height:0}

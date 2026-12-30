@@ -42,7 +42,7 @@ export const sessions = pgTable(
     title: text('title').notNull(),
     /** Claude の体の色（作成時にランダムで決める） */
     color: text('color').notNull(),
-    /** 部署。null は未紐づけ（Claude Desktop で始めた Code のセッションを自動で足したもの。フロアの広場を歩く） */
+    /** 部署。null は未配属（Claude Desktop で始めた Code のセッションを自動で足したもの。フロアの広場を歩く） */
     departmentId: text('department_id'),
     /** 名前を Claude Desktop のタイトルに合わせ続ける（自動で足したもの。手で名前を変えたら false） */
     autoTitle: boolean('auto_title').notNull().default(false),

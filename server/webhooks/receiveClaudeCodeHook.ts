@@ -36,7 +36,7 @@ export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
       ? ((await repo.findSessionByClaudeCodeSessionId(h.session_id)) ?? (await repo.findSessionByClaudeSessionId(h.session_id)))
       : null;
 
-  // 作成した Code のセッション：最初のメッセージの目印で結びつける（同期で先に未紐づけとして足されていたら、そちらは外す）
+  // 作成した Code のセッション：最初のメッセージの目印で結びつける（同期で先に未配属として足されていたら、そちらは外す）
   if ((!session || session.departmentId === null) && typeof h.session_id === 'string') {
     const token = findLinkToken(h.prompt);
     const pending = token ? await repo.findSessionByLinkToken(token) : null;

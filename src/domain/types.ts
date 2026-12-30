@@ -52,7 +52,7 @@ export interface Session {
   title: string;
   /** Claude の体の色 */
   color: string;
-  /** 部署。null は未紐づけ（Claude Desktop で始めた Code のセッションを自動で足したもの） */
+  /** 部署。null は未配属（Claude Desktop で始めた Code のセッションを自動で足したもの） */
   departmentId: string | null;
   /** 名前を Claude Desktop のタイトルに合わせ続けている（手で名前を変えるまで） */
   autoTitle?: boolean;

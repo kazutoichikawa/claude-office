@@ -24,13 +24,13 @@ npm run dev               # API (8787) + 画面 (http://localhost:5173)
 
 ## 連携セッションの一覧（右側）
 
-Claude Desktop で開けるセッション（Claude Code と連携済み、または URL を紐づけたもの）を、部署・席の順に並べる。
+Claude Desktop で開けるセッション（Claude Code と連携済み、または URL を紐づけたもの）を並べる。上が配属済み（部署・席の順）、下が未配属で、別々にスクロールする。
 
 - control を押したまま `]` で下へ選ぶ（shift も押すと上へ、端で反対側に回る）。選んだ Claude はフロアで黄色い枠が付き、見える位置まで動く。
 - control を離すと、選んでいるセッションを Claude Desktop で開く。Esc を押すか、別のアプリに移ると、開かずにやめる。
 - 行をクリックしても開く。オフィスの画面を使っているときだけ効く（ダイアログや本棚を開いているあいだは効かない）。
 
-## 未紐づけ（Claude Desktop からの自動の同期）
+## 未配属（Claude Desktop からの自動の同期）
 
 このアプリにいないセッションは、オフィスを開いたときに自動で足され、部署の部屋の下の広場を歩き回る。
 
@@ -39,7 +39,7 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
   - 一覧は Claude Desktop の画面キャッシュ（`~/Library/Application Support/Claude/IndexedDB`）から読む。Claude Desktop を起動していないと新しくならない。公開された仕様ではないので、Desktop の更新で読めなくなることがある（そのときは画面で知らせる）。Cookie などのログイン情報は読まない。
 - 部署の部屋か部署カードへドラッグ＆ドロップすると、その部署に入る（つまんでいるあいだは足をバタバタさせる。Esc でやめる）。押してメニューの「部署に入れる」からでもよい。承認待ち・回答待ちのあいだは立ち止まる。
 - 名前は Claude Desktop のタイトル（まだ無ければ作業フォルダの名前）。手で名前を変えるまで、Desktop のタイトルに合わせ続ける。タイトルは Desktop がこの Mac に保存している記録（`~/Library/Application Support/Claude/claude-code-sessions`）から読む。公開された仕様ではないので、読めなければフォルダの名前のままになる。
-- 部署の Claude の「Claude Code と連携」で、未紐づけのセッションを選んでもよい（未紐づけの Claude は消え、その Claude に連携する）。
+- 部署の Claude の「Claude Code と連携」で、未配属のセッションを選んでもよい（未配属の Claude は消え、その Claude に連携する）。
 - 足さないもの：ターミナルで始めたセッション、スケジュールのタスクが動かした1回ごとのセッション、アーカイブ済み・一時チャット、このアプリから削除したことのあるセッション（`dismissed_sessions`）。
 
 ## 未読の返答
@@ -109,8 +109,8 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
-| POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未紐づけとして足す。`{ added, listRead }` を返す |
-| GET | `/api/attention` | 利用者の対応を待っている Claude のうち、いちばん急ぐ状態と人数。未読の返答の件数と、いちばん新しいもの（Claude くんの印用） |
+| POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す |
+| GET | `/api/attention` | Claude くんのまわりに出す吹き出し `{ items }`。利用者の対応を待っているセッション（急ぐ順）と、未読の返答があるセッション（新しい順） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
 | PUT | `/api/sessions/:id/department` | セッションを部署に入れる・別の部署へ移す `{ departmentId }`。満席・すでにその部署にいる・フローでつながっている・フローの実行中なら 409 |
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |

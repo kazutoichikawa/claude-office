@@ -99,7 +99,7 @@ export function OfficeDialog() {
   const missing =
     !!dialog &&
     dialog.kind !== 'createDepartment' &&
-    // 未紐づけの Claude には部署が無い
+    // 未配属の Claude には部署が無い
     ((!zone && agent?.zoneId !== null) || ('agentId' in dialog && !!dialog.agentId && !agent));
 
   // ---------- 画面に入ったとき ----------
@@ -181,7 +181,7 @@ export function OfficeDialog() {
 function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: Nav; zone?: ZoneLayout; agent?: AgentInfo }) {
   if (dialog.kind === 'createDepartment') return <CreateDepartment nav={nav} />;
   if (agent) {
-    // 未紐づけの Claude（zone なし）でも使う画面
+    // 未配属の Claude（zone なし）でも使う画面
     switch (dialog.kind) {
       case 'agentMenu':
         return <AgentMenu nav={nav} zone={zone} agent={agent} />;

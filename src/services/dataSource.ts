@@ -55,7 +55,7 @@ export interface CompanyDataSource {
   syncSessions(): Promise<{ added: Session[]; listRead: boolean }>;
   /** このアプリから開いたセッションを、読んだことにする */
   markRead(sessionId: string): Promise<void>;
-  /** 未紐づけのセッションを部署に入れる */
+  /** 未配属のセッションを部署に入れる */
   assignDepartment(sessionId: string, departmentId: string): Promise<Session>;
   /** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） */
   getClaudeCodeCandidates(): Promise<HookCandidate[]>;

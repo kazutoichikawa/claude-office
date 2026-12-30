@@ -355,7 +355,7 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
       dispatch({ type: 'sessions/upsert', session });
       toast(`「${session.title}」が Claude Code のセッションに紐づきました`);
     },
-    /** Claude Desktop で始めた Code のセッションが、未紐づけとして足された */
+    /** Claude Desktop で始めた Code のセッションが、未配属として足された */
     sessionAdded(session: Session): void {
       const known = getState().sessions.some((s) => s.id === session.id);
       dispatch({ type: 'sessions/upsert', session });
@@ -365,7 +365,7 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     sessionUpdated(session: Session): void {
       if (getState().sessions.some((s) => s.id === session.id)) dispatch({ type: 'sessions/upsert', session });
     },
-    /** 部署の Claude に連携されて未紐づけから外れた、または Claude Desktop で消えた（title がある） */
+    /** 部署の Claude に連携されて未配属から外れた、または Claude Desktop で消えた（title がある） */
     sessionRemoved(sessionId: string, title?: string): void {
       dispatch({ type: 'sessions/remove', id: sessionId });
       if (title) toast(`「${title}」は Claude Desktop で消えたので、オフィスから外しました`);

@@ -33,14 +33,14 @@ export interface AgentOptions {
   x: number;
   y: number;
   sessionId?: string;
-  /** 歩き回る範囲（部署の部屋か、未紐づけの広場） */
+  /** 歩き回る範囲（部署の部屋か、未配属の広場） */
   walkArea: Box;
   /** 部署の部屋の左上（家具の位置の基準）。広場なら無し */
   room?: { x: number; y: number };
 }
 
 /**
- * 部署の部屋（未紐づけなら広場）を歩き回る Claude。(x, y) は胴体の下端。
+ * 部署の部屋（未配属なら広場）を歩き回る Claude。(x, y) は胴体の下端。
  * 作業の台本で家具を使うあいだは、その家具の前まで行って立つ。
  */
 export class Agent {

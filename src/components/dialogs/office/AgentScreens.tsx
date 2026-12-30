@@ -13,10 +13,10 @@ interface AgentScreenProps {
   agent: AgentInfo;
 }
 
-/** 未紐づけの Claude（部署なし）でも使う画面 */
+/** 未配属の Claude（部署なし）でも使う画面 */
 type AnyAgentScreenProps = Omit<AgentScreenProps, 'zone'> & { zone?: ZoneLayout };
 
-const placeOf = (zone: ZoneLayout | undefined) => zone?.dept.name ?? '未紐づけ';
+const placeOf = (zone: ZoneLayout | undefined) => zone?.dept.name ?? '未配属';
 const titleOf = (agent: AgentInfo, zone: ZoneLayout | undefined) => `${agent.name}（${placeOf(zone)}）`;
 
 /** Claude のメニュー */
@@ -32,7 +32,7 @@ export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
 
   const check = () => {
     if (agent.session && actions.openSession(agent.session)) return nav.close();
-    if (!zone) return; // 未紐づけは必ず開くセッションがある（上で開いている）
+    if (!zone) return; // 未配属は必ず開くセッションがある（上で開いている）
     if (projectUrl) return nav.go({ kind: 'sessionUrl', agentId });
     // 部署のプロジェクトがまだ無い → 先にプロジェクトを紐づけ、続けてセッションへ
     nav.go({ kind: 'projectForm', zoneId: zone.dept.id, agentId });
@@ -145,7 +145,7 @@ export function RenameAgent({ nav, zone, agent }: AnyAgentScreenProps) {
   );
 }
 
-/** 未紐づけの Claude を入れる部署を選ぶ */
+/** 未配属の Claude を入れる部署を選ぶ */
 export function AssignDepartment({ nav, agent }: Pick<AgentScreenProps, 'nav' | 'agent'>) {
   const { state, actions } = useApp();
   const untilClosed = useUntilClosed();

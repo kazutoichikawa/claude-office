@@ -43,7 +43,7 @@ test('suggestName は使われている名前を避ける', () => {
   assert.equal(actions.suggestName('d2'), 'Claude');
 });
 
-test('未紐づけのセッションは、届いたら足され、部署に入れると部署が付く', async () => {
+test('未配属のセッションは、届いたら足され、部署に入れると部署が付く', async () => {
   let state: AppState = initialState({ departments: [dept('d1', '開発')], sessions: [], products: [] }, false);
   const dispatch = (a: Action) => { state = reducer(state, a); };
   const h = makeEventHandlers(() => state, dispatch);

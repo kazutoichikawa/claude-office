@@ -5,7 +5,7 @@ export const M = 8;
 export const RW = 184;
 export const RH = 188;
 export const GAP = 16;
-/** 部屋の並びの下にある広場（未紐づけの Claude が歩く）の高さ。人数が増えると LOBBY_ROW ずつ高くなる */
+/** 部屋の並びの下にある広場（未配属の Claude が歩く）の高さ。人数が増えると LOBBY_ROW ずつ高くなる */
 const LOBBY_H = 58;
 const LOBBY_ROW = 36;
 /** 広場で1人が歩くのに最低限ほしい幅（名札が隣と重ならないように） */
@@ -42,7 +42,7 @@ export interface WorldLayout {
   /** 画面に出す表示枠の大きさ（縦は最大で VIEW_ROWS 段分）。全体がこれより大きければスクロールで動かす */
   view: { width: number; height: number };
   zones: ZoneLayout[];
-  /** 未紐づけの Claude が歩く広場 */
+  /** 未配属の Claude が歩く広場 */
   lobby: Box;
 }
 

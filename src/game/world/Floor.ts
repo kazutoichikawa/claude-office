@@ -75,7 +75,7 @@ export class Floor {
     this.g.fillTriangle(tx, ty, tx - ux * 4 - uy * 3, ty - uy * 4 + ux * 3, tx - ux * 4 + uy * 3, ty - uy * 4 - ux * 3);
   }
 
-  /** 未紐づけの Claude が歩く広場：じゅうたんと、両端の植木 */
+  /** 未配属の Claude が歩く広場：じゅうたんと、両端の植木 */
   private drawLobby(): void {
     const { x, y, width: w, height: h } = this.world.lobby;
     const R = (dx: number, dy: number, rw: number, rh: number, col: string, a = 1) => fillRect(this.g, x + dx, y + dy, rw, rh, col, a);
