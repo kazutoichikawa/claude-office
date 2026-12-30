@@ -3,7 +3,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 project="$(dirname "$here")"
-target="$HOME/Applications/Claudeのオフィス.app"
+target="$HOME/Applications/Claude Office.app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 app="$work/office.app"
@@ -24,7 +24,7 @@ plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
 set_key() { plutil -insert "$1" "-$2" "$3" "$plist"; }
 set_key CFBundleIdentifier string local.claude-company.office
-set_key CFBundleName string Claudeのオフィス
+set_key CFBundleName string "Claude Office"
 set_key CFBundleExecutable string ClaudeOffice
 set_key CFBundleIconFile string AppIcon
 set_key CFBundlePackageType string APPL

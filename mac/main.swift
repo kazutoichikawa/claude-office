@@ -1,4 +1,4 @@
-// Claudeのオフィスを Mac のアプリとして表示する（WKWebView で画面を開くだけの薄い外枠）。
+// Claude Office を Mac のアプリとして表示する（WKWebView で画面を開くだけの薄い外枠）。
 // - 普段は Claude くん（pet.swift）が画面の下を歩き、クリックするとオフィスが広がって開く（zoom.swift）。閉じると Claude くんに戻る
 // - 開いたオフィスは、常にほかのウインドウの手前に出す（メニュー「表示」で切り替え。どの操作スペースにも出る）
 // - 画面・API のサーバーが止まっていれば起動し、アプリの終了時に、自分で起動した分だけ止める
@@ -36,7 +36,7 @@ final class DevServers {
     }
 
     /// そのポートで動いているのがオフィスの画面か（別のプロジェクトの画面を出さないため）
-    static func isOfficePage() async -> Bool { await get(pageURL)?.body.contains("<title>Claudeのオフィス</title>") ?? false }
+    static func isOfficePage() async -> Bool { await get(pageURL)?.body.contains("<title>Claude Office</title>") ?? false }
 
     func startMissing() async {
         processes.removeAll { !$0.isRunning }
@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             contentRect: NSRect(x: 0, y: 0, width: 760, height: 620),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.title = "Claudeのオフィス"
+        window.title = "Claude Office"
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.animationBehavior = .none // 動きは Zoom で付ける
@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         open.keyEquivalentModifierMask = HotKey.menuModifiers
         open.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Claudeのオフィスを終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Claude Office を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         pet = Pet(menu: menu, onClick: { [weak self] in self?.openOffice(nil) }, onBubble: { [weak self] in self?.bubbleClicked($0) })
         pet.show()
         HotKey.register { [weak self] in self?.toggleOffice() }
@@ -379,10 +379,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             i.keyEquivalentModifierMask = mods
             return i
         }
-        add("Claudeのオフィス", [
-            item("Claudeのオフィスを隠す", #selector(NSApplication.hide(_:)), "h"),
+        add("Claude Office", [
+            item("Claude Office を隠す", #selector(NSApplication.hide(_:)), "h"),
             .separator(),
-            item("Claudeのオフィスを終了", #selector(NSApplication.terminate(_:)), "q"),
+            item("Claude Office を終了", #selector(NSApplication.terminate(_:)), "q"),
         ])
         // コピーや貼り付けのキーは、このメニューがあって初めて画面の入力欄に届く
         add("編集", [

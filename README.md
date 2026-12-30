@@ -44,8 +44,8 @@ http://localhost:5173 を開き、部署の部屋が並べば完了。「DBに�
 ### 5. Mac アプリを入れる（任意）
 
 ```bash
-npm run app:install       # ~/Applications/Claudeのオフィス.app を作る
-open ~/Applications/Claudeのオフィス.app
+npm run app:install       # ~/Applications/Claude Office.app を作る
+open ~/Applications/Claude\ Office.app
 ```
 
 Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない（Postgres は先に動かしておく）。くわしくは「Mac アプリ」。
@@ -111,7 +111,7 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
 普段はドット絵の Claude くんが画面の下を歩き、クリックするとそこからオフィスが広がって開きます。閉じると縮んで Claude くんに戻ります。
 
 ```bash
-npm run app:install       # ~/Applications/Claudeのオフィス.app を作る（Xcode のコマンドラインツールが必要）
+npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode のコマンドラインツールが必要）
 ```
 
 - ⌃⌥C（control + option + C）で、どのアプリを使っていても開く・閉じる。キーは `mac/hotkey.swift` で変える。
