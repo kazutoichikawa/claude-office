@@ -1,13 +1,15 @@
-// どのアプリを使っていても効くショートカット（⌃⌥C と、オフィスが開いているあいだの control + ] / [）。
+// どのアプリを使っていても効くショートカット（option + スペースと、オフィスが開いているあいだの control + ] / [）。
 // Carbon の仕組みを使うと、キー入力を監視する許可（アクセシビリティ）が要らない
 import AppKit
 import Carbon.HIToolbox
 
 @MainActor
 enum HotKey {
-    /// メニューに出す表記。変えるときは、オフィスを開くキーの登録（main.swift）も合わせる
-    static let menuKey = "c"
-    static let menuModifiers: NSEvent.ModifierFlags = [.control, .option]
+    /// オフィスを開く・閉じるキー：option + スペース。変えるときは、登録する値とメニューに出す表記をそろえる
+    static let officeKey = kVK_Space
+    static let officeModifiers = optionKey
+    static let menuKey = " "
+    static let menuModifiers: NSEvent.ModifierFlags = [.option]
 
     private static var actions: [UInt32: () -> Void] = [:]
     private static var installed = false

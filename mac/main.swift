@@ -4,7 +4,6 @@
 // - 画面・API のサーバーが止まっていれば起動し、アプリの終了時に、自分で起動した分だけ止める
 // - claude:// や obsidian://、ほかのサイトへのリンクは、担当のアプリで開く
 import AppKit
-import Carbon.HIToolbox
 import WebKit
 
 /// 画面のポート。Vite の既定の 5173 はほかのプロジェクトも使うので、このアプリ専用の番号にする
@@ -140,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         menu.addItem(withTitle: "Claude Office を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         pet = Pet(menu: menu, onClick: { [weak self] in self?.openOffice(nil) }, onBubble: { [weak self] in self?.bubbleClicked($0) })
         pet.show()
-        _ = HotKey.register(id: 1, key: kVK_ANSI_C, modifiers: controlKey | optionKey) { [weak self] in self?.toggleOffice() }
+        _ = HotKey.register(id: 1, key: HotKey.officeKey, modifiers: HotKey.officeModifiers) { [weak self] in self?.toggleOffice() }
         switchKeys = SwitchKeys(
             onStep: { [weak self] in self?.stepFromOutside($0) },
             onRelease: { [weak self] in self?.sendKey("keyup", "Control", control: false) })
@@ -223,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return NSApp.activate(ignoringOtherApps: true)
         }
         zooming = true
+        moveToRightEdge()
         pet.hop()
         Task {
             try? await Task.sleep(for: .milliseconds(280)) // ぴょんと跳ねてから広がる
@@ -236,6 +236,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 zooming = false
             }
         }
+    }
+
+    /// 開くときは、いつも画面の右端に寄せる（メニューバーと Dock は避ける）。大きさと上下の位置は前回のまま。画面がいくつもあれば、前回あった画面
+    private func moveToRightEdge() {
+        func overlap(_ s: NSScreen) -> CGFloat {
+            let r = s.frame.intersection(window.frame)
+            return r.width * r.height
+        }
+        guard let area = NSScreen.screens.max(by: { overlap($0) < overlap($1) })?.visibleFrame else { return }
+        var frame = window.frame
+        frame.size.width = min(frame.width, area.width)
+        frame.size.height = min(frame.height, area.height)
+        frame.origin.x = area.maxX - frame.width
+        frame.origin.y = min(max(frame.minY, area.minY), area.maxY - frame.height)
+        window.setFrame(frame, display: false)
     }
 
     /// ショートカット：開いていれば閉じる。固定を外していてほかのウインドウの裏にあるときは、閉じずに手前に出す
