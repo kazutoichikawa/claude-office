@@ -160,7 +160,7 @@ export function validateFlow(raw: unknown, eligibleIds: string[]): FlowCheck {
   const steps: FlowStep[] = [];
   for (const s of r.steps as { sessionId?: unknown; skill?: unknown; args?: unknown }[]) {
     if (typeof s?.sessionId !== 'string' || !code.has(s.sessionId)) {
-      return { ok: false, error: 'フローに入れられるのは、Claude Code と連携したか、URL を紐づけたセッションだけです' };
+      return { ok: false, error: 'フローに入れられるのは、Claude Desktop で始めて紐づいたセッションだけです' };
     }
     if (steps.some((x) => x.sessionId === s.sessionId)) return { ok: false, error: '同じセッションの工程が2つあります' };
     const skill = typeof s.skill === 'string' ? s.skill.trim() : '';

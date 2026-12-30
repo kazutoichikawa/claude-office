@@ -71,7 +71,7 @@ test('validateFlow accepts steps on Claude Code sessions and acyclic edges betwe
   });
   // フローに入れられないセッション（Claude Code とも URL とも紐づいていない）
   const outside = validateFlow({ steps: [{ sessionId: 'z', skill: 'pdf' }], edges: [] }, code);
-  assert.deepEqual(outside, { ok: false, error: 'フローに入れられるのは、Claude Code と連携したか、URL を紐づけたセッションだけです' });
+  assert.deepEqual(outside, { ok: false, error: 'フローに入れられるのは、Claude Desktop で始めて紐づいたセッションだけです' });
   // スキル名の形
   assert.equal(validateFlow({ steps: [{ sessionId: 'a', skill: '/pdf' }], edges: [] }, code).ok, false);
   assert.equal(validateFlow({ steps: [{ sessionId: 'a', skill: '' }], edges: [] }, code).ok, false);

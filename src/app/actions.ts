@@ -2,7 +2,6 @@ import type { CompanyDataSource, FlowInfo } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { DepartmentFlow, FlowRun } from '@/domain/flow';
-import type { HookCandidate } from '@/domain/sessionState';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
@@ -25,12 +24,10 @@ export interface Actions {
   renameSession(agentId: string, name: string): Promise<Result>;
   deleteSession(agentId: string): Promise<Result>;
   linkSession(agentId: string, url: string, open?: boolean): Promise<Result>;
-  linkClaudeCode(agentId: string, claudeCodeSessionId: string | null): Promise<Result>;
   /** Claude Desktop の一覧との差分を足す。first はオフィスを開いて最初の1回（読めなければ知らせる）。opened はオフィスを開いたとき（Desktop で消えたものも外す） */
   syncSessions(first?: boolean, opened?: boolean): Promise<void>;
   /** Claude を部署に入れる（別の部署にいれば移す） */
   assignDepartment(agentId: string, zoneId: string): Promise<Result>;
-  claudeCodeCandidates(): Promise<HookCandidate[]>;
   suggestName(zoneId: string): string;
   // プロダクト
   createProduct(zoneId: string, input: ProductInput): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
@@ -231,22 +228,6 @@ export function makeActions(
         return failure(e, '紐づけに失敗しました');
       }
     },
-    linkClaudeCode: async (agentId, claudeCodeSessionId) => {
-      const session = sessionOfAgent(agentId);
-      if (!session) return noSession;
-      try {
-        const updated = await source.linkClaudeCode(session.id, claudeCodeSessionId);
-        dispatch({ type: 'sessions/upsert', session: updated });
-        toast(
-          claudeCodeSessionId
-            ? `「${session.title}」を Claude Code と連携しました`
-            : `「${session.title}」の Claude Code 連携を解除しました`,
-        );
-        return { ok: true };
-      } catch (e) {
-        return failure(e, '連携できませんでした');
-      }
-    },
     syncSessions: async (first = false, opened = false) => {
       try {
         const { added, listRead } = await source.syncSessions(opened);
@@ -270,7 +251,6 @@ export function makeActions(
         return failure(e, '部署に入れられませんでした');
       }
     },
-    claudeCodeCandidates: () => source.getClaudeCodeCandidates(),
     suggestName: (zoneId) => {
       const names = new Set(getState().sessions.filter((s) => s.departmentId === zoneId).map((s) => s.title));
       if (!names.has('Claude')) return 'Claude';

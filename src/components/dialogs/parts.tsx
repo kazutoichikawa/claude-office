@@ -64,8 +64,6 @@ export function MenuItem(props: {
   sub: string;
   danger?: boolean;
   disabled?: boolean;
-  /** 説明を改行そのままで出す */
-  pre?: boolean;
   onClick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
@@ -81,7 +79,7 @@ export function MenuItem(props: {
       <span className="dicon">{props.icon}</span>
       <span className="dtext">
         <span className="dlabel">{props.label}</span>
-        <span className={props.pre ? 'dsub dpre' : 'dsub'}>{props.sub}</span>
+        <span className="dsub">{props.sub}</span>
       </span>
     </button>
   );

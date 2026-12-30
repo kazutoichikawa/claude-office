@@ -18,8 +18,6 @@ import { syncSessions } from '@server/api/sessions/syncSessions';
 import { renameSession } from '@server/api/sessions/renameSession';
 import { linkSessionClaudeSession } from '@server/api/sessions/linkSessionClaudeSession';
 import { deleteSession } from '@server/api/sessions/deleteSession';
-import { linkSessionClaudeCode } from '@server/api/sessions/linkSessionClaudeCode';
-import { listClaudeCodeCandidates } from '@server/api/hooks/listHookCandidatesRoute';
 import { reorderDepartments } from '@server/api/departments/reorderDepartments';
 import { getDepartmentFlow } from '@server/api/flow/getDepartmentFlow';
 import { saveDepartmentFlow } from '@server/api/flow/saveDepartmentFlow';
@@ -58,7 +56,6 @@ apiRouter
   .post('/tasks/:id/start', startTask)
   .get('/hooks/recent', listRecentHooks)
   .get('/attention', getAttention)
-  .get('/hooks/candidates', listClaudeCodeCandidates)
 
   .get('/departments', listDepartments)
   .post('/departments', createDepartment)
@@ -79,5 +76,4 @@ apiRouter
   .patch('/sessions/:id', renameSession)
   .delete('/sessions/:id', deleteSession)
   .put('/sessions/:id/claude-session', linkSessionClaudeSession)
-  .put('/sessions/:id/department', assignSessionDepartment)
-  .put('/sessions/:id/claude-code', linkSessionClaudeCode);
+  .put('/sessions/:id/department', assignSessionDepartment);

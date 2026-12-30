@@ -220,7 +220,7 @@ function FlowBody({ zone, onClose }: { zone: ZoneLayout; onClose: () => void }) 
             return (
               <section key={s.id} className="frow fdisabled">
                 {title}
-                <p className="fnote">フローに入れられません（Claude Code と連携するか、セッションの URL を紐づけてください）</p>
+                <p className="fnote">フローに入れられません（まだセッションが始まっていません。「作業を確認する」から始めてください）</p>
               </section>
             );
           }

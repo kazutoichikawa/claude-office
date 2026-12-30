@@ -15,8 +15,6 @@ export type DialogState =
   | { kind: 'agentMenu'; agentId: string }
   | { kind: 'renameAgent'; agentId: string }
   | { kind: 'deleteSession'; agentId: string }
-  | { kind: 'assignDepartment'; agentId: string }
-  | { kind: 'claudeCodePicker'; agentId: string }
   | { kind: 'addSession'; zoneId: string }
   | { kind: 'codeWaiting'; agentId: string; openUrl: string }
   | { kind: 'newChatUrl'; agentId: string; sessionKind: NewSessionKind; openUrl: string }

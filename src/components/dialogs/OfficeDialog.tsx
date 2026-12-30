@@ -7,7 +7,7 @@ import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '@/domain/rules';
 import { Modal } from '@/components/dialogs/Modal';
 import type { AgentInfo, Nav } from '@/components/dialogs/parts';
 import { CreateDepartment, DeleteDepartment, ProjectForm } from '@/components/dialogs/office/DepartmentScreens';
-import { AgentMenu, AssignDepartment, ClaudeCodePicker, DeleteSession, RenameAgent, SessionUrl } from '@/components/dialogs/office/AgentScreens';
+import { AgentMenu, DeleteSession, RenameAgent, SessionUrl } from '@/components/dialogs/office/AgentScreens';
 import { AddSession, CodeWaiting, NewChatUrl } from '@/components/dialogs/office/AddSessionScreens';
 
 type OfficeKind =
@@ -18,8 +18,6 @@ type OfficeKind =
   | 'agentMenu'
   | 'renameAgent'
   | 'deleteSession'
-  | 'assignDepartment'
-  | 'claudeCodePicker'
   | 'addSession'
   | 'codeWaiting'
   | 'newChatUrl'
@@ -34,8 +32,6 @@ const OFFICE_KINDS = new Set<string>([
   'agentMenu',
   'renameAgent',
   'deleteSession',
-  'assignDepartment',
-  'claudeCodePicker',
   'addSession',
   'codeWaiting',
   'newChatUrl',
@@ -189,8 +185,6 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
         return <RenameAgent nav={nav} zone={zone} agent={agent} />;
       case 'deleteSession':
         return <DeleteSession nav={nav} zone={zone} agent={agent} />;
-      case 'assignDepartment':
-        return <AssignDepartment nav={nav} agent={agent} />;
       case 'newChatUrl':
         return <NewChatUrl nav={nav} zone={zone} agent={agent} sessionKind={dialog.sessionKind} openUrl={dialog.openUrl} />;
     }
@@ -210,8 +204,6 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
   }
   if (!agent) return null;
   switch (dialog.kind) {
-    case 'claudeCodePicker':
-      return <ClaudeCodePicker nav={nav} zone={zone} agent={agent} />;
     case 'sessionUrl':
       return <SessionUrl nav={nav} zone={zone} agent={agent} />;
     case 'codeWaiting':

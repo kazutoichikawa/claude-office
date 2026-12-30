@@ -257,23 +257,6 @@ export async function findSessionByClaudeCodeSessionId(claudeCodeSessionId: stri
   return row ? toSession(row) : null;
 }
 
-/**
- * Claude Code のセッションと連携する（status は連携時点の状態）。null で解除し、未連携に戻す。
- * セッションが無ければ null
- */
-export async function linkClaudeCode(
-  id: string,
-  claudeCodeSessionId: string | null,
-  status: SessionStatus,
-  claudeDesktopSessionId: string | null = null,
-): Promise<Session | null> {
-  const set = claudeCodeSessionId
-    ? { claudeCodeSessionId, claudeDesktopSessionId, status, lastHookAt: new Date() }
-    : { claudeCodeSessionId: null, claudeDesktopSessionId: null, status: 'idle' as const, lastHookAt: null };
-  const [row] = await db.update(sessions).set(set).where(eq(sessions.id, id)).returning();
-  return row ? toSession(row) : null;
-}
-
 /** フックで状態を更新し、受け取った時刻（= Claude Code と連携済みの印）を記録する */
 export async function setSessionStatus(id: string, status: SessionStatus, claudeDesktopSessionId?: string): Promise<Session | null> {
   const set = { status, lastHookAt: new Date(), ...(claudeDesktopSessionId ? { claudeDesktopSessionId } : {}) };

@@ -1,4 +1,3 @@
-import type { HookCandidate } from '@/domain/sessionState';
 import type { NewSessionKind } from '@/domain/types';
 import type { DepartmentFlow, FlowRun, StepMode } from '@/domain/flow';
 
@@ -58,10 +57,6 @@ export interface CompanyDataSource {
   markRead(sessionId: string): Promise<void>;
   /** 未配属のセッションを部署に入れる */
   assignDepartment(sessionId: string, departmentId: string): Promise<Session>;
-  /** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） */
-  getClaudeCodeCandidates(): Promise<HookCandidate[]>;
-  /** Claude（セッション）を Claude Code のセッションと連携する。null で解除 */
-  linkClaudeCode(sessionId: string, claudeCodeSessionId: string | null): Promise<Session>;
   /** プロダクトを作る（費用・売上実績は空） */
   createProduct(departmentId: string, input: ProductInput): Promise<Product>;
   /** プロダクトを編集して、編集後のプロダクト（費用・売上実績つき）を返す */
@@ -152,8 +147,6 @@ export class MockDataSource implements CompanyDataSource {
   async syncSessions() { return { added: [], listRead: true }; }
   async markRead(): Promise<void> {}
   async assignDepartment(): Promise<Session> { throw new Error('API に接続できないため、部署に入れられません'); }
-  async getClaudeCodeCandidates(): Promise<HookCandidate[]> { return []; }
-  async linkClaudeCode(): Promise<Session> { throw new Error('API に接続できないため、Claude Code と連携できません'); }
 
   /** モックではプロダクトを保存できない */
   async createProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
@@ -341,18 +334,6 @@ export class HttpDataSource implements CompanyDataSource {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ departmentId }),
-    });
-  }
-
-  getClaudeCodeCandidates() {
-    return this.get<HookCandidate[]>('/hooks/candidates');
-  }
-
-  linkClaudeCode(sessionId: string, claudeCodeSessionId: string | null) {
-    return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}/claude-code`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ claudeCodeSessionId }),
     });
   }
 
