@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react';
 import type { CompanyDataSource } from '@/services/dataSource';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import type { Department, Product, Session } from '@/domain/types';
+import type { Department, Product, Session, Task } from '@/domain/types';
 import type { FlowRun } from '@/domain/flow';
 import type { UnreadMap } from '@/domain/unread';
 import { loadOfficeHeight, saveOfficeHeight } from '@/app/officeHeight';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { computeWorld, type WorldLayout } from '@/game/world/officeLayout';
+import { computeFactory } from '@/game/world/factoryLayout';
+import { crewOf, retiredIds } from '@/domain/taskWork';
 import { makeActions, makeEventHandlers, type Actions } from '@/app/actions';
 
 interface AppValue {
@@ -59,6 +61,7 @@ export function AppProvider(props: {
     });
     events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
     events.addEventListener('unread', (ev) => h.unread(parse<{ unread: UnreadMap }>(ev).unread));
+    events.addEventListener('task-updated', (ev) => h.taskUpdated(parse<{ task: Task }>(ev).task));
     events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
     return () => events.close();
   }, [fallback]);
@@ -92,12 +95,25 @@ export function AppProvider(props: {
 
 /** 部署の並び・枠の大きさ・部署ごとの人数から決まる部屋の配置（それが変わったときだけ計算し直す） */
 export function useWorld(): WorldLayout {
-  const { departments, sessions, floorCols, floorSize, officeHeight } = useApp().state;
+  const { departments, sessions, tasks, floorCols, floorSize, officeHeight } = useApp().state;
   const people = departments.map((d) => sessions.filter((s) => s.departmentId === d.id).length).join();
-  const waiting = sessions.filter((s) => s.departmentId === null).length;
+  const waiting = sessions.filter((s) => s.departmentId === null).length - retiredIds(tasks, sessions).size;
   const fixed = officeHeight !== null;
   const ratio = floorSize.width ? floorSize.height / floorSize.width : 0;
   return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting, ratio, fixed), [departments, floorCols, people, waiting, ratio, fixed]);
+}
+
+/** いまフロアに見せる配置。セッションのタブでは部署の部屋、タスクのタブでは工場 */
+export function useFloorWorld(): WorldLayout {
+  const office = useWorld();
+  const { view, tasks, floorSize, officeHeight } = useApp().state;
+  const counts = new Map<string, number>();
+  for (const t of crewOf(tasks).values()) counts.set(t.status, (counts.get(t.status) ?? 0) + 1);
+  const crowd = Math.max(0, ...counts.values());
+  const fixed = officeHeight !== null;
+  const ratio = floorSize.width ? floorSize.height / floorSize.width : 0;
+  const factory = useMemo(() => computeFactory(ratio, fixed, crowd), [ratio, fixed, crowd]);
+  return view === 'tasks' ? factory : office;
 }
 
 export function useApp(): AppValue {

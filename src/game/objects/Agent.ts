@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { botTexKey, type Outfit } from '@/game/world/sprites';
 import type { Point } from '@/domain/hallWalk';
+import { stamp, type JobKind } from '@/game/world/factoryLayout';
 import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/world/officeLayout';
 
 /**
@@ -28,6 +29,18 @@ const FOOT = 0x141824;
 
 /** いまの位置から次に歩く道順（通る点の並び。最後が行き先） */
 export type Route = (from: Point) => Point[];
+
+/** 工場の持ち場での仕事。(x, y) は立ち位置、busy は Claude がいま処理中か */
+export interface Job {
+  kind: JobKind;
+  x: number;
+  y: number;
+  busy: boolean;
+}
+/** 持ち場で行ったり来たりする幅（TODO は台車を押す、レビュー中は製品の両側から見る） */
+const PACE: Partial<Record<JobKind, number>> = { todo: 13, review: 14 };
+/** これより遠い持ち場へは急いで行く */
+const FAR = 30;
 
 export interface AgentOptions {
   id: string;
@@ -76,6 +89,13 @@ export class Agent {
   private held = false;
   /** 離されて、元の場所へ急いで戻っている */
   private hurrying = false;
+
+  /** 工場での仕事（部署や通路にいるなら null） */
+  job: Job | null = null;
+  /** 完了して、出荷口へ向かっている */
+  leaving = false;
+  /** 出荷口に着いた（シーンが外す） */
+  gone = false;
 
   /** 会話：立つ場所・向き・いまのようす（近寄っているあいだは null） */
   private meet: { x: number; y: number; faceLeft: boolean; speech: Speech | null } | null = null;
@@ -142,9 +162,45 @@ export class Agent {
     this.hurrying = true;
   }
 
+  get facesLeft(): boolean {
+    return this.body.flipX;
+  }
+
+  /** 工場の持ち場に着いて、仕事をしている */
+  get working(): boolean {
+    return !!this.job && !this.target && !this.held && this.pose === 'still';
+  }
+
+  /** 工場の持ち場を決める。離れていれば急いで行く。at があれば、そこから始める */
+  assign(job: Job, area: Box, at?: Point): void {
+    if (at) Object.assign(this, { x: at.x, y: at.y });
+    const same = this.job?.x === job.x && this.job.y === job.y && this.job.kind === job.kind;
+    this.job = job;
+    this.walkArea = area;
+    if (same && !at) return;
+    this.target = null;
+    this.restUntil = 0;
+    this.hurrying = Math.hypot(job.x - this.x, job.y - this.y) > FAR;
+  }
+
+  /** 仕事を終えて、(x, y) の出荷口から出ていく */
+  leave(x: number, y: number): void {
+    this.leaving = true;
+    this.held = false;
+    this.target = { x, y };
+    this.hurrying = true;
+  }
+
+  /** 次に行くところ。行ったり来たりする持ち場では、反対の端。着いていれば null */
+  private nextStep({ kind, x, y }: Job): Point | null {
+    const pace = this.pose === 'still' ? PACE[kind] : undefined;
+    const to = pace ? { x: x + (this.x > x ? -pace : pace), y: kind === 'review' ? y + 3 : y } : { x: kind === 'review' ? x - 14 : x, y };
+    return to.x === this.x && to.y === this.y ? null : to;
+  }
+
   /** 手が空いていて、話しかけられる */
   get canChat(): boolean {
-    return !this.held && !this.hurrying && !this.meet && this.idle;
+    return !this.job && !this.held && !this.hurrying && !this.meet && this.idle;
   }
 
   /** 仕事の動きも、利用者を待つ仕草もしていない */
@@ -216,7 +272,9 @@ export class Agent {
       return;
     }
     const spot = this.furnitureSpot();
-    if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
+    if (this.job) {
+      if (!this.leaving && !this.target && now >= this.restUntil) this.target = this.nextStep(this.job);
+    } else if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
     else if (this.meet) this.target = this.met ? null : { x: this.meet.x, y: this.meet.y };
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
     else if (!this.target && now >= this.restUntil) {
@@ -240,12 +298,22 @@ export class Agent {
         this.y = this.target.y;
         this.target = this.path.shift() ?? null;
         this.hurrying = false;
+        this.gone = this.leaving;
         if (!this.target) this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
       } else {
         this.x += (dx / len) * move;
         this.y += (dy / len) * move;
         step = Math.floor(now / (hurry ? 90 : 170)) % 2;
         lift = step;
+      }
+    } else if (this.job && this.pose === 'still') {
+      const { kind, x, busy } = this.job;
+      if (kind === 'review') {
+        this.body.setFlipX(this.x > x); // 製品のほうを向いて、うなずく
+        lift = now % 900 < 160 ? -1 : 0;
+      } else if (kind !== 'todo') {
+        this.body.setFlipX(false); // 道具は右にある
+        lift = kind === 'doing' ? stamp(now, this.seat, busy).lift : Math.floor(now / (busy ? 240 : 700)) % 2;
       }
     } else if (this.meet) {
       this.body.setFlipX(this.meet.faceLeft);

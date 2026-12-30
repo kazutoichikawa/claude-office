@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { findLinkToken } from '@/domain/sessionState';
+import { crewOf, progressFromReply, retiredIds, targetKind, taskAction, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
+import type { Session, Task } from '@/domain/types';
+
+const task = (over: Partial<Task> = {}): Task => ({
+  id: 't', title: '見積もり', kind: 'build', status: 'backlog', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', ...over,
+});
+const session = (id: string, departmentId: string | null): Session => ({ id, title: id, color: '#fff', departmentId, status: 'idle' });
+
+test('taskPrompt は、入れた項目だけを書き、目印で結びつけられる', () => {
+  const p = taskPrompt(task({ steps: '1. 調べる', meeting: '定例', minutes: 30 }), 'steps', { kind: 'code', isNew: true, token: 'abcd1234' });
+  assert.equal(findLinkToken(p), 'abcd1234');
+  for (const s of ['見積もり', '1. 調べる', '定例', '30分']) assert.ok(p.includes(s), s);
+  assert.ok(!p.includes('参照URL：'));
+  assert.equal(findLinkToken(taskPrompt(task(), 'work', { kind: 'code' })), null);
+});
+
+test('progressFromReply は、バックログでは手順を、進行中では終わったしるしを見る', () => {
+  assert.deepEqual(progressFromReply('backlog', '例：<手順>…</手順>\n決まりました\n<手順>\n1. 開く\n2. 直す\n</手順>\n以上'), { steps: '1. 開く\n2. 直す', status: 'todo' });
+  assert.equal(progressFromReply('backlog', 'どの会社の見積もりですか？'), null);
+  assert.equal(progressFromReply('backlog', '<手順>\n</手順>'), null);
+  assert.deepEqual(progressFromReply('doing', '終わりました。\n[作業完了]\n'), { status: 'review' });
+  assert.equal(progressFromReply('doing', '最後に [作業完了] と書きます。質問です'), null);
+  assert.equal(progressFromReply('todo', '<手順>1</手順>[作業完了]'), null);
+});
+
+test('crewOf は、いちばん進んでいる未完了のタスクで持ち場を決める', () => {
+  const crew = crewOf([task({ sessionId: 'a', status: 'doing' }), task({ sessionId: 'a' }), task({ sessionId: 'b', status: 'done' }), task()]);
+  assert.deepEqual([...crew].map(([id, t]) => [id, t.status]), [['a', 'doing']]);
+  assert.equal(crewOf(null).size, 0);
+});
+
+test('retiredIds は、タスクがすべて完了した、部署の無い Claude だけ', () => {
+  const tasks = ['a', 'b', 'c'].map((sessionId) => task({ sessionId, status: 'done' }));
+  const sessions = [session('a', null), session('b', 'd1'), session('c', null), session('x', null)];
+  assert.deepEqual([...retiredIds([...tasks, task({ sessionId: 'c', status: 'todo' })], sessions)], ['a']);
+});
+
+test('taskSessionTitle は、名前の長さに収める', () => {
+  assert.equal(taskSessionTitle(' 見積もり '), '見積もり');
+  assert.equal([...taskSessionTitle('あ'.repeat(50))].length, 20);
+});
+
+test('taskAction は、ステータスごとにボタンを変える', () => {
+  const linked: Session = { ...session('a', null), url: 'https://claude.ai/code/session_1', claudeCodeConnected: true };
+  assert.deepEqual(taskAction(task(), undefined), { label: '手順を作成', run: 'start' });
+  assert.deepEqual(taskAction(task(), { ...linked, status: 'processing' }), { label: '手順を作成中…', run: 'open' });
+  assert.deepEqual(taskAction(task({ status: 'todo' }), linked), { label: '作業開始', run: 'start' });
+  for (const status of ['doing', 'review'] as const) assert.deepEqual(taskAction(task({ status }), linked), { label: '作業確認', run: 'open' });
+  assert.deepEqual(taskAction(task({ status: 'doing' }), session('a', null)), { label: '作業確認', run: 'start' }); // まだ送信していない下書きを開き直す
+  assert.equal(taskAction(task({ status: 'done' }), linked), null);
+});
+
+test('種別でセッションの種類が決まり、始まっているセッションはその種類のまま', () => {
+  const kinds = (['research', 'work', 'build'] as const).map((kind) => targetKind(task({ kind }), undefined));
+  assert.deepEqual(kinds, ['chat', 'cowork', 'code']);
+  const chat: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
+  assert.equal(targetKind(task(), chat), 'chat');
+  assert.equal(targetKind(task(), { ...session('a', null), kind: 'chat' }), 'code'); // まだ始まっていなければ、種別に合わせる
+});
+
+test('チャット・Cowork への指示には、受け取れない形を頼まず、新しければ URL の案内を入れる', () => {
+  const p = taskPrompt(task({ kind: 'research' }), 'steps', { kind: 'chat', isNew: true });
+  assert.ok(!p.includes('<手順>') && p.includes('URL をコピー'));
+  assert.ok(!taskPrompt(task(), 'work', { kind: 'cowork' }).includes('[作業完了]'));
+});

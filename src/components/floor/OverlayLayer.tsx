@@ -2,8 +2,11 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
-import { useApp, useWorld } from '@/app/AppContext';
+import { useApp, useFloorWorld } from '@/app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
+import { FACTORY_ID } from '@/game/world/factoryLayout';
+import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
+import { crewOf } from '@/domain/taskWork';
 import { pixelMark } from '@/components/floor/pixelMarks';
 
 type Variant = 'alert' | undefined;
@@ -42,6 +45,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   const sbarHThumb = useRef<HTMLElement>(null);
   const labelEls = useRef(new Map<string, HTMLButtonElement>()).current;
   const shelfEls = useRef(new Map<string, HTMLButtonElement>()).current;
+  const stationEls = useRef(new Map<string, HTMLDivElement>()).current;
   const agentEls = useRef(new Map<string, HTMLDivElement>()).current;
   const emoteEls = useRef(new Map<string, HTMLDivElement>()).current;
   /** Director が最後に出した吹き出し（要素がまだ無いときは、できたときに書く） */
@@ -60,7 +64,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   );
 
   // 看板・本棚の中身（名前・色・A1 などの記号）はストアの部署から
-  const { zones } = useWorld();
+  const { zones, stations } = useFloorWorld();
   // 名札は scene に座っている Claude（着席・退席で読み直す）。名前はセッションのもの
   // biome-ignore lint/correctness/useExhaustiveDependencies: version は着席・退席の合図（そのたびに scene の Claude を読み直す）
   const agents = useMemo(
@@ -110,6 +114,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
         Object.assign(sel.style, pctRect(r.x, r.y, r.width, r.height));
       }
     }
+    for (const [kind, el] of stationEls) {
+      const s = scene.world.stations?.find((x) => x.kind === kind);
+      el.style.visibility = s ? '' : 'hidden';
+      if (s) Object.assign(el.style, pct(s.x + 4, s.y + 2));
+    }
     // まだ scene に無い部署（組み直しの前）の看板・本棚は隠しておく
     for (const [id, el] of labelEls) {
       const z = scene.zone(id);
@@ -149,7 +158,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       lastUnitKey.current = unitKey;
       updateUnit(scene, wrap);
     }
-  }, [scene, agentEls, labelEls, shelfEls, selectedAgentId]);
+  }, [scene, agentEls, stationEls, labelEls, shelfEls, selectedAgentId]);
 
   useEffect(() => {
     if (!scene) return;
@@ -189,6 +198,8 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     const session = sessions.find((s) => s.id === a?.sessionId);
     if (!a || !session) return;
     if (actions.openSession(session)) return;
+    const task = crewOf(state.tasks).get(session.id);
+    if (task) return dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm', taskId: task.id } });
     dispatch({ type: 'dialog/open', dialog: { kind: 'agentMenu', agentId }, returnTo: { agentId, bubble: true } });
   };
   const onBubbleKey = (agentId: string) => (e: KeyboardEvent) => {
@@ -278,11 +289,18 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             {z.dept.name}
           </button>
         ))}
+      {/* 工場の持ち場の看板（位置は毎フレームの sync で置く） */}
+      {scene &&
+        stations?.map((s) => (
+          <div key={s.kind} className="zlabel station" style={{ '--zc': TASK_STATUS_LOOK[s.kind].color } as CSSProperties} ref={setIn(stationEls, 'station', s.kind)}>
+            {TASK_STATUS_LOOK[s.kind].label}
+          </div>
+        ))}
       <div className="selbox" ref={selRef} hidden />
       {agents.map((a) => {
         const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;
         return (
-          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID ? ' lob' : narrow.has(a.zoneId) ? ' nar' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
+          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID ? ' lob' : a.zoneId === FACTORY_ID || narrow.has(a.zoneId) ? ' nar' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
             {/* biome-ignore lint/a11y/useSemanticElements: 吹き出しの見た目（表示の切り替え・三角）を div で作っているため。role=button・tabIndex・Enter/Space で同じ働きにしている */}
             <div

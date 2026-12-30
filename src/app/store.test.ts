@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { reducer, initialState, type AppState } from '@/app/store';
-import type { Department, Product, Session } from '@/domain/types';
+import type { Department, Product, Session, Task } from '@/domain/types';
 import type { FlowRun } from '@/domain/flow';
 
 const dept = (id: string, col: number, row: number): Department => ({
@@ -100,4 +100,14 @@ test('session/patch は他のフィールドを残して一部だけ書き換え
   assert.equal(a.status, 'processing');
   assert.equal(a.claudeCodeConnected, true);
   assert.equal(reducer(start, { type: 'session/patch', id: 'zzz', patch: { title: 'x' } }).sessions.length, start.sessions.length);
+});
+
+test('部署や Claude が消えても、タスクは担当なしで残る', () => {
+  const task: Task = {
+  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a',
+  };
+  const s = reducer(base(), { type: 'tasks/set', tasks: [task, { ...task, id: 'u', sessionId: 'b' }] });
+  const where = (x: AppState) => x.tasks?.map((t) => t.sessionId);
+  assert.deepEqual(where(reducer(s, { type: 'department/remove', id: 'd1' })), [null, 'b']);
+  assert.deepEqual(where(reducer(s, { type: 'sessions/remove', id: 'a' })), [null, 'b']);
 });

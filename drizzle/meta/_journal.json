@@ -148,6 +148,41 @@
       "when": 1798591642287,
       "tag": "0020_unassigned_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798599892718,
+      "tag": "0021_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798600943941,
+      "tag": "0022_task_steps",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798600944347,
+      "tag": "0023_task_without_department",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798601515916,
+      "tag": "0024_task_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798602014280,
+      "tag": "0025_task_without_note",
+      "breakpoints": true
     }
   ]
 }

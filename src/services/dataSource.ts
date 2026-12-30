@@ -9,7 +9,8 @@ export type FlowInfo = DepartmentFlow & {
   webhooks: Record<string, string>;
   notify: boolean;
 };
-import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session } from '@/domain/types';
+import type { TaskStart } from '@/domain/taskWork';
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
 import { DEPARTMENTS, SESSIONS } from '@/domain/seedData';
@@ -73,12 +74,20 @@ export interface CompanyDataSource {
   updateLedgerRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<LedgerRow>;
   /** 費用・売上実績の行を削除する */
   deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<void>;
+  getTasks(): Promise<Task[]>;
+  createTask(input: TaskInput): Promise<Task>;
+  /** タスクの送った項目だけを変える（期間は開始日と終了日をそろえて送る） */
+  updateTask(taskId: string, patch: Partial<TaskInput>): Promise<Task>;
+  deleteTask(taskId: string): Promise<void>;
+  /** タスクを Claude に頼む（バックログなら手順の具体化、TODO なら作業）。担当がいなければセッションを発行する */
+  startTask(taskId: string): Promise<TaskStart>;
 }
 
 /** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く */
 export type CreatedSession = Session & { linkToken?: string };
 
 const PRODUCT_OFFLINE = 'API に接続できないため、プロダクトを保存できません';
+const TASK_OFFLINE = 'API に接続できないため、タスクを使えません';
 
 export class MockDataSource implements CompanyDataSource {
   async getDepartments() { return DEPARTMENTS; }
@@ -153,6 +162,12 @@ export class MockDataSource implements CompanyDataSource {
   async addLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
   async updateLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
   async deleteLedgerRow(): Promise<void> { throw new Error(PRODUCT_OFFLINE); }
+
+  async getTasks(): Promise<Task[]> { throw new Error(TASK_OFFLINE); }
+  async createTask(): Promise<Task> { throw new Error(TASK_OFFLINE); }
+  async updateTask(): Promise<Task> { throw new Error(TASK_OFFLINE); }
+  async deleteTask(): Promise<void> { throw new Error(TASK_OFFLINE); }
+  async startTask(): Promise<TaskStart> { throw new Error(TASK_OFFLINE); }
 
   /** モックは保存しない（再読み込みで元に戻る） */
   async renameSession(sessionId: string, title: string): Promise<Session> {
@@ -364,6 +379,12 @@ export class HttpDataSource implements CompanyDataSource {
   deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string) {
     return this.remove(this.rowsPath(kind, productId, rowId));
   }
+
+  getTasks() { return this.get<Task[]>('/tasks'); }
+  createTask(input: TaskInput) { return this.send<Task>('POST', '/tasks', input); }
+  updateTask(taskId: string, patch: Partial<TaskInput>) { return this.send<Task>('PATCH', `/tasks/${encodeURIComponent(taskId)}`, patch); }
+  deleteTask(taskId: string) { return this.remove(`/tasks/${encodeURIComponent(taskId)}`); }
+  startTask(taskId: string) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, {}); }
 }
 
 export interface LoadedData {

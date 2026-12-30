@@ -1,10 +1,11 @@
 import type { CompanyDataSource, FlowInfo } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
-import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '@/domain/types';
+import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput } from '@/domain/types';
 import type { DepartmentFlow, FlowRun } from '@/domain/flow';
 import type { HookCandidate } from '@/domain/sessionState';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
+import { isUnsent, targetKind, taskAction, taskPrompt } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
 import { agentIdOf } from '@/app/ids';
@@ -37,6 +38,14 @@ export interface Actions {
   addRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<Result>;
   updateRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<Result>;
   removeRow(kind: LedgerKind, productId: string, rowId: string): Promise<Result>;
+  // タスク
+  loadTasks(): Promise<Result>;
+  createTask(input: TaskInput): Promise<Result>;
+  /** 画面を先に変えてから保存する。保存できなければ元に戻す */
+  updateTask(taskId: string, patch: Partial<TaskInput>): Promise<Result>;
+  deleteTask(taskId: string): Promise<Result>;
+  /** タスクのボタン（手順を作成・作業開始・作業確認）。patch があれば、先に保存する。始められたら、開いている編集画面は閉じる */
+  runTask(taskId: string, patch?: Partial<TaskInput>): Promise<Result>;
   // フロー
   loadFlowEdges(zoneId: string): Promise<void>;
   getFlow(zoneId: string): Promise<FlowInfo>;
@@ -52,6 +61,16 @@ export interface Actions {
 }
 
 const failure = (e: unknown, fallbackMsg: string) => ({ ok: false as const, error: e instanceof Error ? e.message : fallbackMsg });
+
+/** 文字をコピーする。ボタンを押した直後に、待たずに呼ぶ（間があくとブラウザが断る） */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function makeActions(
   source: CompanyDataSource,
@@ -320,6 +339,91 @@ export function makeActions(
       }
     },
 
+    // ---------- タスク ----------
+    loadTasks: async () => {
+      try {
+        dispatch({ type: 'tasks/set', tasks: await source.getTasks() });
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'タスクを読み込めませんでした');
+      }
+    },
+    createTask: async (input) => {
+      try {
+        dispatch({ type: 'tasks/upsert', task: await source.createTask(input) });
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'タスクを追加できませんでした');
+      }
+    },
+    updateTask: async (taskId, patch) => {
+      const find = () => getState().tasks?.find((t) => t.id === taskId);
+      const before = find();
+      if (!before) return { ok: false, error: 'タスクが見つかりません' };
+      dispatch({ type: 'tasks/upsert', task: { ...before, ...patch } });
+      try {
+        await source.updateTask(taskId, patch);
+        return { ok: true };
+      } catch (e) {
+        const now = find();
+        if (isNotFound(e)) dispatch({ type: 'tasks/remove', id: taskId });
+        else if (now) {
+          // 待つあいだに別の項目が変わっていても消さないよう、この操作で変えた項目だけを戻す
+          const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, before[k as keyof Task]]));
+          dispatch({ type: 'tasks/upsert', task: { ...now, ...undo } });
+        }
+        return failure(e, 'タスクを保存できませんでした');
+      }
+    },
+    deleteTask: async (taskId) => {
+      const title = getState().tasks?.find((t) => t.id === taskId)?.title ?? '';
+      try {
+        await source.deleteTask(taskId);
+        dispatch({ type: 'tasks/remove', id: taskId });
+        toast(`タスク「${title}」を削除しました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'タスクを削除できませんでした');
+      }
+    },
+
+    runTask: async (taskId, patch = {}) => {
+      const now = getState().tasks?.find((t) => t.id === taskId);
+      if (!now) return { ok: false, error: 'タスクが見つかりません' };
+      const task = { ...now, ...patch };
+      const session = getState().sessions.find((s) => s.id === task.sessionId);
+      const action = taskAction(task, session);
+      const starts = action?.run === 'start';
+      const closeForm = () => {
+        if (getState().dialog?.kind === 'taskForm') dispatch({ type: 'dialog/close' });
+      };
+      // すでにあるセッションには、リンクで文章を渡せない。指示をコピーして、貼り付けてもらう
+      const paste = starts && !!session && !isUnsent(session);
+      const kind = targetKind(task, session);
+      const copied = paste ? copyText(taskPrompt(task, task.status === 'backlog' ? 'steps' : 'work', { kind })) : null;
+      try {
+        if (Object.keys(patch).length) dispatch({ type: 'tasks/upsert', task: await source.updateTask(taskId, patch) });
+        if (!starts) {
+          if (session) openSession(session);
+          closeForm();
+          return { ok: true };
+        }
+        if (copied && !(await copied)) return { ok: false, error: '指示をコピーできませんでした。もう一度押してください' };
+        const started = await source.startTask(taskId);
+        dispatch({ type: 'sessions/upsert', session: started.session });
+        dispatch({ type: 'tasks/upsert', task: started.task });
+        closeForm();
+        if (paste) openSession(started.session);
+        else openUrl(started.openUrl);
+        // チャット・Cowork は送信しても知らせが届かないので、始まった会話の URL を貼ってもらう
+        if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
+        toast(paste ? '指示をコピーしました。開いたセッションに貼り付けて（⌘V）送信してください' : '指示を入れて開きます。Claude Desktop で送信すると始まります');
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'タスクを始められませんでした');
+      }
+    },
+
     // ---------- フロー ----------
     loadFlowEdges,
     getFlow: (zoneId) => source.getFlow(zoneId),
@@ -389,6 +493,11 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
         id: s.id,
         patch: { status: d.status, claudeCodeConnected: true, ...(d.claudeDesktopSessionId ? { claudeDesktopSessionId: d.claudeDesktopSessionId } : {}) },
       });
+    },
+    /** タスクの Claude が、手順を書き終えた・作業を終えた */
+    taskUpdated(task: Task): void {
+      dispatch({ type: 'tasks/upsert', task });
+      toast(task.status === 'todo' ? `「${task.title}」の手順ができました` : `「${task.title}」の作業が終わりました。確認してください`);
     },
     /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
     flowRun(run: FlowRun): void {

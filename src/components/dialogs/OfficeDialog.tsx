@@ -191,6 +191,8 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
         return <DeleteSession nav={nav} zone={zone} agent={agent} />;
       case 'assignDepartment':
         return <AssignDepartment nav={nav} agent={agent} />;
+      case 'newChatUrl':
+        return <NewChatUrl nav={nav} zone={zone} agent={agent} sessionKind={dialog.sessionKind} openUrl={dialog.openUrl} />;
     }
   }
   if (!zone) return null;
@@ -214,7 +216,5 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
       return <SessionUrl nav={nav} zone={zone} agent={agent} />;
     case 'codeWaiting':
       return <CodeWaiting nav={nav} zone={zone} agent={agent} openUrl={dialog.openUrl} />;
-    case 'newChatUrl':
-      return <NewChatUrl nav={nav} zone={zone} agent={agent} sessionKind={dialog.sessionKind} openUrl={dialog.openUrl} />;
   }
 }

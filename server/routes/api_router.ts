@@ -34,6 +34,8 @@ import {
   updateLedgerRow,
   updateProduct,
 } from '@server/api/products/productRoutes';
+import { startTask } from '@server/api/tasks/startTask';
+import { createTask, deleteTask, listTasks, updateTask } from '@server/api/tasks/taskRoutes';
 
 /** 画面（フロントエンド）向けの API */
 export const apiRouter = new Router();
@@ -49,6 +51,11 @@ apiRouter
   .post('/products/:id/:kind', addLedgerRow)
   .patch('/products/:id/:kind/:rowId', updateLedgerRow)
   .delete('/products/:id/:kind/:rowId', deleteLedgerRow)
+  .get('/tasks', listTasks)
+  .post('/tasks', createTask)
+  .patch('/tasks/:id', updateTask)
+  .delete('/tasks/:id', deleteTask)
+  .post('/tasks/:id/start', startTask)
   .get('/hooks/recent', listRecentHooks)
   .get('/attention', getAttention)
   .get('/hooks/candidates', listClaudeCodeCandidates)

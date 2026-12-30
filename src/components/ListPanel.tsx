@@ -1,0 +1,75 @@
+import { useEffect, useRef } from 'react';
+import { useApp } from '@/app/AppContext';
+import type { View } from '@/app/store';
+import { SessionList } from '@/components/SessionList';
+import { TaskBoard } from '@/components/tasks/TaskBoard';
+
+/** 高さを決めていないときの、タスクの枠の高さの下限（px） */
+const TASKS_MIN = 340;
+
+/**
+ * オフィスの下の枠。「オフィス」と「タスク」をタブで切り替える（オフィスも、タスクでは工場になる）。
+ * セッションの一覧は、タスクを見ているあいだも control + ] / [ で選べるよう、隠すだけで残す
+ */
+export function ListPanel() {
+  const { state, dispatch, actions } = useApp();
+  const { listHeight, tasks, view: tab } = state;
+  const panelRef = useRef<HTMLElement>(null);
+  /** セッションの一覧の高さ。高さが自動のときも、タブを替えるたびにオフィスが伸び縮みしないよう、タスクも同じ高さにする */
+  const autoHeight = useRef(0);
+  const open = tasks?.filter((t) => t.status !== 'done').length;
+
+  // 起動したときと、タスクを開くたびに読み直す（別の画面で変えた分が入る）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tab が変わるたびに読む
+  useEffect(() => {
+    void actions.loadTasks();
+  }, [actions, tab]);
+
+  const pick = (next: View) => {
+    if (tab === 'sessions') autoHeight.current = panelRef.current?.offsetHeight ?? 0;
+    dispatch({ type: 'view/set', view: next });
+  };
+  const height = listHeight ?? (tab === 'tasks' ? Math.max(TASKS_MIN, autoHeight.current) : undefined);
+  const tabButton = (id: View, label: string, count?: number) => (
+    <button
+      type="button"
+      role="tab"
+      id={`sltab-${id}`}
+      className="sltab"
+      aria-selected={tab === id}
+      aria-controls={`slpanel-${id}`}
+      tabIndex={tab === id ? 0 : -1}
+      onClick={() => pick(id)}
+    >
+      {label}
+      {count ? <span>{count}</span> : null}
+    </button>
+  );
+
+  return (
+    <aside className="slist" aria-label="オフィスとタスク" ref={panelRef} style={{ height }}>
+      <div
+        className="sltabs"
+        role="tablist"
+        aria-label="表示の切り替え"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          const next = tab === 'sessions' ? 'tasks' : 'sessions';
+          pick(next);
+          document.getElementById(`sltab-${next}`)?.focus();
+        }}
+      >
+        {tabButton('sessions', 'オフィス')}
+        {tabButton('tasks', 'タスク', open)}
+      </div>
+      <div className="slbody" role="tabpanel" id="slpanel-sessions" aria-labelledby="sltab-sessions" hidden={tab !== 'sessions'}>
+        <SessionList />
+      </div>
+      {tab === 'tasks' ? (
+        <div className="slbody" role="tabpanel" id="slpanel-tasks" aria-labelledby="sltab-tasks">
+          <TaskBoard />
+        </div>
+      ) : null}
+    </aside>
+  );
+}

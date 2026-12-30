@@ -1,5 +1,6 @@
 import { columnsFor, planRooms } from '@/domain/floorPlan';
 import { hallLines, LINE, type Hall, type Point } from '@/domain/hallWalk';
+import type { Station } from '@/game/world/factoryLayout';
 import type { ActKind, Department, FurnitureKey } from '@/domain/types';
 
 /** 外壁 / 部屋1カラムの幅・部屋の高さの下限 / 廊下の幅 */
@@ -60,6 +61,8 @@ export interface WorldLayout {
   zones: ZoneLayout[];
   /** 未配属の Claude が歩く、部屋の外の通路（段ごと） */
   halls: Hall[];
+  /** タスクの工場なら、その持ち場（部屋と通路は無い） */
+  stations?: Station[];
 }
 
 export interface Box {

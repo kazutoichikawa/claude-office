@@ -135,7 +135,7 @@ export function useFieldForm(select = false) {
 
 export interface UrlFormProps {
   nav: Nav;
-  zone: ZoneLayout;
+  zone?: ZoneLayout;
   title: string;
   lead: string;
   fieldName: string;

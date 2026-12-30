@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
-import type { NewSessionKind, ScenarioStep, SessionStatus } from '@/domain/types';
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import type { NewSessionKind, ScenarioStep, SessionStatus, TaskKind, TaskStatus } from '@/domain/types';
 import type { FlowRunStatus, FlowTrigger } from '@/domain/flow';
 import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '@/domain/rules';
+import { TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX } from '@/domain/taskPlan';
 
 /*
  * DB スキーマ（Drizzle）。ここを編集したら `npm run db:generate` でマイグレーションを作り、
@@ -210,5 +211,41 @@ export const flowRuns = pgTable(
     unique('flow_runs_approval_token_key').on(t.approvalToken),
     check('flow_runs_trigger_check', sql`${t.trigger} IN ('manual', 'detected', 'flow', 'webhook')`),
     check('flow_runs_status_check', sql`${t.status} IN ('waiting', 'running', 'succeeded', 'failed')`),
+  ],
+);
+
+/** タスク（一覧の「タスク」のタイムラインに並ぶ）。担当の Claude が消えても、タスクは残す */
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    title: text('title').notNull(),
+    /** 種別：research=調査（チャット）/ work=作業（Cowork）/ build=実装（Code） */
+    kind: text('kind').$type<TaskKind>().notNull().default('build'),
+    status: text('status').$type<TaskStatus>().notNull().default('backlog'),
+    /** 期間（両端の日を含む）。日程なしなら両方 null */
+    startDate: date('start_date', { mode: 'string' }),
+    endDate: date('end_date', { mode: 'string' }),
+    refUrl: text('ref_url').notNull().default(''),
+    /** 発生した会議 */
+    meeting: text('meeting').notNull().default(''),
+    /** 目安時間（分） */
+    minutes: integer('minutes'),
+    steps: text('steps').notNull().default(''),
+    /** 担当の Claude */
+    sessionId: text('session_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'tasks_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('set null'),
+    index('tasks_session_id_idx').on(t.sessionId),
+    check('tasks_title_check', sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(TASK_TITLE_MAX))}`),
+    check('tasks_steps_check', sql`char_length(${t.steps}) <= ${sql.raw(String(TASK_STEPS_MAX))}`),
+    check('tasks_meeting_check', sql`char_length(${t.meeting}) <= ${sql.raw(String(TASK_MEETING_MAX))}`),
+    check('tasks_ref_url_check', sql`char_length(${t.refUrl}) <= ${sql.raw(String(TASK_URL_MAX))}`),
+    check('tasks_minutes_check', sql`${t.minutes} BETWEEN 1 AND ${sql.raw(String(TASK_MINUTES_MAX))}`),
+    check('tasks_kind_check', sql`${t.kind} IN (${sql.raw(TASK_KINDS.map((k) => `'${k}'`).join(', '))})`),
+    check('tasks_status_check', sql`${t.status} IN (${sql.raw(TASK_STATUSES.map((s) => `'${s}'`).join(', '))})`),
+    check('tasks_dates_check', sql`(${t.startDate} IS NULL) = (${t.endDate} IS NULL) AND (${t.startDate} IS NULL OR ${t.startDate} <= ${t.endDate})`),
   ],
 );

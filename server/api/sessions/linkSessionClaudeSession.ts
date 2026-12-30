@@ -19,7 +19,9 @@ export async function linkSessionClaudeSession(ctx: RouterContext): Promise<void
     if (other && other.id !== id) {
       const target = await repo.getSession(id);
       if (!target) return sendError(ctx, 404, 'セッションが見つかりません');
-      if (other.departmentId !== null || target.departmentId === null) {
+      // 代わりに外してよいのは、タスクを受け持っていない未配属だけ。紐づける側は、部署の Claude か、タスクのために発行したばかりのもの
+      const movable = other.departmentId === null && !(await repo.listSessionTasks(other.id)).length;
+      if (!movable || (target.departmentId === null && target.url)) {
         return sendError(ctx, 409, 'この URL はすでに別の Claude に紐づいています');
       }
       await repo.removeUnassignedSession(other.id);

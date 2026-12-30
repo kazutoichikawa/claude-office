@@ -1,9 +1,10 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { idFromUrl } from '@/domain/desktopSync';
 import { cellOf } from '@/domain/rules';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '@/domain/types';
+import { createLinkToken } from '@/domain/sessionState';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus, Task, TaskInput } from '@/domain/types';
 import { db } from '@server/db/client';
-import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from '@server/db/schema';
+import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions, tasks } from '@server/db/schema';
 import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '@/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
@@ -100,7 +101,7 @@ export async function countSessions(departmentId: string): Promise<number> {
 }
 
 export async function createSession(input: {
-  id?: string; title: string; color: string; departmentId: string; status?: SessionStatus; url?: string;
+  id?: string; title: string; color: string; departmentId: string | null; status?: SessionStatus; url?: string;
   kind?: NewSessionKind; linkToken?: string;
 }): Promise<Session> {
   const [row] = await db
@@ -111,6 +112,21 @@ export async function createSession(input: {
     })
     .returning();
   return toSession(row);
+}
+
+/** まだ始まっていないセッションの種類を変える */
+export async function setSessionKind(id: string, kind: NewSessionKind): Promise<Session | null> {
+  const [row] = await db.update(sessions).set({ kind }).where(eq(sessions.id, id)).returning();
+  return row ? toSession(row) : null;
+}
+
+/** Code の紐づけ待ちの目印。まだ無ければ発行する（前に開いた下書きからでも結びつくよう、あるものは変えない） */
+export async function ensureLinkToken(id: string): Promise<string> {
+  const [row] = await db.select({ linkToken: sessions.linkToken }).from(sessions).where(eq(sessions.id, id));
+  if (row?.linkToken) return row.linkToken;
+  const linkToken = createLinkToken();
+  await db.update(sessions).set({ linkToken, kind: 'code' }).where(eq(sessions.id, id));
+  return linkToken;
 }
 
 /** Code の紐づけ待ちの目印でセッションを探す */
@@ -290,7 +306,7 @@ const toLedgerRow = (r: { id: string; item: string; amount: number }): LedgerRow
 const pgCode = (e: unknown) => (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
 /** 同じ部署に同名のプロダクトがある（UNIQUE 違反） */
 const isDuplicate = (e: unknown) => pgCode(e) === '23505';
-/** 親（プロダクト）が無い（外部キー違反） */
+/** 親（プロダクト・部署など）が無い（外部キー違反） */
 const isMissingParent = (e: unknown) => pgCode(e) === '23503';
 
 /** プロダクトの子の行（費用・売上実績）を集める。追加順 */
@@ -545,4 +561,53 @@ export async function failStaleFlowRuns(): Promise<void> {
     .set({ status: 'failed', error: 'サーバーが再起動したため中断しました', finishedAt: new Date() })
     // アプリが裏で動かしていた工程だけ。承認で動かす工程（approval_token あり）は外で続いているので残す
     .where(and(eq(flowRuns.status, 'running'), isNull(flowRuns.approvalToken)));
+}
+
+// ---------- タスク ----------
+
+const toTask = ({ createdAt: _createdAt, ...t }: typeof tasks.$inferSelect): Task => t;
+
+/** タスク一覧（作った順） */
+export async function listTasks(): Promise<Task[]> {
+  return (await db.select().from(tasks).orderBy(asc(tasks.createdAt), asc(tasks.id))).map(toTask);
+}
+
+export async function getTask(id: string): Promise<Task | null> {
+  const [row] = await db.select().from(tasks).where(eq(tasks.id, id));
+  return row ? toTask(row) : null;
+}
+
+/** その Claude が受け持つタスク（作った順） */
+export async function listSessionTasks(sessionId: string): Promise<Task[]> {
+  return (await db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).orderBy(asc(tasks.createdAt), asc(tasks.id))).map(toTask);
+}
+
+/** タスクを作る。担当の Claude が無ければ 'no-parent' */
+export async function createTask(input: TaskInput): Promise<Task | 'no-parent'> {
+  try {
+    const [row] = await db.insert(tasks).values(input).returning();
+    return toTask(row);
+  } catch (e) {
+    if (isMissingParent(e)) return 'no-parent';
+    throw e;
+  }
+}
+
+/** タスクを編集（送った項目だけ）。無ければ null、担当の Claude が無ければ 'no-parent' */
+export async function updateTask(id: string, patch: Partial<TaskInput>): Promise<Task | null | 'no-parent'> {
+  try {
+    const [row] = Object.keys(patch).length
+      ? await db.update(tasks).set(patch).where(eq(tasks.id, id)).returning()
+      : await db.select().from(tasks).where(eq(tasks.id, id));
+    return row ? toTask(row) : null;
+  } catch (e) {
+    if (isMissingParent(e)) return 'no-parent';
+    throw e;
+  }
+}
+
+/** タスクを削除し、消したタスクを返す。無ければ null */
+export async function deleteTask(id: string): Promise<Task | null> {
+  const [row] = await db.delete(tasks).where(eq(tasks.id, id)).returning();
+  return row ? toTask(row) : null;
 }

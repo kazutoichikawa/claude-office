@@ -1,4 +1,6 @@
 import { M, type WorldLayout } from '@/game/world/officeLayout';
+import { FACTORY_ID } from '@/game/world/factoryLayout';
+import { FactoryFloor } from '@/game/world/FactoryFloor';
 import { DepartmentRoom } from '@/game/world/DepartmentRoom';
 import { fillRect, hex, type G } from '@/game/world/paint';
 import type { Agent } from '@/game/objects/Agent';
@@ -16,6 +18,8 @@ export interface FlowLink {
  */
 export class Floor {
   private rooms: DepartmentRoom[] = [];
+  /** タスクの工場（部署の部屋の代わり） */
+  private factory: FactoryFloor | null = null;
   /** ドラッグ中の Claude を落とす先の部屋（光らせる） */
   dropZone: string | null = null;
 
@@ -26,12 +30,15 @@ export class Floor {
   /** 部署の増減でオフィスの形が変わったときに、部屋を並べ直す */
   setWorld(world: WorldLayout): void {
     this.world = world;
+    this.factory = world.stations ? new FactoryFloor(this.g, world.stations) : null;
     this.rooms = world.zones.map((z) => new DepartmentRoom(this.g, z));
   }
 
   draw(agentsOf: (zoneId: string) => Agent[], now: number, links: FlowLink[] = [], agent?: (id: string) => Agent | undefined): void {
     this.g.clear();
     this.drawGround();
+    this.factory?.draw(agentsOf(FACTORY_ID), now);
+    if (this.factory) return;
     for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
     for (const room of this.rooms) room.drawHighlights(agentsOf(room.zoneId), now);

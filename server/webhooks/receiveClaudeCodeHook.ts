@@ -4,10 +4,11 @@ import { readJsonBody, sendJson } from '@server/lib/http';
 import { logHook } from '@server/lib/hookLog';
 import { publish } from '@server/lib/liveEvents';
 import { flows, seenSkills } from '@server/lib/flowRunner';
+import { advanceTasks } from '@server/lib/taskProgress';
 import { detectSkillUse } from '@/domain/flow';
 import { claudeCodeOpenUrl, findLinkToken, isDesktopSessionId, stateFromHook, type HookInput } from '@/domain/sessionState';
 
-type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; tool_input?: unknown; transcript_path?: unknown };
+type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; tool_input?: unknown; transcript_path?: unknown; last_assistant_message?: unknown };
 
 /**
  * POST /api/hooks — Claude Code のフックの受け口。フックの JSON（標準入力の中身）をそのまま POST する。
@@ -71,6 +72,7 @@ export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
   // 作業フォルダ（フローの裏実行に使う）と、Desktop で手でスキルを使い終えたかの検知
   if (typeof h.cwd === 'string' && h.cwd !== session.claudeCodeCwd) await repo.setSessionCwd(session.id, h.cwd);
   await flows.onHook(session.id, h).catch((e) => console.error('[flow] フックの処理に失敗しました', e));
+  await advanceTasks(session.id, h).catch((e) => console.error('[task] 返答からタスクを進められませんでした', e));
   const hostChanged = !!host && host !== session.claudeDesktopSessionId;
   if (session.status !== status || !session.claudeCodeConnected || hostChanged) {
     publish({ type: 'session-status', sessionId: session.id, status, ...(host ? { claudeDesktopSessionId: host } : {}) });

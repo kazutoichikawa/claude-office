@@ -1,0 +1,45 @@
+import type { RouterContext } from '@koa/router';
+import * as repo from '@server/repository';
+import { readJsonBody, sendError, sendJson } from '@server/lib/http';
+import { publish } from '@server/lib/liveEvents';
+import type { TaskInput } from '@/domain/types';
+import { validateTaskInput } from '@/domain/taskPlan';
+import { isUnsent } from '@/domain/taskWork';
+
+const NO_PARENT = '担当の Claude が見つかりません。画面を読み込み直してください';
+
+/** GET /api/tasks — タスク一覧（作った順） */
+export async function listTasks(ctx: RouterContext): Promise<void> {
+  ctx.body = await repo.listTasks();
+}
+
+/** POST /api/tasks — タスクの作成 { title, kind, status?, startDate?, endDate?, refUrl?, meeting?, minutes?, steps?, sessionId? } */
+export async function createTask(ctx: RouterContext): Promise<void> {
+  const check = validateTaskInput(readJsonBody(ctx), false);
+  if (!check.ok) return sendError(ctx, 400, check.error);
+  const res = await repo.createTask(check.value as TaskInput);
+  if (res === 'no-parent') return sendError(ctx, 409, NO_PARENT);
+  sendJson(ctx, 201, res);
+}
+
+/** PATCH /api/tasks/:id — タスクの編集（送った項目だけ更新。期間は開始日と終了日をそろえて送る） */
+export async function updateTask(ctx: RouterContext): Promise<void> {
+  const check = validateTaskInput(readJsonBody(ctx), true);
+  if (!check.ok) return sendError(ctx, 400, check.error);
+  const res = await repo.updateTask(ctx.params.id, check.value);
+  if (res === 'no-parent') return sendError(ctx, 409, NO_PARENT);
+  if (!res) return sendError(ctx, 404, 'タスクが見つかりません');
+  ctx.body = res;
+}
+
+/** DELETE /api/tasks/:id — タスクの削除。このタスクのために発行して、まだ送信していないセッションも一緒に消す */
+export async function deleteTask(ctx: RouterContext): Promise<void> {
+  const task = await repo.deleteTask(ctx.params.id);
+  if (!task) return sendError(ctx, 404, 'タスクが見つかりません');
+  const session = task.sessionId ? await repo.getSession(task.sessionId) : null;
+  if (session && session.departmentId === null && isUnsent(session) && !(await repo.listSessionTasks(session.id)).length) {
+    await repo.removeUnassignedSession(session.id);
+    publish({ type: 'session-removed', sessionId: session.id });
+  }
+  ctx.status = 204;
+}

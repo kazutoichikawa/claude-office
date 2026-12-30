@@ -100,3 +100,35 @@ export interface Product extends ProductInput {
   costs: LedgerRow[];
   sales: LedgerRow[];
 }
+
+/** タスクのステータス：バックログ / TODO / 進行中 / レビュー中 / 完了 */
+export type TaskStatus = 'backlog' | 'todo' | 'doing' | 'review' | 'done';
+
+/** タスクの種別：調査 / 作業 / 実装 */
+export type TaskKind = 'research' | 'work' | 'build';
+
+/** タスクの作成・編集で送る項目 */
+export interface TaskInput {
+  title: string;
+  /** 種別。発行するセッションの種類が決まる（TASK_KIND_LOOK） */
+  kind: TaskKind;
+  status: TaskStatus;
+  /** 期間（YYYY-MM-DD。両端の日を含む）。日程なしなら両方 null */
+  startDate: string | null;
+  endDate: string | null;
+  /** 参照URL。無ければ空 */
+  refUrl: string;
+  /** このタスクが出てきた会議 */
+  meeting: string;
+  /** 目安時間（分） */
+  minutes: number | null;
+  /** 手順。手書きのものを、Claude が具体化して書き直す */
+  steps: string;
+  /** 担当の Claude（セッション） */
+  sessionId: string | null;
+}
+
+/** タスク。担当の Claude が消えても、担当なしとして残る */
+export interface Task extends TaskInput {
+  id: string;
+}

@@ -1,6 +1,6 @@
 import { floorColumns, splitHeights } from '@/domain/floorPlan';
 import type { UnreadMap } from '@/domain/unread';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, Task } from '@/domain/types';
 import type { FlowEdge, FlowRun } from '@/domain/flow';
 
 /** 開いているモーダルの画面 */
@@ -29,7 +29,11 @@ export type DialogState =
   | { kind: 'ledgerRowForm'; ledger: LedgerKind; productId: string; rowId?: string }
   | { kind: 'deleteLedgerRow'; ledger: LedgerKind; productId: string; rowId: string }
   // フロー
-  | { kind: 'flow'; zoneId: string };
+  | { kind: 'flow'; zoneId: string }
+  // タスク
+  /** taskId なし：作成 */
+  | { kind: 'taskForm'; taskId?: string }
+  | { kind: 'deleteTask'; taskId: string };
 
 /** ダイアログを閉じたあとにフォーカスを戻す先（ID で持つ） */
 export interface ReturnTarget {
@@ -41,9 +45,13 @@ export interface ReturnTarget {
 }
 
 export interface AppState {
+  /** 開いているタブ。オフィスも切り替わる（tasks は工場） */
+  view: View;
   departments: Department[];
   sessions: Session[];
   products: Product[];
+  /** タスク。null はまだ読めていない */
+  tasks: Task[] | null;
   flowEdges: Record<string, FlowEdge[]>;
   runningSessions: string[];
   requests: Record<string, string>;
@@ -70,7 +78,11 @@ export interface AppState {
   selectedAgentId: string | null;
 }
 
+/** 一覧のタブ */
+export type View = 'sessions' | 'tasks';
+
 export type Action =
+  | { type: 'view/set'; view: View }
   | { type: 'departments/set'; departments: Department[] }
   | { type: 'department/patch'; id: string; patch: Partial<Department> }
   | { type: 'department/remove'; id: string }
@@ -81,6 +93,9 @@ export type Action =
   | { type: 'products/remove'; id: string }
   | { type: 'ledger/upsert'; productId: string; ledger: LedgerKind; row: LedgerRow }
   | { type: 'ledger/remove'; productId: string; ledger: LedgerKind; rowId: string }
+  | { type: 'tasks/set'; tasks: Task[] }
+  | { type: 'tasks/upsert'; task: Task }
+  | { type: 'tasks/remove'; id: string }
   | { type: 'flowEdges/set'; zoneId: string; edges: FlowEdge[] }
   | { type: 'flowRun/received'; run: FlowRun }
   | { type: 'request/set'; zoneId: string; text: string }
@@ -98,9 +113,11 @@ export type Action =
 
 export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[] }): AppState {
   return {
+    view: 'sessions',
     departments: sortDepartments(data.departments),
     sessions: data.sessions,
     products: data.products,
+    tasks: null,
     flowEdges: {},
     runningSessions: [],
     requests: {},
@@ -134,8 +151,14 @@ function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
   return rest;
 }
 
+/** 消えた Claude をタスクから外す */
+const detachTasks = (tasks: Task[] | null, gone: Set<string>): Task[] | null =>
+  tasks?.map((t) => (t.sessionId !== null && gone.has(t.sessionId) ? { ...t, sessionId: null } : t)) ?? null;
+
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
+    case 'view/set':
+      return { ...state, view: action.view, bookshelf: null };
     case 'floor/size': {
       const { width, free, list } = action;
       const { office, list: listHeight } = splitHeights(state.officeHeight, free, list);
@@ -162,6 +185,8 @@ export function reducer(state: AppState, action: Action): AppState {
         departments: state.departments.filter((d) => d.id !== action.id),
         sessions: state.sessions.filter((s) => s.departmentId !== action.id),
         products: state.products.filter((p) => p.departmentId !== action.id),
+        // サーバーと同じく、タスクは担当なしで残す
+        tasks: detachTasks(state.tasks, gone),
         flowEdges: withoutKey(state.flowEdges, action.id),
         requests: withoutKey(state.requests, action.id),
         runningSessions: state.runningSessions.filter((id) => !gone.has(id)),
@@ -177,6 +202,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         sessions: state.sessions.filter((s) => s.id !== action.id),
+        tasks: detachTasks(state.tasks, new Set([action.id])),
         runningSessions: state.runningSessions.filter((id) => id !== action.id),
       };
     case 'products/upsert':
@@ -197,6 +223,12 @@ export function reducer(state: AppState, action: Action): AppState {
           p.id === action.productId ? { ...p, [action.ledger]: p[action.ledger].filter((r) => r.id !== action.rowId) } : p,
         ),
       };
+    case 'tasks/set':
+      return { ...state, tasks: action.tasks };
+    case 'tasks/upsert':
+      return { ...state, tasks: upsertById(state.tasks ?? [], action.task) };
+    case 'tasks/remove':
+      return { ...state, tasks: state.tasks?.filter((t) => t.id !== action.id) ?? null };
     case 'flowEdges/set':
       return { ...state, flowEdges: { ...state.flowEdges, [action.zoneId]: action.edges } };
     case 'flowRun/received': {

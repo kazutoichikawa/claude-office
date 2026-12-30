@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { makeActions, makeEventHandlers } from '@/app/actions';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { ApiError, type CompanyDataSource } from '@/services/dataSource';
-import type { Department, Product, Session } from '@/domain/types';
+import type { Department, Product, Session, Task } from '@/domain/types';
 
 const dept = (id: string, name: string): Department => ({ id, name, color: '#fff', col: 0, row: 0, scenarioId: 's', claudeProjectUrl: null });
 const sess = (id: string, departmentId: string, title = id): Session => ({ id, title, color: '#000', departmentId, status: 'idle' });
@@ -59,4 +59,51 @@ test('未配属のセッションは、届いたら足され、部署に入れ�
   assert.equal(state.sessions.length, 1);
   h.sessionRemoved('u');
   assert.equal(state.sessions.length, 0);
+});
+
+test('updateTask は、先に画面を変え、保存できなければ変えた項目だけを元に戻す', async () => {
+  const task: Task = {
+  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a',
+  };
+  let fail = (_e: Error) => {};
+  const { actions, get } = setup({
+    getTasks: async () => [task],
+    updateTask: (_id, patch) => (patch.status ? new Promise((_ok, no) => { fail = no; }) : Promise.resolve({ ...task, ...patch })),
+  });
+  await actions.loadTasks();
+  const saving = actions.updateTask('t', { status: 'done' });
+  assert.equal(get().tasks?.[0].status, 'done');
+  await actions.updateTask('t', { title: '見積もり2' });
+  fail(new Error('保存できません'));
+  assert.deepEqual(await saving, { ok: false, error: '保存できません' });
+  assert.deepEqual(get().tasks, [{ ...task, title: '見積もり2' }]);
+});
+
+test('runTask は、つながっているセッションなら指示をコピーして開き、いなければ発行された下書きを開く', async () => {
+  const task: Task = {
+    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '1. 直す', sessionId: 'a',
+  };
+  const opened: string[] = [];
+  const copied: string[] = [];
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { set href(url: string) { opened.push(url); } } } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s: string) => void copied.push(s) } });
+  const linked: Session = { ...sess('a', 'd1', 'Claude'), url: 'https://claude.ai/code/session_1' };
+  const { actions, get } = setup({
+    getTasks: async () => [task],
+    linkSessionUrl: async () => linked,
+    markRead: async () => {},
+    startTask: async () => ({ task: { ...task, status: 'doing' }, session: linked, openUrl: 'claude://code/new?q=x' }),
+  });
+  await actions.loadTasks();
+  assert.deepEqual(await actions.runTask('t'), { ok: true }); // まだ送信していないセッション → 下書き
+  assert.deepEqual([opened, copied], [['claude://code/new?q=x'], []]);
+  assert.equal(get().tasks?.[0].status, 'doing');
+
+  await actions.loadTasks(); // TODO に戻す
+  await actions.runTask('t'); // 発行の結果で URL が付いた → コピーして開く
+  assert.match(copied[0], /1\. 直す/);
+  assert.equal(opened[1], 'claude://claude.ai/code/session_1');
+  await actions.runTask('t'); // 進行中 → 開くだけ
+  assert.equal(copied.length, 1);
+  assert.equal(opened.length, 3);
 });

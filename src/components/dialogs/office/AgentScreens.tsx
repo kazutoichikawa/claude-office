@@ -3,6 +3,7 @@ import { useApp } from '@/app/AppContext';
 import type { ZoneLayout } from '@/game/world/officeLayout';
 import { CLAUDE_NAME_MAX, SEATS_PER_DEPARTMENT, validateClaudeName } from '@/domain/rules';
 import { claudeCodeOpenUrl, STATE_LOOK, type HookCandidate } from '@/domain/sessionState';
+import { crewOf } from '@/domain/taskWork';
 import { useUntilClosed } from '@/components/dialogs/Modal';
 import type { Result } from '@/app/actions';
 import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '@/components/dialogs/parts';
@@ -21,7 +22,7 @@ const titleOf = (agent: AgentInfo, zone: ZoneLayout | undefined) => `${agent.nam
 
 /** Claude のメニュー */
 export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
-  const { actions } = useApp();
+  const { state, actions } = useApp();
   const firstRef = useFocusOnMount<HTMLButtonElement>();
   const agentId = agent.id;
   const sessionUrl = agent.session?.url;
@@ -30,9 +31,13 @@ export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
   // Claude Code と連携済みなら、プロジェクトや URL が無くてもその Code セッションを開ける（吹き出しを押したときと同じ）
   const codeUrl = agent.session?.claudeCodeConnected ? claudeCodeOpenUrl(agent.session) : null;
 
+  const task = agent.session && crewOf(state.tasks).get(agent.session.id);
+
   const check = () => {
     if (agent.session && actions.openSession(agent.session)) return nav.close();
-    if (!zone) return; // 未配属は必ず開くセッションがある（上で開いている）
+    // 未配属で開くものが無いのは、タスクのために発行して、まだ送信していないもの。タスクから始める
+    if (task) return nav.go({ kind: 'taskForm', taskId: task.id });
+    if (!zone) return;
     if (projectUrl) return nav.go({ kind: 'sessionUrl', agentId });
     // 部署のプロジェクトがまだ無い → 先にプロジェクトを紐づけ、続けてセッションへ
     nav.go({ kind: 'projectForm', zoneId: zone.dept.id, agentId });
@@ -51,6 +56,8 @@ export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
               ? '連携している Claude Code のセッションを開く'
               : sessionUrl
                 ? 'Claude のセッションを開く'
+                : task
+                  ? 'タスクを開いて、セッションを始める'
                 : projectUrl
                   ? 'プロジェクトでセッションを作成して紐づける'
                   : '部署のプロジェクトを紐づけてから、セッションを作成'

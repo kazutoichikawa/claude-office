@@ -124,14 +124,14 @@ export function CodeWaiting({ nav, zone, agent, openUrl }: { nav: Nav; zone: Zon
 }
 
 /** チャット・Cowork：開いたセッションの URL を貼ってもらう */
-export function NewChatUrl({ nav, zone, agent, sessionKind, openUrl }: { nav: Nav; zone: ZoneLayout; agent: AgentInfo; sessionKind: NewSessionKind; openUrl: string }) {
+export function NewChatUrl({ nav, zone, agent, sessionKind, openUrl }: { nav: Nav; zone?: ZoneLayout; agent: AgentInfo; sessionKind: NewSessionKind; openUrl: string }) {
   const { actions } = useApp();
   const what = sessionKind === 'cowork' ? 'Cowork のタスク' : 'チャット';
   return (
     <UrlForm
       nav={nav}
       zone={zone}
-      title={`${agent.name}（${zone.dept.name}）`}
+      title={zone ? `${agent.name}（${zone.dept.name}）` : agent.name}
       lead={`Claude Desktop に新しい${what}を開きました。入力欄のメッセージを送信して会話が始まったら、その URL をここに貼ってください（最初の返答でも案内されます）。`}
       fieldName={`${what}の URL`}
       backLabel="あとで"

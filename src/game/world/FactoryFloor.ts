@@ -1,0 +1,164 @@
+import type { Agent } from '@/game/objects/Agent';
+import { BELT, exitOf, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
+import { fillRect, type G } from '@/game/world/paint';
+import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
+
+type Rect = (x: number, y: number, w: number, h: number, col: string, a?: number) => void;
+
+const DARK = '#2b3040';
+const STEEL = '#8d97ad';
+const STEEL_LIGHT = '#b9c2d4';
+const BOX = '#c79a63';
+const BOX_TAPE = '#e6c793';
+const SHADE = '#000000';
+
+/** タスクの工場。持ち場ごとの壁の設備・床・ベルトコンベアと、Claude それぞれの道具を描く（毎フレーム描き直す） */
+export class FactoryFloor {
+  constructor(private readonly g: G, private readonly stations: Station[]) {}
+
+  draw(agents: Agent[], now: number): void {
+    const last = this.stations.length - 1;
+    for (const [i, s] of this.stations.entries()) {
+      const r: Rect = (x, y, w, h, col, a = 1) => fillRect(this.g, s.x + x, s.y + y, w, h, col, a);
+      const busy = agents.some((a) => a.job?.kind === s.kind && a.job.busy);
+      this.drawRoom(r, s, i, now);
+      MACHINES[s.kind](r, s.width, now, busy);
+      if (i === last) this.drawShutter(agents.some((a) => a.leaving));
+    }
+    for (const a of agents) this.drawTool(a, now);
+  }
+
+  /** 床・壁・持ち場の境目の線と、手前のベルトコンベア */
+  private drawRoom(r: Rect, s: Station, index: number, now: number): void {
+    const { width: w, height: h, kind } = s;
+    const color = TASK_STATUS_LOOK[kind].color;
+    for (let y = WALL; y < h; y += 16)
+      for (let x = 0; x < w; x += 16) r(x, y, Math.min(16, w - x), Math.min(16, h - y), ((x + y - WALL) >> 4) & 1 ? '#6a7083' : '#666c7f');
+    // 波板の壁と、ステータスの色の帯
+    r(0, 0, w, WALL, '#4b5368');
+    for (let x = 3; x < w; x += 6) r(x, 0, 1, WALL - 4, '#434a5e');
+    r(0, WALL - 4, w, 4, '#363c4e');
+    r(0, WALL - 5, w, 2, color);
+    // 黄色と黒の境目
+    if (s.x > this.stations[0].x) for (let y = WALL; y < h - BELT; y += 8) { r(-1, y, 2, 4, '#f2b84b'); r(-1, y + 4, 2, 4, DARK); }
+    // ベルトコンベア（右へ流れる）。段をまたいでも荷物の間隔がそろうよう、持ち場の番号でずらさない
+    const y = h - BELT + 6;
+    r(0, y + 11, w, 3, SHADE, 0.25);
+    r(0, y, w, 9, '#3a4052'); r(0, y, w, 1, STEEL_LIGHT); r(0, y + 8, w, 3, STEEL);
+    const move = Math.floor(now / 90);
+    for (let x = (move % 8) - 8; x < w; x += 8) if (x >= 0) r(x, y + 2, 1, 5, '#565e75');
+    for (let x = 6; x + 3 <= w; x += 16) r(x, y + 11, 3, 5, STEEL);
+    // 荷物は、進むほど形になっていく
+    const at = (move + index * 13) % (w + 12) - 12;
+    if (at >= 0 && at <= w - 9) PRODUCTS[kind](r, at, y - 7);
+  }
+
+  /** 出荷口。退場する Claude がいるあいだは開く */
+  private drawShutter(open: boolean): void {
+    const { x, y } = exitOf(this.stations);
+    const r: Rect = (dx, dy, w, h, col, a = 1) => fillRect(this.g, x - 12 + dx, y - 30 + dy, w, h, col, a);
+    r(0, 0, 24, 28, DARK);
+    r(2, 2, 20, 26, open ? '#bfe6ff' : STEEL);
+    if (open) r(2, 18, 20, 10, '#8fcf8a');
+    for (let k = 0; k < (open ? 1 : 6); k++) { r(2, 2 + k * 4, 20, 3, STEEL_LIGHT); r(2, 5 + k * 4, 20, 1, '#6e7788'); }
+    r(10, -3, 4, 2, open ? '#3ddc84' : '#d9534f');
+  }
+
+  /** Claude が使っている道具。持ち場に着いているあいだだけ出す（TODO の台車は、いつも押している） */
+  private drawTool(a: Agent, now: number): void {
+    const { job } = a;
+    if (!job || a.leaving) return;
+    const x = Math.round(a.x);
+    const y = Math.round(a.y);
+    if (job.kind === 'todo') {
+      if (a.pose !== 'still') return;
+      const dir = a.facesLeft ? -1 : 1;
+      const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, x + (dir > 0 ? 8 + dx : -8 - dx - w), y + dy, w, h, col, al);
+      r(0, -8, 1, 7, STEEL_LIGHT); r(0, -2, 13, 2, STEEL); r(2, 0, 2, 2, DARK); r(9, 0, 2, 2, DARK);
+      r(3, -9, 9, 7, BOX); r(7, -9, 2, 7, BOX_TAPE);
+      return;
+    }
+    const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, job.x + dx, job.y + dy, w, h, col, al);
+    if (job.kind === 'backlog') {
+      // 設計図の立て板。手順を書いているあいだは、線が増えていく
+      r(10, 1, 1, 3, STEEL); r(20, 1, 1, 3, STEEL); r(8, -14, 15, 15, '#e8e0cc'); r(9, -13, 13, 13, '#2f62b0');
+      const lines = job.busy ? Math.floor(now / 420) % 5 : 2;
+      for (let k = 0; k < lines; k++) r(11, -11 + k * 3, k % 2 ? 6 : 9, 1, '#dbe9ff');
+      return;
+    }
+    if (job.kind === 'doing') {
+      // プレス機。跳ねて着地すると下りて、火花が出る
+      const { down } = stamp(now, a.seat, job.busy);
+      const on = down && a.working;
+      r(9, 0, 14, 3, DARK); r(9, -19, 2, 19, STEEL); r(21, -19, 2, 19, STEEL); r(8, -21, 16, 3, STEEL_LIGHT);
+      r(15, -18, 2, on ? 9 : 4, DARK); r(12, on ? -9 : -14, 8, 4, '#d9763c'); r(13, -4, 6, 4, on ? '#ffd84d' : '#c3cad6');
+      if (on) { r(10, -7, 1, 1, '#fff3b0'); r(23, -8, 1, 1, '#ffb347'); r(24, -4, 1, 1, '#fff3b0'); r(8, -3, 1, 1, '#ffb347'); }
+      return;
+    }
+    // 検査台。製品に光を当てる
+    r(-5, -3, 10, 3, STEEL_LIGHT); r(-4, 0, 8, 2, DARK); PRODUCTS.review((dx, dy, w, h, col) => r(dx, dy, w, h, col), -4, -10);
+    const scan = Math.floor(now / (job.busy ? 90 : 200)) % 14;
+    r(-6 + Math.min(scan, 13 - scan) * 2, -12, 1, 10, '#7dffb0', 0.8);
+  }
+}
+
+/** 流れてくる荷物：設計図 → 部品 → 組み立て中 → 製品 */
+const PRODUCTS: Record<JobKind, (r: Rect, x: number, y: number) => void> = {
+  backlog: (r, x, y) => { r(x, y + 4, 9, 3, '#dbe9ff'); r(x + 1, y + 5, 7, 1, '#2f62b0'); },
+  todo: (r, x, y) => { r(x, y, 9, 7, BOX); r(x + 4, y, 2, 7, BOX_TAPE); },
+  doing: (r, x, y) => { r(x, y + 2, 9, 5, '#d9763c'); r(x + 2, y, 3, 2, STEEL_LIGHT); },
+  review: (r, x, y) => { r(x, y + 1, 9, 6, '#4fbf8f'); r(x + 1, y + 2, 4, 2, '#dff1ff'); r(x + 3, y - 1, 3, 2, '#f2b84b'); },
+};
+
+/** 奥の壁の設備（左上に看板が重なるので、上の 13 ドットは空ける） */
+const MACHINES: Record<JobKind, (r: Rect, w: number, now: number, busy: boolean) => void> = {
+  // 設計図を貼った大きな板
+  backlog: (r, w, now, busy) => {
+    r(10, 14, w - 20, 19, '#e8e0cc'); r(11, 15, w - 22, 17, '#2a559b');
+    for (let x = 15; x < w - 14; x += 8) r(x, 15, 1, 17, '#3768b3');
+    r(18, 19, 16, 9, '#dbe9ff'); r(19, 20, 14, 7, '#2a559b'); r(34, 23, 10, 1, '#dbe9ff');
+    r(44, 18, 11, 11, '#dbe9ff'); r(45, 19, 9, 9, '#2a559b'); r(49, 21, 1, 5, '#ffd84d');
+    const len = busy ? (Math.floor(now / 120) % 20) + 1 : 14;
+    r(62, 20, len, 1, '#dbe9ff'); r(62, 24, Math.min(len, 12), 1, '#dbe9ff'); r(62, 28, Math.min(len, 17), 1, '#dbe9ff');
+  },
+  // 部品の棚
+  todo: (r, w) => {
+    r(10, 14, w - 20, 21, '#4a3220');
+    for (let k = 0; k < 2; k++) {
+      const y = 15 + k * 10;
+      r(12, y, w - 24, 8, '#2f2015');
+      for (let x = 14, n = k; x + 9 < w - 12; x += 12, n++) {
+        const col = ['#c79a63', '#4aa3df', '#d9534f', '#c79a63', '#4fbf8f'][n % 5];
+        r(x, y + 1, 9, 7, col); r(x + 3, y + 3, 3, 2, '#f4f6fa');
+      }
+      r(10, y + 8, w - 20, 2, '#8b5a2b');
+    }
+  },
+  // 動く歯車・圧力計・煙の出る配管
+  doing: (wall, w, now, busy) => {
+    wall(0, 17, w, 4, STEEL); wall(0, 17, w, 1, STEEL_LIGHT); for (let x = 12; x < w; x += 30) wall(x, 15, 4, 8, '#6e7788');
+    const left = Math.round((w - 104) / 2);
+    const r: Rect = (x, y, dw, dh, col, a) => wall(left + x, y, dw, dh, col, a);
+    const turn = Math.floor(now / (busy ? 110 : 420)) % 2;
+    for (const [cx, k] of [[24, 0], [38, 1]] as const) {
+      const y = 25;
+      r(cx - 5, y - 5, 10, 10, '#d9a441'); r(cx - 2, y - 2, 4, 4, DARK);
+      if ((turn + k) % 2) { r(cx - 1, y - 7, 2, 14, '#d9a441'); r(cx - 7, y - 1, 14, 2, '#d9a441'); r(cx - 2, y - 2, 4, 4, DARK); }
+      else for (const [dx, dy] of [[-6, -6], [4, -6], [-6, 4], [4, 4]]) r(cx + dx, y + dy, 2, 2, '#d9a441');
+    }
+    r(54, 23, 11, 11, STEEL_LIGHT); r(55, 24, 9, 9, '#ffffff'); r(59, 25 + (busy ? Math.floor(now / 160) % 3 : 0), 1, 4, '#d9534f');
+    for (const x of [74, 82]) r(x, 21, 5, 14, '#6e7788');
+    const puff = Math.floor(now / 260) % 6;
+    if (busy) { r(75, 18 - puff * 2, 4, 3, '#ffffff', 0.5 - puff * 0.07); r(83, 16 - ((puff + 3) % 6) * 2, 4, 3, '#ffffff', 0.4); }
+  },
+  // 検査の画面（右は出荷口）
+  review: (r, w, now, busy) => {
+    r(10, 14, w - 48, 19, DARK); r(12, 16, w - 52, 15, '#12331f');
+    const done = busy ? Math.floor(now / 500) % 4 : 3;
+    for (let k = 0; k < 3; k++) {
+      const y = 17 + k * 5;
+      r(19, y + 1, Math.min(22, w - 62), 1, '#3f9a5c');
+      if (k < done) { r(14, y + 1, 1, 1, '#7dff9b'); r(15, y + 2, 1, 1, '#7dff9b'); r(16, y, 1, 2, '#7dff9b'); }
+    }
+  },
+};

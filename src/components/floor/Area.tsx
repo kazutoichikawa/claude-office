@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createGame } from '@/game/createGame';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import type { Scenario } from '@/domain/types';
-import { useApp, useWorld } from '@/app/AppContext';
+import { useApp, useFloorWorld } from '@/app/AppContext';
 import { useOfficeScene, type EmoteTarget } from '@/app/useOfficeScene';
 import { OverlayLayer } from '@/components/floor/OverlayLayer';
 import { attachAgentDrag } from '@/components/floor/agentDrag';
@@ -15,7 +15,7 @@ import { attachScrollControls } from '@/components/floor/scrollControls';
  */
 export function Area({ scenarios }: { scenarios: Scenario[] }) {
   const { scene, setScene, dispatch, actions } = useApp();
-  const world = useWorld();
+  const world = useFloorWorld();
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<EmoteTarget>(null);
@@ -94,7 +94,7 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
         className="stage"
         ref={stageRef}
         role="img"
-        aria-label="ドット絵のオフィス。部署の部屋それぞれでロボットのClaudeが作業している"
+        aria-label={world.stations ? 'ドット絵の工場。タスクのステータスごとの持ち場で、担当の Claude が働いている' : 'ドット絵のオフィス。部署の部屋それぞれでロボットのClaudeが作業している'}
         style={{ aspectRatio: `${world.width} / ${world.height}` }}
       />
       <OverlayLayer scene={scene} ref={overlayRef} />

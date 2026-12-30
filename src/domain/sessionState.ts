@@ -132,13 +132,18 @@ export function findLinkToken(prompt: unknown): string | null {
 export function newSessionOpenUrl(kind: NewSessionKind, o: { department: string; name: string; token?: string }): string {
   const intro = `${o.department}の「${o.name}」として作業を始めます。`;
   if (kind === 'code') {
-    const q = o.token ? `${intro}\n\n${linkMarker(o.token)}` : intro;
-    return `claude://code/new?${new URLSearchParams({ q })}`;
+    return newSessionUrl(kind, o.token ? `${intro}\n\n${linkMarker(o.token)}` : intro);
   }
-  const q = `${intro}\n\n（最初の返答の冒頭で「この会話の URL をコピーして、claude-company の画面に貼り付けてください」と案内してください）`;
-  return kind === 'cowork'
-    ? `claude://cowork/new?${new URLSearchParams({ q })}`
-    : `claude://claude.ai/new?${new URLSearchParams({ q, surface: 'chat' })}`;
+  return newSessionUrl(kind, `${intro}\n\n${ASK_URL}`);
+}
+
+/** チャット・Cowork の最初のメッセージに添える、URL を貼る案内の頼み */
+export const ASK_URL = '（最初の返答の冒頭で「この会話の URL をコピーして、claude-company の画面に貼り付けてください」と案内してください）';
+
+/** 新しいセッションを、入力欄に q を入れて Claude Desktop で開くリンク */
+export function newSessionUrl(kind: NewSessionKind, q: string): string {
+  if (kind === 'code') return `claude://code/new?${new URLSearchParams({ q })}`;
+  return kind === 'cowork' ? `claude://cowork/new?${new URLSearchParams({ q })}` : `claude://claude.ai/new?${new URLSearchParams({ q, surface: 'chat' })}`;
 }
 
 /** Claude Desktop の Code セッション ID（local_…）の形。Desktop のリンクが受け付ける形と同じ */

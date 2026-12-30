@@ -1,0 +1,120 @@
+import type { Check } from '@/domain/rules';
+import type { NewSessionKind, Task, TaskInput, TaskKind, TaskStatus } from '@/domain/types';
+
+/** タスクのステータス（進む順）。画面・API・DB で共通 */
+export const TASK_STATUSES: TaskStatus[] = ['backlog', 'todo', 'doing', 'review', 'done'];
+export const TASK_STATUS_LOOK: Record<TaskStatus, { label: string; color: string }> = {
+  backlog: { label: 'バックログ', color: '#8b93bd' },
+  todo: { label: 'TODO', color: '#4da3ff' },
+  doing: { label: '進行中', color: '#ffd84d' },
+  review: { label: 'レビュー中', color: '#c38bff' },
+  done: { label: '完了', color: '#3ddc84' },
+};
+
+/** 種別と、その仕事をするセッションの種類：調査はチャット、作業は Cowork、実装は Code */
+export const TASK_KINDS: TaskKind[] = ['research', 'work', 'build'];
+export const TASK_KIND_LOOK: Record<TaskKind, { label: string; session: NewSessionKind; sessionLabel: string }> = {
+  research: { label: '調査', session: 'chat', sessionLabel: 'チャット' },
+  work: { label: '作業', session: 'cowork', sessionLabel: 'Cowork' },
+  build: { label: '実装', session: 'code', sessionLabel: 'Code' },
+};
+
+export const TASK_TITLE_MAX = 80;
+export const TASK_STEPS_MAX = 5000;
+export const TASK_MEETING_MAX = 100;
+export const TASK_URL_MAX = 2000;
+export const TASK_MINUTES_MAX = 100_000;
+
+const DAY_MS = 86_400_000;
+/** 日付（YYYY-MM-DD）→ 通し番号の日。時差で日がずれないよう、日付だけで数える */
+export const toDay = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
+export const toIso = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+/** 手元の時計の今日 */
+export const todayOf = (now: Date): number => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS;
+
+export interface DayInfo { day: number; year: number; month: number; date: number; /** 0=日 */ weekday: number }
+export function dayInfo(day: number): DayInfo {
+  const d = new Date(day * DAY_MS);
+  return { day, year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate(), weekday: d.getUTCDay() };
+}
+/** その日が入る月の1日 */
+export const monthStart = (day: number): number => day - dayInfo(day).date + 1;
+/** 「12/30」「12/30 – 1/3」 */
+export function spanLabel(start: number, end: number): string {
+  const md = (day: number) => `${dayInfo(day).month}/${dayInfo(day).date}`;
+  return start === end ? md(start) : `${md(start)} – ${md(end)}`;
+}
+
+/** 期間（両端の日を含む） */
+export interface Span { start: number; end: number }
+export const spanOf = (t: Pick<Task, 'startDate' | 'endDate'>): Span | null =>
+  t.startDate && t.endDate ? { start: toDay(t.startDate), end: toDay(t.endDate) } : null;
+
+/** 端をつまんで動かした期間。反対の端は越えない（1日は残す） */
+export const resized = (s: Span, edge: 'start' | 'end', day: number): Span =>
+  edge === 'start' ? { start: Math.min(day, s.end), end: s.end } : { start: s.start, end: Math.max(day, s.start) };
+
+function isDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(v)) return false;
+  const day = toDay(v);
+  return Number.isFinite(day) && toIso(day) === v; // 2月30日などを除く
+}
+
+/**
+ * タスクの作成・編集の入力。partial=false（作成）なら title と kind は必須で、省略した項目は既定値。partial=true（編集）なら送られた項目だけを返す。
+ * 期間は始まりと終わりを必ずそろえて送る（両方 null なら日程なし）
+ */
+export function validateTaskInput(raw: unknown, partial: boolean): Check<Partial<TaskInput>> {
+  const bad = (error: string) => ({ ok: false as const, error });
+  if (typeof raw !== 'object' || raw === null) return bad('入力を確認してください');
+  const r = raw as Record<string, unknown>;
+  const out: Partial<TaskInput> = {};
+  const wants = (k: string) => !partial || r[k] !== undefined;
+  if (wants('title')) {
+    const title = typeof r.title === 'string' ? r.title.trim() : '';
+    if (!title) return bad('タスク名を入力してください');
+    if ([...title].length > TASK_TITLE_MAX) return bad(`タスク名は${TASK_TITLE_MAX}文字以内にしてください`);
+    out.title = title;
+  }
+  if (wants('kind')) {
+    if (!TASK_KINDS.includes(r.kind as TaskKind)) return bad('種別（調査・作業・実装）を選んでください');
+    out.kind = r.kind as TaskKind;
+  }
+  for (const [k, label, max] of [['steps', '手順', TASK_STEPS_MAX], ['meeting', '発生した会議', TASK_MEETING_MAX]] as const) {
+    if (!wants(k)) continue;
+    const text = r[k] ?? '';
+    if (typeof text !== 'string') return bad(`${label}は文字で入力してください`);
+    if ([...text].length > max) return bad(`${label}は${max}文字以内にしてください`);
+    out[k] = text.trim() ? text : '';
+  }
+  if (wants('status')) {
+    const status = (r.status ?? 'backlog') as TaskStatus;
+    if (!TASK_STATUSES.includes(status)) return bad('ステータスを確認してください');
+    out.status = status;
+  }
+  if (wants('startDate') || wants('endDate')) {
+    const start = r.startDate ?? null;
+    const end = r.endDate ?? null;
+    if (start === null && end === null) Object.assign(out, { startDate: null, endDate: null });
+    else if (!isDate(start) || !isDate(end)) return bad('開始日と終了日を両方入れてください');
+    else if (start > end) return bad('終了日は開始日以降にしてください');
+    else Object.assign(out, { startDate: start, endDate: end });
+  }
+  if (wants('refUrl')) {
+    const url = typeof (r.refUrl ?? '') === 'string' ? String(r.refUrl ?? '').trim() : null;
+    if (url === null || (url && (!/^https?:\/\//i.test(url) || !URL.canParse(url)))) return bad('参照URLは https:// から始まる URL を入れてください');
+    if (url.length > TASK_URL_MAX) return bad(`参照URLは${TASK_URL_MAX}文字以内にしてください`);
+    out.refUrl = url;
+  }
+  if (wants('minutes')) {
+    const minutes = r.minutes ?? null;
+    if (minutes !== null && !(Number.isInteger(minutes) && (minutes as number) >= 1 && (minutes as number) <= TASK_MINUTES_MAX)) return bad('目安時間は、1以上の整数（分）で入れてください');
+    out.minutes = minutes as number | null;
+  }
+  if (wants('sessionId')) {
+    const id = r.sessionId ?? null;
+    if (id !== null && (typeof id !== 'string' || !id)) return bad('担当を確認してください');
+    out.sessionId = id;
+  }
+  return { ok: true, value: out };
+}

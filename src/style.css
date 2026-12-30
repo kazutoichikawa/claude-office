@@ -9,6 +9,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .split:hover .splitgrip,.split:active .splitgrip{background:var(--acc)}
 .split:focus-visible .splitgrip{background:#fff}
 .slist{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.slist{display:flex;flex-direction:column;overflow:hidden}
+.sltabs{flex:none;display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line)}
+.sltab{border:0;border-bottom:3px solid transparent;background:transparent;color:var(--sub);font:inherit;font-size:13px;font-weight:600;padding:8px 12px 6px;cursor:pointer}
+.sltab:hover{color:var(--ink)}
+.sltab[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.sltab span{margin-left:6px;font-size:11px;font-weight:400;background:var(--panel2);border-radius:999px;padding:1px 7px}
+.sltab:focus-visible{outline-offset:-2px}
+.slbody{flex:1;min-height:0;overflow:auto}
+.slbody[hidden]{display:none}
 .sldepts{display:grid;border-bottom:1px solid var(--line);padding-bottom:6px}
 .sldepts .slsec{min-width:0;border-top:3px solid var(--zc);margin:8px 8px 0;border-radius:4px}
 .slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;gap:8px}
@@ -55,6 +64,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .av.sel .tag{background:#ffd84d;color:#141824}
 /* 小さく映すときは文字と余白も詰めて、下の本棚に重ならないようにする */
 .zlabel{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;position:absolute;display:inline-flex;align-items:center;gap:6px;background:rgba(18,21,46,.92);color:#fff;font-size:max(8px,min(9px,9px*var(--u,2)),5.6px*var(--u,2));font-weight:600;line-height:1;padding:min(3px,2.2px*var(--u,2)) 8px 3px 6px;border-radius:4px;border-left:3px solid var(--zc);white-space:nowrap}
+.zlabel.station{pointer-events:none;cursor:default}
 .zlabel:hover{background:var(--panel2)}
 .zlabel i{font-style:normal;color:var(--sub);font-weight:400}
 .sbar{position:absolute;background:rgba(18,21,46,.35);border-radius:999px;pointer-events:none}
@@ -245,3 +255,75 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .dept .zagenth{margin-top:12px}
 .dept .dfoot{margin-top:14px;justify-content:flex-start}
 .dept .zdel{margin-left:auto;color:#ff9a8a}
+
+/* タスクのタイムライン。--day=1日の幅、--label=行の名前の幅、--sun=最初の日曜の位置、--c=部署の色、--sc=ステータスの色 */
+.tkboard{height:100%;min-height:240px;display:flex;flex-direction:column;container-type:inline-size;user-select:none;-webkit-user-select:none}
+.tkempty{padding:20px 16px;color:var(--sub);font-size:13px}
+.tkbar1{display:flex;flex-wrap:wrap;gap:8px;padding:8px 8px 6px}
+.tkseg,.tkfilter{border:0;margin:0;padding:0;min-width:0}
+.tkseg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tkseg button{border:0;background:transparent;color:var(--sub);font:inherit;font-size:12px;line-height:1.4;padding:4px 10px;cursor:pointer}
+.tkseg button+button{border-left:1px solid var(--line)}
+.tkseg button:hover,.tkseg button[aria-pressed=true]{background:var(--panel2);color:var(--ink)}
+.tkseg button:focus-visible{outline-offset:-2px}
+.tkfilter{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 8px}
+.tkpill{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;background:var(--panel2);color:var(--ink);font:inherit;font-size:11px;padding:2px 9px 2px 7px;cursor:pointer}
+.tkcount{color:var(--sub);font-weight:400}
+.tkpill[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.tkdot{width:8px;height:8px;border-radius:50%;background:var(--sc)}
+.tkscroll{flex:1;min-width:0;min-height:0;border-top:1px solid var(--line);overflow:auto;overscroll-behavior:contain;color-scheme:dark}
+.tkgrid{position:relative;min-height:100%}
+.tkhead{position:sticky;top:0;z-index:4;background:var(--panel);border-bottom:1px solid var(--line);padding-left:var(--label);font-size:11px;color:var(--sub)}
+.tkcorner{box-shadow:-4px 0 var(--panel);position:sticky;left:0;z-index:1;float:left;width:var(--label);height:100%;margin-left:calc(-1*var(--label));background:var(--panel);border-right:1px solid var(--line);display:flex;align-items:flex-end;padding:0 8px 5px}
+.tkmonths,.tkdays{display:flex;white-space:nowrap}
+.tkmonths{height:20px;line-height:20px}
+.tkmonths>div{flex:none;border-left:1px solid var(--line)}
+.tkmonth{position:sticky;left:calc(var(--label) + 6px);padding-left:6px;color:var(--ink);font-weight:600}
+.tkdays>div{flex:none;width:var(--day);height:25px;display:flex;align-items:center;justify-content:center;gap:4px}
+.tkdays .sun{color:#ff9a8a}
+.tkdays .sat{color:#8fc4ff}
+.tkdays .today{color:var(--ink)}
+.today .tkdate{background:var(--acc);color:#fff;border-radius:999px;min-width:20px;text-align:center;font-weight:700}
+.tktoday{position:absolute;top:0;bottom:0;z-index:0;background:rgba(124,108,255,.16);pointer-events:none}
+.tkrow{display:flex;height:52px;border-bottom:1px solid var(--line)}
+.tklabel{scroll-margin-top:46px;position:sticky;left:0;z-index:3;flex:none;width:var(--label);background:var(--panel);border-right:1px solid var(--line);border-left:3px solid var(--c);padding:4px 4px 4px 8px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.tkrow.sel{box-shadow:inset 0 0 0 2px #ffd84d}
+.tkrow.sel .tklabel{background:var(--panel2);box-shadow:inset 0 2px #ffd84d,inset 0 -2px #ffd84d}
+.tknone{position:sticky;left:0;width:100cqw;padding:44px 16px;color:var(--sub);font-size:12px;text-align:center}
+.tknone b{display:block;margin-bottom:6px;color:var(--ink);font-size:14px}
+.tkhint{flex:none;margin-top:0}
+.tkline{display:flex;align-items:center;gap:7px;min-width:0;height:20px}
+.tkname{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;line-height:1.35;text-align:left;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.tkname:hover{text-decoration:underline}
+.tkrow[data-status=done] .tkname{color:var(--sub);text-decoration:line-through}
+.tkdel{flex:none;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--sub);font:inherit;font-size:15px;line-height:1;padding:0;cursor:pointer}
+.tkdel:hover{background:#c9483b;color:#fff}
+.tkact{flex:none;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;font-size:11px;font-weight:600;line-height:1.3;padding:3px 9px;cursor:pointer}
+.tkact:hover{background:#8d7fff}
+.tkwho{flex:1;min-width:0;display:flex;align-items:center;gap:4px;color:var(--sub);font-size:11px}
+.tkwhoc{flex:none;width:8px;height:8px;border-radius:2px}
+.tkwhon{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tkmin{flex:none;margin-left:auto;padding-right:6px;color:var(--sub);font-size:11px}
+.tkbar{position:absolute;top:11px;height:28px;display:flex;align-items:center;padding:0 9px;border-radius:6px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 42%,var(--panel2));cursor:grab;touch-action:none}
+.tkbar:hover{z-index:1;filter:brightness(1.15)}
+.tkbar.late{box-shadow:inset 0 0 0 1.5px #ff8a78}
+.tkbar.ghosted{opacity:.35}
+.tkspan{position:sticky;left:calc(var(--label) + 9px);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden}
+.tkkind{flex:none;border:1px solid var(--line);border-radius:4px;color:var(--sub);font-size:10px;line-height:1.3;padding:1px 4px}
+.tkcells.free{cursor:cell}
+.tkcells{position:relative;flex:1;background-image:linear-gradient(90deg,rgba(255,255,255,.035) var(--day),transparent var(--day),transparent calc(6*var(--day)),rgba(255,255,255,.035) calc(6*var(--day))),linear-gradient(90deg,rgba(58,65,117,.55) 1px,transparent 1px);background-size:calc(7*var(--day)) 100%,var(--day) 100%;background-position:var(--sun) 0,0 0}
+.tkedge{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;touch-action:none}
+.tkedge.l{left:-3px}
+.tkedge.r{right:0}
+.tkst{position:relative;flex:none;width:13px;height:13px;border-radius:50%;border:2.5px solid var(--sc);background:rgba(18,21,46,.65)}
+.tkst:is([data-status=doing],[data-status=review]){background:linear-gradient(90deg,var(--sc) 50%,rgba(18,21,46,.65) 50%)}
+.tkst[data-status=done]{background:var(--sc)}
+.tkst select{position:absolute;inset:-6px;width:25px;height:25px;opacity:0;cursor:pointer;font-size:12px}
+.tkst:focus-within{outline:2px solid #fff;outline-offset:2px}
+.tkghost{position:absolute;top:11px;height:28px;z-index:2;border:2px dashed #fff;border-radius:6px;background:rgba(124,108,255,.45);pointer-events:none;font-size:11px;font-weight:700;line-height:24px}
+.tkghostd{padding:0 6px;white-space:nowrap;text-shadow:0 0 3px #000}
+.tkscroll.dragging,.tkscroll.dragging *{cursor:grabbing}
+.tkpair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tkpair .dfield{min-width:0}
+.tkpair .dinput{color-scheme:dark;height:38px}
+.tkchip input{accent-color:var(--sc)}
