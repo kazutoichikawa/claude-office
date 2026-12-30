@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
 import { Floor, type FlowLink } from '@/game/world/Floor';
-import { LOBBY_ID, roomWalk, stretchY, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
+import { LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
@@ -85,10 +85,9 @@ export class OfficeScene extends Phaser.Scene {
       if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy, width: z.width });
       else this.removeAgent(a.id);
     }
-    // 通路の形が変わったら、部屋を横切って歩かないよう、その場で並び直す。高さだけなら、いまいるところを保つ
-    const shape = (w: WorldLayout) => JSON.stringify([w.width, w.halls.map((h) => h.gaps.map((g) => g.x))]);
-    const changed = shape(world) !== shape(from);
-    if (!changed) for (const a of this.agentsIn(LOBBY_ID)) a.y = stretchY(from, world, a.y);
+    // 通路の形が変わったら、部屋を横切って歩かないよう、その場で並び直す。大きさだけなら、いまいるところを保つ
+    const changed = !sameShape(world, from);
+    if (!changed) for (const a of this.agentsIn(LOBBY_ID)) Object.assign(a, movedPoint(from, world, a));
     if (changed) this.hallOf.clear();
     this.spreadHalls(changed);
     this.fitView();

@@ -4,7 +4,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .app{max-width:1330px;margin:0 auto;padding:12px 12px 20px}
 .online{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
-.slist{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.split{display:flex;align-items:center;justify-content:center;height:14px;cursor:row-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+.splitgrip{width:44px;height:4px;border-radius:999px;background:var(--line)}
+.split:hover .splitgrip,.split:active .splitgrip{background:var(--acc)}
+.split:focus-visible .splitgrip{background:#fff}
+.slist{background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .sldepts{display:grid;border-bottom:1px solid var(--line);padding-bottom:6px}
 .sldepts .slsec{min-width:0;border-top:3px solid var(--zc);margin:8px 8px 0;border-radius:4px}
 .slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;gap:8px}
@@ -49,7 +53,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .selbox[hidden]{display:none}
 .av.sel{z-index:1}
 .av.sel .tag{background:#ffd84d;color:#141824}
-.zlabel{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;position:absolute;display:inline-flex;align-items:center;gap:6px;background:rgba(18,21,46,.92);color:#fff;font-size:max(9px,calc(5.6px*var(--u,2)));font-weight:600;line-height:1;padding:3px 8px 3px 6px;border-radius:4px;border-left:3px solid var(--zc);white-space:nowrap}
+/* 小さく映すときは文字と余白も詰めて、下の本棚に重ならないようにする */
+.zlabel{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;position:absolute;display:inline-flex;align-items:center;gap:6px;background:rgba(18,21,46,.92);color:#fff;font-size:max(8px,min(9px,9px*var(--u,2)),5.6px*var(--u,2));font-weight:600;line-height:1;padding:min(3px,2.2px*var(--u,2)) 8px 3px 6px;border-radius:4px;border-left:3px solid var(--zc);white-space:nowrap}
 .zlabel:hover{background:var(--panel2)}
 .zlabel i{font-style:normal;color:var(--sub);font-weight:400}
 .sbar{position:absolute;background:rgba(18,21,46,.35);border-radius:999px;pointer-events:none}

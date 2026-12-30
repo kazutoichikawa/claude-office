@@ -123,7 +123,7 @@ export function SessionList() {
   };
 
   return (
-    <aside className="slist" aria-label="連携セッション" ref={listRef}>
+    <aside className="slist" aria-label="連携セッション" ref={listRef} style={state.listHeight === null ? undefined : { height: state.listHeight, overflowY: 'auto' }}>
       <div className="sldepts" style={{ gridTemplateColumns: `repeat(${plan.cols}, minmax(0, 1fr))` }}>{zones.map((z, i) => section(z.dept.id, z.dept.name, z, plan.rooms[i].span))}</div>
       {section(LOBBY_ID, '未配属')}
       <p className="slhint">

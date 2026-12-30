@@ -1,4 +1,4 @@
-import { floorColumns } from '@/domain/floorPlan';
+import { floorColumns, splitHeights } from '@/domain/floorPlan';
 import type { UnreadMap } from '@/domain/unread';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '@/domain/types';
 import type { FlowEdge, FlowRun } from '@/domain/flow';
@@ -56,8 +56,14 @@ export interface AppState {
   toast: { text: string; id: number } | null;
   /** フロアに入るカラムの数（枠の幅で決まる） */
   floorCols: number;
-  /** フロアの枠の大きさ（px）。height は、画面の下に余白を残さないために要る高さ */
+  /** ドラッグで決めたオフィスの高さ（px）。null は自動 */
+  officeHeight: number | null;
+  /** 画面の高さのうち、オフィスと一覧に使える分と、いまの一覧の高さ（px） */
+  room: { free: number; list: number };
+  /** フロアの枠の大きさ（px）。height は、officeHeight があればちょうどの高さ、無ければ下に余白を残さないために要る高さ */
   floorSize: { width: number; height: number };
+  /** 連携セッションの一覧の高さ（px）。null は中身に合わせる */
+  listHeight: number | null;
   /** まだ読んでいない返答（セッション ID → 返答の時刻など） */
   unread: UnreadMap;
   /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
@@ -86,7 +92,8 @@ export type Action =
   | { type: 'bookshelf/close' }
   | { type: 'toast/show'; text: string }
   | { type: 'unread/set'; unread: UnreadMap }
-  | { type: 'floor/size'; width: number; height: number }
+  | { type: 'floor/size'; width: number; free: number; list: number }
+  | { type: 'floor/office-height'; height: number | null }
   | { type: 'agent/select'; agentId: string | null };
 
 export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[] }): AppState {
@@ -106,7 +113,10 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     selectedAgentId: null,
     unread: {},
     floorCols: 2,
+    officeHeight: null,
+    room: { free: 0, list: 0 },
     floorSize: { width: 0, height: 0 },
+    listHeight: null,
   };
 }
 
@@ -127,10 +137,17 @@ function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'floor/size': {
-      const { width, height } = action;
+      const { width, free, list } = action;
+      const { office, list: listHeight } = splitHeights(state.officeHeight, free, list);
       // 1px に満たない差は、端数の出方の違いなので数えない（伸ばす→測り直すの繰り返しを防ぐ）
-      if (width === state.floorSize.width && Math.abs(height - state.floorSize.height) < 1) return state;
-      return { ...state, floorCols: floorColumns(width, state.floorCols), floorSize: { width, height } };
+      if (width === state.floorSize.width && Math.abs(office - state.floorSize.height) < 1 && Math.abs(free - state.room.free) < 1 && Math.abs(list - state.room.list) < 1) return state;
+      return { ...state, floorCols: floorColumns(width, state.floorCols), room: { free, list }, floorSize: { width, height: office }, listHeight };
+    }
+    case 'floor/office-height': {
+      const { free, list } = state.room;
+      const split = splitHeights(action.height, free, list);
+      // 下限・上限に収めた高さを覚える（行き過ぎた分を、戻すときに空振りさせない）
+      return { ...state, officeHeight: action.height === null ? null : split.office, floorSize: { ...state.floorSize, height: split.office }, listHeight: split.list };
     }
     case 'unread/set':
       return { ...state, unread: action.unread };

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { floorColumns, planRooms } from '@/domain/floorPlan';
+import { floorColumns, planRooms, splitHeights } from '@/domain/floorPlan';
 
 test('floorColumns は枠の幅でカラムの数を決め、境目では今の数を保つ', () => {
   assert.equal(floorColumns(300, 2), 2);
@@ -37,4 +37,13 @@ test('planRooms は、どの部署も重ねず、はみ出さず、並び順の�
         assert.equal(col, cols);
       }
     }
+});
+
+test('splitHeights は、2つの枠で画面の高さを使い切り、どちらも下限より小さくしない', () => {
+  assert.deepEqual(splitHeights(null, 800, 500), { office: 300, list: null });
+  assert.deepEqual(splitHeights(null, 800, 900), { office: 0, list: null });
+  assert.deepEqual(splitHeights(400, 800, 500), { office: 400, list: 400 });
+  assert.deepEqual(splitHeights(10, 800, 500), { office: 210, list: 590 });
+  assert.deepEqual(splitHeights(5000, 800, 500), { office: 680, list: 120 });
+  assert.deepEqual(splitHeights(400, 200, 500), { office: 210, list: 120 });
 });

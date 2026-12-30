@@ -61,19 +61,23 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     });
   }, [scene, actions]);
 
-  // 枠の幅から部屋を並べるカラムの数を、画面の高さの残りからフロアの高さの下限を決める（下に余白を残さない）
+  // 枠の幅から部屋を並べるカラムの数を、画面の高さの残りからフロアと一覧の高さを決める（下に余白を残さない。splitHeights）
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
     const page = stage.closest('.app') ?? stage;
+    const listEl = page.querySelector('.slist');
+    const heightOf = (el: Element | null) => el?.getBoundingClientRect().height ?? 0;
     const measure = () => {
-      const others = page.getBoundingClientRect().height - stage.getBoundingClientRect().height;
-      dispatch({ type: 'floor/size', width: stage.clientWidth, height: Math.max(0, Math.floor(window.innerHeight - others)) });
+      const list = heightOf(listEl);
+      const free = window.innerHeight - (heightOf(page) - heightOf(stage) - list);
+      dispatch({ type: 'floor/size', width: stage.clientWidth, free, list });
     };
     measure(); // 最初の描画から正しい数で並べる
     const ro = new ResizeObserver(measure);
     ro.observe(stage);
-    ro.observe(page); // 一覧の増減
+    ro.observe(page);
+    if (listEl) ro.observe(listEl); // 一覧の増減
     window.addEventListener('resize', measure);
     return () => {
       ro.disconnect();

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Department } from '@/domain/types';
-import { computeWorld, stretchY } from '@/game/world/officeLayout';
+import { computeWorld, movedPoint, sameShape } from '@/game/world/officeLayout';
 
 const depts = ['a', 'b', 'c', 'd'].map((id) => ({ id }) as Department);
 const people = [1, 4, 5, 2];
@@ -28,17 +28,30 @@ test('computeWorld は、縦に余裕があれば、伸ばす前に段を増や�
   assert.equal(computeWorld(depts, 6, people, 14, 0.52).halls.length, 1);
 });
 
-test('stretchY は、通路の人は通路に、すきまの人はすきまに残す', () => {
-  const from = computeWorld(depts, 4, people, 14, 0.8);
-  const to = computeWorld(depts, 4, people, 14, 0.85);
-  assert.equal(from.halls.length, to.halls.length);
-  for (const [i, h] of from.halls.entries()) {
-    const t = to.halls[i];
-    for (const f of [0, 0.5, 1]) {
-      const y = stretchY(from, to, h.y + h.height * f);
-      assert.ok(y >= t.y - 0.01 && y <= t.y + t.height + 0.01);
+test('computeWorld は、高さを決めたら、どの縦横比でも枠にちょうど収める', () => {
+  for (const d of [depts, depts.slice(0, 1), []])
+    for (let ratio = 0.1; ratio < 3; ratio += 0.05) {
+      const w = computeWorld(d, 6, people, 14, ratio, true);
+      assert.ok(Math.abs(w.height - w.width * ratio) <= 1, `${ratio}`);
+      for (const z of w.zones) assert.ok(z.ox + z.width <= w.width - 8 && z.oy + z.height <= w.height - 8);
     }
-    const gap = stretchY(from, to, h.y - 60);
-    assert.ok(gap < t.y && gap > t.y - to.roomHeight);
+});
+
+test('movedPoint は、大きさが変わっても、通路の人は通路に、すきまの人はすきまに残す', () => {
+  const from = computeWorld(depts, 4, people, 14, 0.8);
+  for (const to of [computeWorld(depts, 4, people, 14, 0.85), computeWorld(depts, 4, people, 14, 0.6, true)]) {
+    assert.ok(sameShape(from, to));
+    for (const [i, h] of from.halls.entries()) {
+      const t = to.halls[i];
+      for (const f of [0, 0.5, 1]) {
+        const p = movedPoint(from, to, { x: h.x + h.width * f, y: h.y + h.height * f });
+        assert.ok(p.x >= t.x - 0.01 && p.x <= t.x + t.width + 0.01 && p.y >= t.y - 0.01 && p.y <= t.y + t.height + 0.01);
+      }
+      for (const [k, g] of h.gaps.entries()) {
+        if (g.to > h.y) continue;
+        const p = movedPoint(from, to, { x: g.x, y: h.y - 60 });
+        assert.ok(p.x === t.gaps[k].x && p.y < t.y && p.y > t.y - to.roomHeight);
+      }
+    }
   }
 });

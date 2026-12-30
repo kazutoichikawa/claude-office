@@ -4,6 +4,7 @@ import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import type { Department, Product, Session } from '@/domain/types';
 import type { FlowRun } from '@/domain/flow';
 import type { UnreadMap } from '@/domain/unread';
+import { loadOfficeHeight, saveOfficeHeight } from '@/app/officeHeight';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { computeWorld, type WorldLayout } from '@/game/world/officeLayout';
 import { makeActions, makeEventHandlers, type Actions } from '@/app/actions';
@@ -25,7 +26,9 @@ export function AppProvider(props: {
   children: ReactNode;
 }) {
   const { data, source, fallback, children } = props;
-  const [state, dispatch] = useReducer(reducer, undefined, () => initialState(data));
+  const [state, dispatch] = useReducer(reducer, undefined, () => ({ ...initialState(data), officeHeight: loadOfficeHeight() }));
+  const { officeHeight } = state;
+  useEffect(() => saveOfficeHeight(officeHeight), [officeHeight]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const [scene, setScene] = useState<OfficeScene | null>(null);
@@ -89,11 +92,12 @@ export function AppProvider(props: {
 
 /** 部署の並び・枠の大きさ・部署ごとの人数から決まる部屋の配置（それが変わったときだけ計算し直す） */
 export function useWorld(): WorldLayout {
-  const { departments, sessions, floorCols, floorSize } = useApp().state;
+  const { departments, sessions, floorCols, floorSize, officeHeight } = useApp().state;
   const people = departments.map((d) => sessions.filter((s) => s.departmentId === d.id).length).join();
   const waiting = sessions.filter((s) => s.departmentId === null).length;
-  const minRatio = floorSize.width ? floorSize.height / floorSize.width : 0;
-  return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting, minRatio), [departments, floorCols, people, waiting, minRatio]);
+  const fixed = officeHeight !== null;
+  const ratio = floorSize.width ? floorSize.height / floorSize.width : 0;
+  return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting, ratio, fixed), [departments, floorCols, people, waiting, ratio, fixed]);
 }
 
 export function useApp(): AppValue {

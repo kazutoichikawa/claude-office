@@ -74,3 +74,18 @@ export function planRooms(counts: number[], columns: number, exact = false): { c
   if (line.length) flush();
   return { cols, rooms };
 }
+
+/** オフィスと一覧の高さの下限（px）。オフィスは、これより低いと部署名の看板が本棚に重なる */
+const OFFICE_MIN = 210;
+const LIST_MIN = 120;
+
+/**
+ * オフィスと一覧の高さの分け方。free は、画面の高さのうち2つの枠に使える分、list は一覧の中身がすべて入る高さ（いずれも px）。
+ * - 決めていない（office=null）：一覧は中身の高さ。余白が残らないよう、オフィスは残りの高さ以上にする
+ * - 決めた：オフィスはその高さちょうど、一覧は残り全部。どちらも下限より小さくはしない
+ */
+export function splitHeights(office: number | null, free: number, list: number): { office: number; list: number | null } {
+  if (office === null) return { office: Math.max(0, Math.floor(free - list)), list: null };
+  const height = Math.round(Math.max(OFFICE_MIN, Math.min(office, free - LIST_MIN)));
+  return { office: height, list: Math.max(LIST_MIN, Math.floor(free - height)) };
+}

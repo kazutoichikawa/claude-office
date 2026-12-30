@@ -3,6 +3,7 @@ import type { Scenario } from '@/domain/types';
 import { useApp } from '@/app/AppContext';
 import { Area } from '@/components/floor/Area';
 import { SessionList } from '@/components/SessionList';
+import { SplitHandle } from '@/components/SplitHandle';
 import { OfficeBar } from '@/components/OfficeBar';
 import { DepartmentDialog } from '@/components/dialogs/DepartmentDialog';
 import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
@@ -11,7 +12,7 @@ import { FlowDialog } from '@/components/dialogs/FlowDialog';
 import { Bookshelf } from '@/components/Bookshelf';
 
 /**
- * 画面全体。上から、フロアの表示枠（Area）と人数・部署の追加の行、連携セッションの一覧。
+ * 画面全体。上から、フロアの表示枠（Area）と人数・部署の追加の行、高さを変えるつまみ、連携セッションの一覧。
  * モーダル（部署／Claude のメニューなど／プロダクト／フロー）と本棚パネルは最後に置く。
  */
 export function App({ scenarios }: { scenarios: Scenario[] }) {
@@ -27,6 +28,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
       <div className="app">
         <Area scenarios={scenarios} />
         <OfficeBar />
+        <SplitHandle />
         <SessionList />
       </div>
       <DepartmentDialog />
