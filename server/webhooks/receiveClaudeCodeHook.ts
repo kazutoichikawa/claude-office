@@ -3,7 +3,6 @@ import * as repo from '../repository';
 import { readJsonBody, sendJson } from '../lib/http';
 import { logHook } from '../lib/hookLog';
 import { publish } from '../lib/liveEvents';
-import { autoRegister, refreshAutoTitle } from '../lib/autoRegister';
 import { flows, seenSkills } from '../lib/flowRunner';
 import { detectSkillUse } from '../../src/domain/flow';
 import { claudeCodeOpenUrl, findLinkToken, isDesktopSessionId, stateFromHook, type HookInput } from '../../src/domain/sessionState';
@@ -14,7 +13,8 @@ type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; 
  * POST /api/hooks — Claude Code のフックの受け口。フックの JSON（標準入力の中身）をそのまま POST する。
  * 対象のセッション：?session=<このアプリのセッション ID> → 連携した Claude Code のセッション ID → session_id を URL に含むセッション。
  * 見つからなければ、最初のメッセージの目印 [claude-company:<token>] で、作成した Code のセッションに結びつける。
- * それも無く、Claude Desktop の Code のセッションにメッセージが送られたところなら、未紐づけのセッションとして足す。
+ * それも無く、同じ Claude Desktop のセッションがいれば（/clear などで Claude Code の ID だけ変わった）、その Claude に付け替える。
+ * いないセッションはここでは足さない（オフィスを開いたときの同期で足す）。
  * フックを止めないよう、対象が無くても 202 を返す。
  */
 export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
@@ -61,7 +61,8 @@ export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
   }
 
   if (!session && !explicit && host && h.hook_event_name === 'UserPromptSubmit' && typeof h.session_id === 'string') {
-    session = await autoRegister({ claudeCodeSessionId: h.session_id, host, cwd: typeof h.cwd === 'string' ? h.cwd : null });
+    session = await repo.findSessionByDesktopSessionId(host);
+    if (session) await repo.replaceClaudeCodeSessionId(session.id, h.session_id);
   }
 
   logHook(h, status, session?.id ?? null, host);
@@ -70,7 +71,6 @@ export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
   // 作業フォルダ（フローの裏実行に使う）と、Desktop で手でスキルを使い終えたかの検知
   if (typeof h.cwd === 'string' && h.cwd !== session.claudeCodeCwd) await repo.setSessionCwd(session.id, h.cwd);
   await flows.onHook(session.id, h).catch((e) => console.error('[flow] フックの処理に失敗しました', e));
-  await refreshAutoTitle(session, host, h.hook_event_name === 'Stop');
   const hostChanged = !!host && host !== session.claudeDesktopSessionId;
   if (session.status !== status || !session.claudeCodeConnected || hostChanged) {
     publish({ type: 'session-status', sessionId: session.id, status, ...(host ? { claudeDesktopSessionId: host } : {}) });

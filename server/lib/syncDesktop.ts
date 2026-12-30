@@ -1,6 +1,6 @@
 import * as repo from '../repository';
 import { publish } from './liveEvents';
-import { markHookLinked } from './hookLog';
+import { listHookLogs, markHookLinked } from './hookLog';
 import { readDesktopQueries } from './desktopCache';
 import { listDesktopSessions } from './desktopSession';
 import { bareId, itemsFromCache, missingItems } from '../../src/domain/desktopSync';
@@ -53,7 +53,8 @@ async function run(): Promise<SyncResult> {
     const session = await repo.registerUnassignedSession({
       title: autoSessionTitle(i.title, i.code?.cwd),
       color: randomClaudeColor(),
-      status: 'idle',
+      // Code は、いまの状態がフックで届いていればそれに合わせる
+      status: (i.code && listHookLogs().find((h) => h.sessionId === i.code?.claudeCodeSessionId && h.status)?.status) || 'idle',
       url: i.url,
       kind: i.kind,
       ...(i.code
