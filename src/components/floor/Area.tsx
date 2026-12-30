@@ -6,6 +6,7 @@ import { useApp, useWorld } from '../../app/AppContext';
 import { useOfficeScene, type EmoteTarget } from '../../app/useOfficeScene';
 import { OverlayLayer } from './OverlayLayer';
 import { ResizeHandle, useStoredSize } from '../ResizeHandle';
+import { attachAgentDrag } from './agentDrag';
 import { attachScrollControls } from './scrollControls';
 
 /** 表示枠の高さの範囲（px） */
@@ -18,7 +19,7 @@ const MAX_HEIGHT = 2000;
  * フロアの準備ができたら scene を AppContext に登録し、ストアの変化をフロアへ送る（useOfficeScene）。
  */
 export function Area({ scenarios }: { scenarios: Scenario[] }) {
-  const { scene, setScene, dispatch } = useApp();
+  const { scene, setScene, dispatch, actions } = useApp();
   const world = useWorld();
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -54,6 +55,16 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     if (!scene || !wrapRef.current) return;
     return attachScrollControls(wrapRef.current, scene);
   }, [scene]);
+
+  // Claude のクリックと、部署へのドラッグ
+  useEffect(() => {
+    if (!scene || !wrapRef.current) return;
+    return attachAgentDrag(wrapRef.current, scene, async (agentId, zoneId) => {
+      const res = await actions.assignDepartment(agentId, zoneId);
+      if (!res.ok) actions.toast(res.error);
+      return res.ok;
+    });
+  }, [scene, actions]);
 
   // ドラッグで決めた高さ（px）を、フロアのドット数に直す。幅が変わっても決めた高さを保つ
   const [height, setHeight] = useStoredSize('floor-height');

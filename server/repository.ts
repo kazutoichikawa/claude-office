@@ -207,14 +207,20 @@ export async function syncAutoTitle(id: string, title: string): Promise<Session 
   return row ? toSession(row) : null;
 }
 
-/** 未紐づけのセッションを部署に入れる。すでに部署にいる・無いなら null */
+/** セッションを部署に入れる（別の部署にいれば移す）。無いなら null */
 export async function assignDepartment(id: string, departmentId: string): Promise<Session | null> {
-  const [row] = await db
-    .update(sessions)
-    .set({ departmentId })
-    .where(and(eq(sessions.id, id), isNull(sessions.departmentId)))
-    .returning();
+  const [row] = await db.update(sessions).set({ departmentId }).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
+}
+
+/** フローの矢印でほかのセッションとつながっているか */
+export async function hasFlowEdges(sessionId: string): Promise<boolean> {
+  const rows = await db
+    .select({ from: flowEdges.fromSessionId })
+    .from(flowEdges)
+    .where(or(eq(flowEdges.fromSessionId, sessionId), eq(flowEdges.toSessionId, sessionId)))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /** 未紐づけのセッションの記録を外す（部署の Claude が代わりに連携するとき。削除済みとしては覚えない） */

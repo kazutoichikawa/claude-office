@@ -64,6 +64,10 @@ export class Agent {
   private target: { x: number; y: number } | null = null;
   private restUntil = 0;
   private lastNow = 0;
+  /** つまみ上げられている */
+  private held = false;
+  /** 離されて、元の場所へ急いで戻っている */
+  private hurrying = false;
 
   private body: Phaser.GameObjects.Image;
   /** 腰と、左右の足 */
@@ -97,8 +101,32 @@ export class Agent {
     this.body.setTexture(botTexKey(this.color, outfit));
   }
 
-  onClick(fn: (agent: Agent) => void): void {
-    this.body.on(Phaser.Input.Events.POINTER_DOWN, () => fn(this));
+  /** 押されたとき（画面上の位置つき） */
+  onPress(fn: (agent: Agent, clientX: number, clientY: number) => void): void {
+    this.body.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
+      const e = p.event;
+      const at = 'touches' in e ? e.touches[0] : e;
+      if (p.button === 0 && at) fn(this, at.clientX, at.clientY);
+    });
+  }
+
+  /** つまみ上げる。(x, y) は持っている頭の位置。離すまで足をバタバタさせる */
+  hold(x: number, y: number): void {
+    this.held = true;
+    this.target = null;
+    this.x = x;
+    this.y = y + this.height - 3;
+  }
+
+  /** 離す。元の場所へ急いで戻る。stay なら、歩く範囲の中でいまの位置にいちばん近い所に立つ */
+  release(stay = false): void {
+    if (!this.held) return;
+    this.held = false;
+    const area = this.walkArea;
+    this.target = stay
+      ? { x: Phaser.Math.Clamp(this.x, area.x, area.x + area.width), y: Phaser.Math.Clamp(this.y, area.y, area.y + area.height) }
+      : { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
+    this.hurrying = true;
   }
 
   resetFx(): void {
@@ -118,6 +146,10 @@ export class Agent {
     // 画面が隠れていたあとに一気に進まないよう、1回に進む時間を抑える
     const dt = Math.min(100, now - (this.lastNow || now)) / 1000;
     this.lastNow = now;
+    if (this.held) {
+      this.dangle(now);
+      return;
+    }
     const spot = this.furnitureSpot();
     if (this.pose === 'raise' || this.pose === 'ponder') this.target = null;
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
@@ -131,17 +163,19 @@ export class Agent {
       const dx = this.target.x - this.x;
       const dy = this.target.y - this.y;
       const len = Math.hypot(dx, dy);
-      const move = (spot ? HURRY_SPEED : WALK_SPEED) * dt;
+      const hurry = !!spot || this.hurrying;
+      const move = (hurry ? HURRY_SPEED : WALK_SPEED) * dt;
       if (Math.abs(dx) > 1) this.body.setFlipX(dx < 0); // 元の絵は右を見ている
       if (len <= move) {
         this.x = this.target.x;
         this.y = this.target.y;
         this.target = null;
+        this.hurrying = false;
         this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
       } else {
         this.x += (dx / len) * move;
         this.y += (dy / len) * move;
-        step = Math.floor(now / (spot ? 90 : 170)) % 2;
+        step = Math.floor(now / (hurry ? 90 : 170)) % 2;
         lift = step;
       }
     } else if (this.pose === 'raise' || this.pose === 'hop') {
@@ -155,9 +189,23 @@ export class Agent {
     const [hip, footL, footR] = this.feet;
     hip.setPosition(x0 - 3, y0);
     // 歩いているあいだは片足ずつ上げる
-    footL.setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
-    footR.setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
+    footL.setSize(2, 1).setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
+    footR.setSize(2, 1).setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
     for (const o of this.parts()) o.setDepth(100 + this.y);
+  }
+
+  /** つまみ上げられているあいだ：伸ばした足を交互にバタバタさせる。どの部屋よりも手前に描く */
+  private dangle(now: number): void {
+    const kick = Math.floor(now / 80) % 2;
+    const x0 = Math.round(this.x);
+    const y0 = Math.round(this.y);
+    this.body.setPosition(x0 - 6, y0 - this.height);
+    const [hip, footL, footR] = this.feet;
+    hip.setPosition(x0 - 3, y0);
+    // 蹴り出した足は外へ短く、もう片方は下へ長く
+    footL.setSize(2, kick ? 2 : 4).setPosition(x0 - (kick ? 5 : 3), y0 + 1);
+    footR.setSize(2, kick ? 4 : 2).setPosition(x0 + (kick ? 1 : 3), y0 + 1);
+    for (const o of this.parts()) o.setDepth(100_000);
   }
 
   /** 部屋が動いた・広さが変わった（部署の増減や並び替え）→ 部屋の中の位置を保って移し、範囲に収める */

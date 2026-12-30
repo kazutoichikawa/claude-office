@@ -1,4 +1,4 @@
-import { M, type WorldLayout } from './officeLayout';
+import { M, RH, RW, type WorldLayout } from './officeLayout';
 import { DepartmentRoom } from './DepartmentRoom';
 import { fillRect, hex, type G } from './paint';
 import type { Agent } from '../objects/Agent';
@@ -16,6 +16,8 @@ export interface FlowLink {
  */
 export class Floor {
   private rooms: DepartmentRoom[] = [];
+  /** ドラッグ中の Claude を落とす先の部屋（光らせる） */
+  dropZone: string | null = null;
 
   constructor(private readonly g: G, private world: WorldLayout) {
     this.setWorld(world);
@@ -34,7 +36,16 @@ export class Floor {
     for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
     for (const room of this.rooms) room.drawHighlights(agentsOf(room.zoneId), now);
+    this.drawDropZone();
     if (agent) for (const l of links) this.drawLink(l, agent, now);
+  }
+
+  private drawDropZone(): void {
+    const z = this.dropZone && this.world.zones.find((x) => x.dept.id === this.dropZone);
+    if (!z) return;
+    fillRect(this.g, z.ox, z.oy, RW, RH, '#ffe14a', 0.14);
+    this.g.lineStyle(2, hex('#ffe14a'), 1);
+    this.g.strokeRect(z.ox + 1, z.oy + 1, RW - 2, RH - 2);
   }
 
   /**

@@ -37,7 +37,7 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
 - 開いたときのほか、戻ってきたときと、開いているあいだは1分ごとに、Claude Desktop の一覧との差分を読む。チャット・Cowork・スケジュールのタスク・Code（この Mac とクラウド）が対象。スマホで作ったものも、Claude Desktop の一覧に出ていれば入る。
   - 直近7日に動いたものだけを足す（`SYNC_DAYS`。スケジュールのタスクは日数に関係なく足す）。
   - 一覧は Claude Desktop の画面キャッシュ（`~/Library/Application Support/Claude/IndexedDB`）から読む。Claude Desktop を起動していないと新しくならない。公開された仕様ではないので、Desktop の更新で読めなくなることがある（そのときは画面で知らせる）。Cookie などのログイン情報は読まない。
-- 押すとメニューが開き、「部署に入れる」でその部署の部屋へ移る。承認待ち・回答待ちのあいだは立ち止まる。
+- 部署の部屋か部署カードへドラッグ＆ドロップすると、その部署に入る（つまんでいるあいだは足をバタバタさせる。Esc でやめる）。押してメニューの「部署に入れる」からでもよい。承認待ち・回答待ちのあいだは立ち止まる。
 - 名前は Claude Desktop のタイトル（まだ無ければ作業フォルダの名前）。手で名前を変えるまで、Desktop のタイトルに合わせ続ける。タイトルは Desktop がこの Mac に保存している記録（`~/Library/Application Support/Claude/claude-code-sessions`）から読む。公開された仕様ではないので、読めなければフォルダの名前のままになる。
 - 部署の Claude の「Claude Code と連携」で、未紐づけのセッションを選んでもよい（未紐づけの Claude は消え、その Claude に連携する）。
 - 足さないもの：ターミナルで始めたセッション、スケジュールのタスクが動かした1回ごとのセッション、アーカイブ済み・一時チャット、このアプリから削除したことのあるセッション（`dismissed_sessions`）。
@@ -112,7 +112,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未紐づけとして足す。`{ added, listRead }` を返す |
 | GET | `/api/attention` | 利用者の対応を待っている Claude のうち、いちばん急ぐ状態と人数。未読の返答の件数と、いちばん新しいもの（Claude くんの印用） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
-| PUT | `/api/sessions/:id/department` | 未紐づけのセッションを部署に入れる `{ departmentId }`。満席・すでに部署にいるなら 409 |
+| PUT | `/api/sessions/:id/department` | セッションを部署に入れる・別の部署へ移す `{ departmentId }`。満席・すでにその部署にいる・フローでつながっている・フローの実行中なら 409 |
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
@@ -271,6 +271,7 @@ product_costs（費用）・product_sales（売上実績）
 - 部署カードの右上の × で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
 - オフィスの表示枠は最大で2×2部署分。それより大きいときは、マウスホイール／トラックパッドの2本指スワイプで表示位置を動かす（端まで来たらページがスクロール）。細いスクロールバーで今の位置がわかる。
 - 部署名は部署カードの ✎ から変更できる（Enter で保存、Esc で取り消し、外をクリックで保存）。
+- Claude をドラッグして別の部署の部屋か部署カードで離すと、その部署へ移る。フローの矢印でつながっている・フローの実行中の Claude は移せない（矢印は部署の中だけのものなので、先に外す）。
 
 ## DB スキーマとマイグレーション（Drizzle）
 

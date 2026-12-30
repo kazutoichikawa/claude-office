@@ -82,6 +82,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zcount{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
 .zgrip{flex:none;align-self:center;border:0;background:transparent;color:var(--sub);cursor:grab;font:inherit;font-size:14px;line-height:1;padding:3px 4px;margin-left:-6px;border-radius:5px}
 .zgrip:hover{color:var(--ink);background:var(--panel2)}
+.zc[data-drop]{outline:3px solid #ffe14a;outline-offset:-1px}
 .zgrip:active{cursor:grabbing}
 .zc.dragging{opacity:.45}
 .zc.drop-before{box-shadow:-4px 0 0 -1px var(--acc)}

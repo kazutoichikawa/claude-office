@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '../objects/Agent';
 import { Floor, type FlowLink } from '../world/Floor';
-import { LOBBY_ID, lobbyCells, roomWalk, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
+import { LOBBY_ID, lobbyCells, RH, roomWalk, RW, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
 import { SEATS_PER_DEPARTMENT } from '../../domain/rules';
 import type { SessionKind } from '../../domain/sessionState';
@@ -189,6 +189,22 @@ export class OfficeScene extends Phaser.Scene {
     return this.world.zones.find((z) => z.dept.id === zoneId);
   }
 
+  /** その位置にある部屋の部署 */
+  zoneAt(x: number, y: number): string | undefined {
+    return this.world.zones.find((z) => x >= z.ox && x < z.ox + RW && y >= z.oy && y < z.oy + RH)?.dept.id;
+  }
+
+  /** ドラッグ中の Claude を落とす先として光らせる部屋 */
+  dropZone: string | null = null;
+
+  setDropZone(zoneId: string | null): void {
+    this.dropZone = zoneId;
+    this.floor.dropZone = zoneId;
+  }
+
+  /** ドラッグで落とした場所。部署に入れた Claude を、そこから歩かせる */
+  dropped: { agentId: string; x: number; y: number } | null = null;
+
   agentsIn(zoneId: string): Agent[] {
     return [...this.agents.values()].filter((a) => a.zoneId === zoneId);
   }
@@ -219,11 +235,16 @@ export class OfficeScene extends Phaser.Scene {
 
   private place(req: Omit<AgentOptions, 'x' | 'y'>): Agent {
     const area = req.walkArea;
-    const opts = { ...req, x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
+    const at = this.dropped?.agentId === req.id ? this.dropped : null;
+    const opts = {
+      ...req,
+      x: at ? Phaser.Math.Clamp(at.x, area.x, area.x + area.width) : area.x + Math.random() * area.width,
+      y: at ? Phaser.Math.Clamp(at.y, area.y, area.y + area.height) : area.y + Math.random() * area.height,
+    };
     this.removeAgent(opts.id);
     this.ensureBotTextures(opts.color);
     const agent = new Agent(this, opts);
-    agent.onClick((a) => bus.emit('agent:click', { agentId: a.id, sessionId: a.sessionId }));
+    agent.onPress((a, clientX, clientY) => bus.emit('agent:press', { agentId: a.id, sessionId: a.sessionId, clientX, clientY }));
     this.agents.set(agent.id, agent);
     bus.emit('agent:added', { agentId: agent.id, zoneId: agent.zoneId });
     return agent;

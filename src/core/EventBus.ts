@@ -20,6 +20,8 @@ export class EventBus<E extends object> {
 }
 
 export interface AppEvents {
+  /** キャンバス上のアバターが押された（クリックかドラッグかは agentDrag が決める） */
+  'agent:press': { agentId: string; sessionId?: string; clientX: number; clientY: number };
   /** キャンバス上のアバターがクリックされた */
   'agent:click': { agentId: string; sessionId?: string };
   /** Claude が席に着いた / 退席した（セッション作成・終了の反映用） */

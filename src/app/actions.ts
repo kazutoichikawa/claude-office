@@ -26,7 +26,7 @@ export interface Actions {
   linkClaudeCode(agentId: string, claudeCodeSessionId: string | null): Promise<Result>;
   /** Claude Desktop の一覧との差分を足す。first はオフィスを開いて最初の1回（読めなければ知らせる） */
   syncSessions(first?: boolean): Promise<void>;
-  /** 未紐づけの Claude を部署に入れる */
+  /** Claude を部署に入れる（別の部署にいれば移す） */
   assignDepartment(agentId: string, zoneId: string): Promise<Result>;
   claudeCodeCandidates(): Promise<HookCandidate[]>;
   suggestName(zoneId: string): string;
@@ -236,7 +236,7 @@ export function makeActions(
         const updated = await source.assignDepartment(session.id, zoneId);
         dispatch({ type: 'sessions/upsert', session: updated });
         const dept = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
-        toast(`「${updated.title}」を「${dept}」に入れました`);
+        toast(`「${updated.title}」を「${dept}」に${session.departmentId ? '移しました' : '入れました'}`);
         return { ok: true };
       } catch (e) {
         return failure(e, '部署に入れられませんでした');

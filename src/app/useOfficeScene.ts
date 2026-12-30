@@ -76,7 +76,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     for (const s of sessions) {
       const before = p.sessions.get(s.id);
       if (before && before.departmentId === s.departmentId) continue;
-      if (before) scene.removeAgent(agentIdOf(s.id)); // 広場から部署へ移る
+      if (before) scene.removeAgent(agentIdOf(s.id)); // 広場や別の部署から移る
       placed.add(s.id);
       const a = scene.addAgent({ id: agentIdOf(s.id), name: s.title, color: s.color, zoneId: s.departmentId ?? LOBBY_ID, sessionId: s.id });
       if (!a) dispatch({ type: 'toast/show', text: `「${s.title}」は満席のため部署に入れませんでした` });
@@ -91,9 +91,12 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       director.setState(a, agentStateOf(s), placed.has(s.id));
     }
 
-    // 部署に入れた Claude が見えるところへ
-    const moved = sessions.find((s) => s.departmentId && p.sessions.get(s.id)?.departmentId === null);
-    if (moved?.departmentId) scene.scrollToZone(moved.departmentId);
+    // 部署に入れた Claude が見えるところへ（ドラッグで入れたときは、もう見えている）
+    const moved = sessions.find((s) => {
+      const before = p.sessions.get(s.id);
+      return s.departmentId && before && before.departmentId !== s.departmentId;
+    });
+    if (moved?.departmentId && !scene.dropped) scene.scrollToZone(moved.departmentId);
 
     prev.current = { departments, sessions: next };
   }, [scene, director, departments, sessions, world, dispatch]);
