@@ -26,7 +26,7 @@ test('parentStation は、完了した親も、子が残っているあいだは
   assert.deepEqual([parentStation(up('A', 'epic', 'todo')), parentStation(up('A', 'epic', 'done'))], ['todo', 'review']);
 });
 
-test('placeOf は、エピックだけを持ち場の横の休憩スペースに置く', () => {
+test('placeOf は、エピックだけを持ち場の横の監督室に置く', () => {
   assert.deepEqual([placeOf('epic', 'doing'), placeOf('task', 'doing'), placeOf('subtask', 'todo'), placeOf(undefined, 'review')], ['lounge', 'doing', 'todo', 'review']);
 });
 

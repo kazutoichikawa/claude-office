@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { botRows, smileRows, type Outfit } from '@/game/world/sprites';
 
 test('smileRows は、どの服装でも ^ ^ の目で正面を向き、大きさは変わらない', () => {
-  const outfits: Outfit[] = ['plain', 'code', 'work', 'robot', 'jira-plain', 'jira-code', 'jira-work+hat', 'jira-robot+crown', 'jira-code+hat'];
+  const outfits: Outfit[] = ['plain', 'code', 'work', 'robot', 'jira-plain', 'jira-code', 'jira-work', 'jira-robot+crown', 'jira-code+crown'];
   for (const outfit of outfits) {
     const rows = smileRows(outfit);
     assert.equal(rows.length, botRows(outfit).length);

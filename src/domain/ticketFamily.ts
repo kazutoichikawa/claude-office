@@ -69,7 +69,7 @@ export function shownFamily(all: Task[] | null, shown: Task[] | null): TicketFam
 /** 一覧に無い親の持ち場。完了していても、子が残っているあいだは出しておく */
 export const parentStation = (p: TicketParent): JobKind => (p.status === 'done' ? 'review' : p.status);
 
-/** 工場でいるところ。エピックは複数のタスクのまとめなので、持ち場には立たず、横で見守る */
+/** 工場でいるところ。エピックは複数のタスクのまとめなので、持ち場には立たず、横で指揮する */
 export const placeOf = (level: TicketLevel | undefined, kind: JobKind): Place => (level === 'epic' ? 'lounge' : kind);
 
 /** 工場で並ぶ段：エピック → タスク → サブタスク → このアプリのタスク */

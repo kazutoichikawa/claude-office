@@ -392,7 +392,7 @@ export class OfficeScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット。jira なら、その上に Jira の青い服と、階層のしるし（mark：かぶりものか、小さい体） */
+  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット。jira なら、その上に Jira の青い服と、階層のしるし（mark：王冠か、小さい体） */
   setAgentKind(agent: Agent, kind: SessionKind, jira = false, mark?: Mark): void {
     const base = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
     const clothes = jira ? (`jira-${base}` as const) : base;

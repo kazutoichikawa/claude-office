@@ -30,10 +30,8 @@ export const SPRITE_W = 12;
 type BaseOutfit = 'plain' | 'code' | 'work' | 'robot';
 /** jira- が付くと、Jira のチケットの担当。頭は種類のまま、胴体が青い服（胸に白いひし形）になる */
 type Clothes = BaseOutfit | `jira-${BaseOutfit}`;
-/** かぶりもの。crown=王冠（エピック）/ hat=帽子（タスク）。サブタスクは何もかぶらず、体が小さい */
-export type Hat = 'crown' | 'hat';
-/** 階層のしるし。mini=小さい体（サブタスク） */
-export type Mark = Hat | 'mini';
+/** 階層のしるし。crown=王冠（エピック）/ mini=小さい体（サブタスク）。タスクにはしるしを付けない */
+export type Mark = 'crown' | 'mini';
 export type Outfit = Clothes | `${Clothes}+${Mark}`;
 
 /** Jira のチケットの色（担当のセッションがまだ無い Claude の体の色にも使う） */
@@ -73,11 +71,8 @@ const BODY_ROBOT = ['...kmmmmk...', '..kmmmmmmk..', '..kmmaammk..', '..kMMMMMMk.
 const BODY_JIRA = ['...kJJJJk...', '..kJJwwJJk..', '..kJwwwwJk..', '..kJJwwJJk..'];
 const BODY_JIRA_WORK = ['...kJJJJk...', '..kJJwwJJk..', '..kywwwwyk..', '..kJJwwJJk..'];
 
-/** 頭の上に足す行。王冠（Y=金 R=宝石 O=縁）と、つばの広い帽子（h=布 H=リボン） */
-const HATS: Record<Hat, string[]> = {
-  crown: ['..Y..YY..Y..', '..YY.YY.YY..', '..YYYRRYYY..', '..OOOOOOOO..'],
-  hat: ['....hhhh....', '...hhhhhh...', '...HHHHHH...', '.hhhhhhhhhh.'],
-};
+/** 頭の上に足す王冠の行（Y=金 R=宝石 O=縁） */
+const CROWN = ['..Y..YY..Y..', '..YY.YY.YY..', '..YYYRRYYY..', '..OOOOOOOO..'];
 
 /** 小さい体（サブタスク）。頭5行＋胴体2行。目は2列目からの6マス */
 const MINI_HEAD = ['...kkkkkk...', '..kppppppk..', '..kwwppwwk..', '..kwkppwkk..', '..kppppppk..'];
@@ -112,24 +107,21 @@ const OUTFIT_PAL: Record<string, string> = {
   Y: '#ffd84d',
   O: '#d99a1c',
   R: '#ff5d5d',
-  h: '#a9713a',
-  H: '#5b3716',
 };
 const HEADS: Record<BaseOutfit, string[]> = { plain: HEAD, code: HEAD_CODE, work: HEAD, robot: HEAD_ROBOT };
 const BODIES: Record<BaseOutfit, string[]> = { plain: BODY, code: BODY, work: BODY_WORK, robot: BODY_ROBOT };
 
-function parts(outfit: Outfit): { jira: boolean; base: BaseOutfit; hat: string[]; mini: boolean } {
+function parts(outfit: Outfit): { jira: boolean; base: BaseOutfit; crown: string[]; mini: boolean } {
   const [clothes, mark] = outfit.split('+') as [Clothes, Mark?];
   const jira = clothes.startsWith('jira-');
-  const mini = mark === 'mini';
-  return { jira, base: (jira ? clothes.slice('jira-'.length) : clothes) as BaseOutfit, hat: mark && !mini ? HATS[mark as Hat] : [], mini };
+  return { jira, base: (jira ? clothes.slice('jira-'.length) : clothes) as BaseOutfit, crown: mark === 'crown' ? CROWN : [], mini: mark === 'mini' };
 }
 export const isMini = (outfit: Outfit): boolean => parts(outfit).mini;
 
 export function botRows(outfit: Outfit = 'plain'): string[] {
-  const { jira, base, hat, mini } = parts(outfit);
+  const { jira, base, crown, mini } = parts(outfit);
   if (mini) return MINI_HEADS[base].concat(jira ? (base === 'work' ? MINI_JIRA_WORK : MINI_JIRA) : MINI_BODIES[base]);
-  return hat.concat(HEADS[base], jira ? (base === 'work' ? BODY_JIRA_WORK : BODY_JIRA) : BODIES[base]);
+  return crown.concat(HEADS[base], jira ? (base === 'work' ? BODY_JIRA_WORK : BODY_JIRA) : BODIES[base]);
 }
 /** 笑顔の目（^ ^）。画面の下を歩くペット（mac/sprite.swift の smile）と同じ形。口は描かない */
 const SMILE_EYES = ['pkppppkp', 'kpkppkpk'];
@@ -141,8 +133,8 @@ export function smileRows(outfit: Outfit): string[] {
   }
   const rows = botRows(outfit).map((r) => r.replace('pwwppwwp', SMILE_EYES[0]).replace('pwkppwkp', SMILE_EYES[1]));
   // サングラスはおでこに上げて、目を見せる
-  const { base, hat } = parts(outfit);
-  if (base === 'code') rows.splice(hat.length + 2, 3, HEAD_CODE[3], `ce${SMILE_EYES[0]}ec`, `ce${SMILE_EYES[1]}ec`);
+  const { base, crown } = parts(outfit);
+  if (base === 'code') rows.splice(crown.length + 2, 3, HEAD_CODE[3], `ce${SMILE_EYES[0]}ec`, `ce${SMILE_EYES[1]}ec`);
   return rows;
 }
 export const botTexKey = (color: string, outfit: Outfit = 'plain', smile = false) => `bot:${color}:${outfit}${smile ? ':smile' : ''}`;

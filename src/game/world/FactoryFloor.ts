@@ -1,5 +1,5 @@
 import type { Agent } from '@/game/objects/Agent';
-import { BELT, exitArea, exitOf, laneFloor, pastime, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
+import { batonAt, BELT, commandAt, exitArea, exitOf, laneFloor, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
 import type { Box, WorldLayout } from '@/game/world/officeLayout';
 import { fillRect, glow, type G } from '@/game/world/paint';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
@@ -35,7 +35,7 @@ export class FactoryFloor {
       if (i === last) this.drawShutter(drop === 'done' || agents.some((a) => a.leaving));
     }
     if (this.world.lounge) this.drawLounge(this.world.lounge, now);
-    this.drawLanes();
+    this.drawLanes(now);
     const parents = [...new Set(family.map((l) => l.parent))];
     for (const l of family) this.drawFamily(l, agent, parents.indexOf(l.parent) % 3);
     for (const a of agents) {
@@ -63,73 +63,106 @@ export class FactoryFloor {
     r(0, WALL - 5, w, 2, color);
     // 黄色と黒の境目
     if (s.x > this.stations[0].x) for (let y = WALL; y < h - BELT; y += 8) { r(-1, y, 2, 4, '#f2b84b'); r(-1, y + 4, 2, 4, DARK); }
-    // ベルトコンベア（右へ流れる）。段をまたいでも荷物の間隔がそろうよう、持ち場の番号でずらさない
-    const y = h - BELT + 6;
-    r(0, y + 11, w, 3, SHADE, 0.25);
-    r(0, y, w, 9, '#3a4052'); r(0, y, w, 1, STEEL_LIGHT); r(0, y + 8, w, 3, STEEL);
-    const move = Math.floor(now / 90);
-    for (let x = (move % 8) - 8; x < w; x += 8) if (x >= 0) r(x, y + 2, 1, 5, '#565e75');
-    for (let x = 6; x + 3 <= w; x += 16) r(x, y + 11, 3, 5, STEEL);
-    // 荷物は、進むほど形になっていく
-    const at = (move + index * 13) % (w + 12) - 12;
-    if (at >= 0 && at <= w - 9) PRODUCTS[kind](r, at, y - 7);
+    this.drawBelt(s.x, s.y + h - BELT, w, now, kind, index * 13);
   }
 
-  /** エピックが見守る休憩スペース。木の床と窓のある壁で、工場とはガラスの仕切りで隔てる */
+  /** ベルトコンベア（右へ流れる）。上端は y。荷物は、進むほど形になっていく。shift は荷物の位置のずれで、持ち場をまたいでも間隔がそろうようにする */
+  private drawBelt(left: number, y: number, w: number, now: number, kind: JobKind, shift: number): void {
+    const r: Rect = (dx, dy, dw, dh, col, a = 1) => fillRect(this.g, left + dx, y + 6 + dy, dw, dh, col, a);
+    r(0, 11, w, 3, SHADE, 0.25);
+    r(0, 0, w, 9, '#3a4052'); r(0, 0, w, 1, STEEL_LIGHT); r(0, 8, w, 3, STEEL);
+    const move = Math.floor(now / 90);
+    for (let x = (move % 8) - 8; x < w; x += 8) if (x >= 0) r(x, 2, 1, 5, '#565e75');
+    for (let x = 6; x + 3 <= w; x += 16) r(x, 11, 3, 5, STEEL);
+    const at = (move + shift) % (w + 12) - 12;
+    if (at >= 0 && at <= w - 9) PRODUCTS[kind](r, at, -7);
+  }
+
+  /** 縦に流れるベルトコンベア（下へ）。持ち場が縦に積まれているときの、班の区切り */
+  private drawDownBelt(left: number, y: number, h: number, now: number, kind: JobKind, shift: number): void {
+    const r: Rect = (dx, dy, dw, dh, col, a = 1) => fillRect(this.g, left + dx, y + dy, dw, dh, col, a);
+    r(3, 0, 13, h, SHADE, 0.25);
+    r(2, 0, 13, h, '#3a4052'); r(2, 0, 2, h, STEEL); r(13, 0, 2, h, STEEL); r(2, 0, 1, h, STEEL_LIGHT);
+    const move = Math.floor(now / 90);
+    for (let k = (move % 8) - 8; k < h; k += 8) if (k >= 0) r(5, k, 7, 1, '#565e75');
+    const at = (move + shift) % (h + 12) - 12;
+    if (at >= 0 && at <= h - 7) PRODUCTS[kind](r, 4, at);
+  }
+
+  /** エピックが指揮する監督室。鉄板の床と、工場の動きを映すモニターのある壁。工場とは黄色と黒の境目で分ける */
   private drawLounge(b: Box, now: number): void {
     const { width: w, height: h } = b;
     const r: Rect = (x, y, dw, dh, col, a = 1) => fillRect(this.g, b.x + x, b.y + y, dw, dh, col, a);
-    for (let y = WALL, k = 0; y < h; y += 8, k++) {
-      r(0, y, w, Math.min(8, h - y), k % 2 ? '#7d6250' : '#836754');
-      r(0, y, w, 1, '#6d5444');
-      for (let x = k % 2 ? 14 : 34; x < w; x += 40) r(x, y, 1, Math.min(8, h - y), '#6d5444');
+    // 滑り止めの付いた鉄板。角にリベットを打つ
+    for (let y = WALL; y < h; y += 16)
+      for (let x = 0; x < w; x += 16) {
+        const [pw, ph] = [Math.min(16, w - x), Math.min(16, h - y)];
+        r(x, y, pw, ph, '#565e72'); r(x, y, pw, 1, '#6b7489'); r(x, y, 1, ph, '#6b7489');
+        for (const [dx, dy] of [[4, 5], [10, 5], [7, 10], [13, 10]]) if (dx + 2 < pw && dy < ph) r(x + dx, y + dy, 2, 1, '#717b92');
+        if (pw > 2 && ph > 2) r(x + 2, y + 2, 1, 1, '#3d4457');
+      }
+    // 波板の壁
+    r(0, 0, w, WALL, '#454c60');
+    for (let x = 3; x < w; x += 6) r(x, 0, 1, WALL - 4, '#3d4457');
+    r(0, WALL - 4, w, 4, '#363c4e'); r(0, WALL - 5, w, 2, '#ffd84d');
+    // モニター：出来高の棒グラフと、流れる波形
+    r(3, 14, 22, 17, DARK); r(4, 15, 20, 14, '#12331f'); r(12, 31, 4, 3, STEEL);
+    for (let k = 0; k < 5; k++) {
+      const v = 3 + ((Math.floor(now / 900) + k * 3) % 7);
+      r(6 + k * 4, 28 - v, 2, v, k % 2 ? '#7dff9b' : '#3f9a5c');
     }
-    r(0, 0, w, WALL, '#5a4a63'); r(0, WALL - 5, w, 2, '#ffd84d'); r(0, WALL - 3, w, 3, '#3f3448');
-    // コーヒーメーカーの棚と、観葉植物
-    r(4, 28, 22, 7, '#8b5a2b'); r(4, 28, 22, 1, '#b57a42');
-    r(6, 17, 11, 11, DARK); r(7, 18, 9, 3, STEEL); r(9, 23, 5, 5, '#bfe6ff'); r(9, 25, 5, 3, '#6b3f20'); r(15, 19, 1, 1, Math.floor(now / 600) % 2 ? '#ff5d5d' : '#7a2e2e');
-    r(20, 25, 3, 3, '#ffffff');
-    r(31, 27, 8, 8, '#b5653a'); r(34, 18, 2, 9, '#3f7d4e'); r(29, 19, 5, 4, '#4fae6a'); r(36, 17, 5, 4, '#4fae6a'); r(31, 14, 5, 4, '#6cc985'); r(36, 22, 4, 3, '#6cc985');
-    if (this.world.cols !== 3) return;
-    // 工場が見えるガラスの仕切り
-    r(w - 3, WALL - 5, 3, h - WALL + 5, '#bfe6ff', 0.3);
-    r(w - 1, WALL - 5, 1, h - WALL + 5, STEEL_LIGHT);
-    for (let y = WALL + 8; y < h; y += 30) r(w - 3, y, 3, 2, STEEL);
+    r(28, 14, 16, 12, DARK); r(29, 15, 14, 10, '#1d3b6f');
+    for (let k = 0; k < 12; k++) r(30 + k, 20 - Math.round(Math.sin((k + Math.floor(now / 140)) * 0.9) * 3), 1, 1, '#8fd8ff');
+    // 操作盤のボタン
+    r(28, 28, 16, 6, STEEL); for (const [k, col] of ['#d9534f', '#ffd84d', '#3ddc84', '#ffffff'].entries()) r(30 + k * 3, 30, 2, 2, col);
+    // 稼働を知らせる積み重ねのランプ
+    const lamp = Math.floor(now / 700) % 2;
+    r(48, 14, 4, 4, '#7a2e2e'); r(48, 18, 4, 4, '#8a6a1f'); r(48, 22, 4, 4, lamp ? '#3ddc84' : '#2c8f57'); r(49, 26, 2, 9, STEEL_LIGHT);
+    // 横に並ぶときだけ、最初の持ち場との境目を引く（縦に積むときは、持ち場の壁が境目になる）
+    if (this.world.cols === 3) for (let y = WALL; y < h; y += 8) { r(w - 2, y, 2, 4, '#f2b84b'); r(w - 2, y + 4, 2, 4, DARK); }
   }
 
-  /** 見守る席：ソファ・手持ちのゲーム機・コーヒー。手に持つものは体の横に描く（体より奥に描かれるため） */
-  private drawSeat(a: Agent, { x, y }: { x: number; y: number }, now: number): void {
+  /** 指揮台。指示棒・メガホン・チェック表を持ち替えながら、工場へ指示を出す。手に持つものは体の横に描く（体より奥に描かれるため） */
+  private drawPodium(a: Agent, { x, y }: { x: number; y: number }, now: number): void {
     const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, x + dx, y + dy, w, h, col, al);
-    const fun = a.watching ? pastime(now, a.seat) : null;
-    r(-14, 0, 35, 6, '#4b5f8f', 0.55);
-    // ソファ
-    r(-10, -13, 20, 13, '#b8505a'); r(-9, -14, 18, 1, '#cf6a72'); r(-12, -7, 4, 9, '#cf6a72'); r(8, -7, 4, 9, '#cf6a72'); r(-10, 0, 20, 2, '#93404a');
-    // カップを置く小さなテーブル
-    r(13, -5, 7, 2, '#b57a42'); r(16, -3, 2, 5, '#8b5a2b'); r(14, 2, 6, 1, '#8b5a2b');
-    if (fun === 'game') {
-      // 手持ちのゲーム機
-      const t = Math.floor(now / 160);
-      r(6, -7, 7, 5, '#e8ecf5'); r(7, -6, 4, 3, '#1d3b6f'); r(7 + (t % 4), -4, 1, 1, '#ffd84d'); r(10 - (t % 3), -6, 1, 1, '#4fbf8f'); r(12, -5, 1, 1, t % 2 ? '#ff5d5d' : '#a33a3a');
+    // 黄色と黒の縁の台と、背中側の手すり
+    r(-15, 0, 38, 6, '#3d4457'); r(-15, 0, 38, 1, STEEL);
+    for (let k = 0; k < 38; k += 4) r(-15 + k, 5, Math.min(4, 38 - k), 2, k % 8 ? DARK : '#f2b84b');
+    r(-14, -10, 2, 11, '#f2b84b'); r(-14, -10, 7, 2, '#f2b84b'); r(-14, -5, 7, 1, '#d99a1c');
+    // 操作卓。ランプが順に点く
+    r(14, -3, 8, 6, STEEL); r(13, -4, 10, 2, STEEL_LIGHT);
+    const lit = Math.floor(now / 400) % 3;
+    for (const [k, col] of ['#ff5d5d', '#ffd84d', '#3ddc84'].entries()) r(15 + k * 2, 0, 1, 1, k === lit ? col : DARK);
+    if (!a.directing) return;
+    const command = commandAt(now, a.seat);
+    if (command === 'point') {
+      // 先の赤い指示棒
+      const rise = batonAt(now) / 2;
+      for (let k = 0; k < 11; k++) r(7 + k, -6 - Math.round(k * rise), 1, 1, k > 8 ? '#ff5d5d' : '#ffffff');
+      r(6, -7, 2, 3, a.color);
+    } else if (command === 'call') {
+      r(6, -7, 2, 3, a.color);
+      r(7, -9, 2, 3, '#ffffff'); r(9, -10, 2, 5, '#ff8a5c'); r(11, -11, 2, 7, '#ff8a5c'); r(13, -12, 1, 9, '#ffffff');
+      // 声の波。外へ広がる
+      const wave = now % 1_600 < 900 ? Math.floor(now / 150) % 3 : -1;
+      for (let k = 0; k <= wave; k++) r(16 + k * 2, -9 - k, 1, 3 + k * 2, '#ffd84d', 1 - k * 0.25);
+    } else {
+      // チェック表。上から順に印が付く
+      r(6, -12, 9, 11, '#8b5a2b'); r(7, -11, 7, 9, '#ffffff'); r(9, -13, 3, 2, STEEL_LIGHT);
+      const done = Math.floor(now / 700) % 4;
+      for (let k = 0; k < 3; k++) { r(8, -10 + k * 3, 1, 1, k < done ? '#2c8f57' : '#c3cad6'); r(10, -10 + k * 3, 3, 1, '#8b93a8'); }
     }
-    // カップ。飲むときは口元へ運ぶ
-    const sip = fun === 'coffee' && now % 2_500 < 1_300;
-    const [cx, cy] = fun === 'coffee' ? [7, sip ? -9 : -6] : [14, -8];
-    r(cx, cy, 4, 3, '#ffffff'); r(cx, cy, 4, 1, '#6b3f20'); r(cx + 4, cy + 1, 1, 1, '#ffffff');
-    const puff = Math.floor(now / 240) % 4;
-    r(cx + 1 + (puff % 2), cy - 2 - puff, 1, 1, '#ffffff', 0.8 - puff * 0.18);
   }
 
-  /** エピックごとの班の帯。床に色を敷き、端に濃い線を入れる。エピックの無い班は、ほかの班があるときだけ灰色にする */
-  private drawLanes(): void {
-    const { lanes = [], lounge, cols } = this.world;
-    if (!lanes.some((l) => l.color)) return;
-    const rooms: Box[] = [...(lounge ? [lounge] : []), ...this.stations];
-    for (const [i, lane] of lanes.entries()) {
-      for (const [k, room] of rooms.entries()) {
-        const { x, y, width, height } = laneFloor(this.world, lane, room);
-        fillRect(this.g, x, y, width, height, lane.color ?? DARK, lane.color ? 0.2 : 0.16);
-        if (lane.color && (k === 0 || cols !== 3)) fillRect(this.g, x, y, 3, height, lane.color);
-        if (i > 0) fillRect(this.g, x, y, cols === 3 ? width : 1, cols === 3 ? 1 : height, DARK, 0.7);
+  /** エピックごとの班を、手前と同じベルトコンベアで区切る。監督室には通さない */
+  private drawLanes(now: number): void {
+    const { lanes = [], cols } = this.world;
+    for (const [i, lane] of lanes.slice(0, -1).entries()) {
+      for (const [index, s] of this.stations.entries()) {
+        const f = laneFloor(this.world, lane, s);
+        const shift = index * 13 + (i + 1) * 37; // 荷物がどの列でも同じところに並ばないように
+        if (cols === 3) this.drawBelt(f.x, f.y + f.height, f.width, now, s.kind, shift);
+        else this.drawDownBelt(f.x + f.width, f.y, f.height, now, s.kind, shift);
       }
     }
   }
@@ -214,7 +247,7 @@ export class FactoryFloor {
     const x = Math.round(a.x);
     const y = Math.round(a.y);
     if (job.kind === 'lounge') {
-      this.drawSeat(a, job, now);
+      this.drawPodium(a, job, now);
       return;
     }
     if (a.mini) {

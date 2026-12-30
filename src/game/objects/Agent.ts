@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { botTexKey, flushed, isMini, type Outfit } from '@/game/world/sprites';
 import type { Point } from '@/domain/hallWalk';
 import type { Due } from '@/domain/taskPlan';
-import { pastime, stamp, type Place } from '@/game/world/factoryLayout';
+import { batonAt, commandAt, stamp, type Place } from '@/game/world/factoryLayout';
 import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/world/officeLayout';
 
 /**
@@ -283,8 +283,8 @@ export class Agent {
     return !!this.job && !this.target && !this.held && !this.greeting && this.pose === 'still';
   }
 
-  /** 休憩スペースの席に着いて、見守っている（❗ が出ていても、くつろいだまま） */
-  get watching(): boolean {
+  /** 監督室の指揮台に立って、指揮している（❗ が出ていても続ける） */
+  get directing(): boolean {
     return this.job?.kind === 'lounge' && !this.target && !this.held && !this.leaving && !this.greeting && (this.pose === 'still' || this.pose === 'hop');
   }
 
@@ -452,11 +452,12 @@ export class Agent {
         step = Math.floor(now / (hurry ? 90 : 170)) % 2;
         lift = step;
       }
-    } else if (this.watching) {
-      this.body.setFlipX(false); // テーブルも工場も右にある
-      const fun = pastime(now, this.seat);
-      if (fun === 'game') lift = now % 1_300 < 420 ? Math.floor(now / 105) % 2 : 0; // 夢中で体が動く
-      else if (fun === 'watch') lift = now % 1_600 < 180 ? -1 : 0; // 工場を見てうなずく
+    } else if (this.directing) {
+      this.body.setFlipX(false); // 工場は右にある
+      const command = commandAt(now, this.seat);
+      if (command === 'point') lift = batonAt(now) === 2 ? 1 : 0; // 指示棒に合わせて伸び上がる
+      else if (command === 'call') lift = now % 1_600 < 900 ? Math.floor(now / 110) % 2 : 0; // 声を張る
+      else lift = now % 1_300 < 180 ? -1 : 0; // 確かめてうなずく
     } else if (this.leaving) lift = Math.round(Math.abs(Math.sin(now / 130)) * 4); // うれしくて跳ねる
     else if (this.job && this.pose === 'still') {
       const { kind, x } = this.job;

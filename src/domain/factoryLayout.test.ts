@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BELT, computeFactory, crewSpots, exitArea, exitOf, laneFloor, laneShapes, LOCAL_TIER, pastime, statusAt, WALL, type CrewPlace, type JobKind, type Lane } from '@/game/world/factoryLayout';
+import { BELT, commandAt, computeFactory, crewSpots, exitArea, exitOf, laneFloor, laneShapes, LOCAL_TIER, statusAt, WALL, type CrewPlace, type JobKind, type Lane } from '@/game/world/factoryLayout';
 
-type Box = Omit<Lane, 'key' | 'color'>;
+type Box = Omit<Lane, 'key'>;
 const epic = (key: string): CrewPlace => ({ kind: 'lounge', tier: 0, lane: key, key, above: null });
 const task = (key: string, lane: string, kind: JobKind = 'todo'): CrewPlace => ({ kind, tier: 1, lane, key, above: lane || null });
 const sub = (key: string, above: string, lane: string, kind: JobKind = 'todo'): CrewPlace => ({ kind, tier: 2, lane, key, above });
 const local = (kind: JobKind = 'todo'): CrewPlace => ({ kind, tier: LOCAL_TIER, lane: '', key: '', above: null });
-const COLORS = new Map([['A', '#ffd84d'], ['B', '#5ee0c5']]);
 /** 2つの班と、エピックの無い人。B-2 の子は、別の持ち場にいる */
 const CROWD = [local('review'), epic('A'), task('A-1', 'A'), sub('A-2', 'A-1', 'A'), sub('A-3', 'A-1', 'A'), sub('A-4', 'A-1', 'A'), task('A-5', 'A', 'doing'), epic('B'), task('B-2', 'B', 'doing'), sub('B-3', 'B-2', 'B', 'review'), local(), local()];
 const place = (ratio: number, fixed: boolean, crew: CrewPlace[]) => {
-  const world = computeFactory(ratio, fixed, laneShapes(crew, COLORS));
+  const world = computeFactory(ratio, fixed, laneShapes(crew));
   const spots = crewSpots(world, crew).map((p) => p ?? assert.fail('立ち位置が無い'));
   return { world, spots };
 };
@@ -22,7 +21,7 @@ test('computeFactory は、横長の枠では横に、縦長の枠では縦に�
   assert.equal(computeFactory(0.3, true).cols, 3);
   assert.equal(computeFactory(1.6, true).cols, 1);
   for (const ratio of [0.2, 0.36, 0.7, 1.4]) {
-    const w = computeFactory(ratio, true, laneShapes(CROWD, COLORS));
+    const w = computeFactory(ratio, true, laneShapes(CROWD));
     assert.ok(Math.abs(w.height / w.width - ratio) < 0.03, `${ratio} → ${w.height / w.width}`);
     assert.deepEqual(w.stations?.map((s) => s.kind), ['todo', 'doing', 'review']);
   }
@@ -33,6 +32,9 @@ test('crewSpots は、横でも縦でも、自分の班の帯と持ち場の中�
     const { world, spots } = place(ratio, fixed, CROWD);
     assert.equal(world.cols, cols);
     assert.deepEqual(world.lanes?.map((l) => l.key), ['A', 'B', '']); // エピックの無い班は最後
+    // 帯のあいだは、区切りのベルトコンベアの分だけ空ける
+    const [first, second] = world.lanes ?? [];
+    assert.ok(cols === 3 ? second.y - first.y - first.height >= 23 : second.x - first.x - first.width >= 17);
     for (const [i, c] of CROWD.entries()) {
       const room = c.kind === 'lounge' ? world.lounge : world.stations?.find((s) => s.kind === c.kind);
       const lane: Lane | undefined = world.lanes?.find((l) => l.key === c.lane);
@@ -75,7 +77,7 @@ test('crewSpots は、配置にまだ無い班の人を飛ばす', () => {
   assert.deepEqual(crewSpots(computeFactory(0, false), [task('A-1', 'A')]), [null]);
 });
 
-test('エピックがいるときだけ休憩スペースを足し、班が増えても枠に収める', () => {
+test('エピックがいるときだけ監督室を足し、班が増えても枠に収める', () => {
   assert.equal(place(0, false, [task('X-1', '')]).world.lounge, undefined);
   for (const n of [1, 5, 9]) {
     const crew = Array.from({ length: n }, (_, i) => [epic(`E${i}`), task(`E${i}-1`, `E${i}`)]).flat();
@@ -86,7 +88,7 @@ test('エピックがいるときだけ休憩スペースを足し、班が増�
   }
 });
 
-test('pastime は、ゲーム・コーヒー・眺めるをくり返し、席ごとにずれる', () => {
-  assert.deepEqual([0, 10_000, 15_000, 18_000].map((t) => pastime(t, 0)), ['game', 'coffee', 'watch', 'game']);
-  assert.notEqual(pastime(0, 0), pastime(0, 2));
+test('commandAt は、指示棒・メガホン・確認をくり返し、席ごとにずれる', () => {
+  assert.deepEqual([0, 10_000, 15_000, 18_000].map((t) => commandAt(t, 0)), ['point', 'call', 'check', 'point']);
+  assert.notEqual(commandAt(0, 0), commandAt(0, 2));
 });

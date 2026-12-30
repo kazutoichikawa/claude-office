@@ -10,7 +10,7 @@ export type JobKind = Exclude<TaskStatus, 'done'>;
 export interface Station extends Box {
   kind: JobKind;
 }
-/** 工場で Claude がいるところ。lounge は、エピックが見守る横の休憩スペース */
+/** 工場で Claude がいるところ。lounge は、エピックが指揮する横の監督室 */
 export type Place = JobKind | 'lounge';
 const KINDS: JobKind[] = ['todo', 'doing', 'review'];
 
@@ -22,17 +22,20 @@ export const BELT = 26;
 /** 1人ぶんの幅（道具の分も入る）。子（サブタスク）は小さい */
 const CELL = 46;
 const KID = 34;
-/** 足元から上に要る高さ（体・かぶりもの・名札）と、最後の足元から下に空ける高さ */
+/** 足元から上に要る高さ（体・王冠・名札）と、最後の足元から下に空ける高さ */
 const HEAD_UP = 28;
 const KID_UP = 20;
 const FOOT = 8;
 /** 親の足元から子の足元、子どうしの列の間隔（子の名札と吹き出しが、親の体にかからない高さ） */
 const KID_LINE = 29;
-/** 休憩スペースの幅と、エピック1人の席の高さ */
+/** 監督室の幅と、エピック1人の席の高さ */
 const LOUNGE_W = 56;
 const SEAT_H = 48;
 /** 持ち場を縦に積むときの、1つの班の幅の下限 */
 const LANE_W = 80;
+/** 班と班を区切るベルトコンベアの太さ（横に流れるとき・縦に流れるとき） */
+const ACROSS_BELT = 24;
+const DOWN_BELT = 18;
 /** 枠の高さが自動のときに見込む縦横比 */
 const AUTO_RATIO = 0.45;
 
@@ -56,14 +59,12 @@ interface Cluster<Head, Kids> {
 /** 班（エピックごと）の人数。cells は、持ち場ごとの固まり */
 export interface LaneShape {
   key: string;
-  color: string | null;
   epic: boolean;
   cells: Cluster<boolean, number>[][];
 }
-/** 工場の床に敷く班の帯。持ち場が横に並ぶなら横の帯、縦に積まれるなら縦の帯 */
+/** 工場を分ける班の帯。帯と帯のあいだにベルトコンベアが流れる。持ち場が横に並ぶなら横の帯、縦に積まれるなら縦の帯 */
 export interface Lane extends Box {
   key: string;
-  color: string | null;
 }
 
 /** 班ごと・持ち場ごとに、親子を固める（値は crew の番号）。班は出てきた順で、エピックの無い人の班は最後 */
@@ -85,10 +86,9 @@ function gather(crew: CrewPlace[]): Map<string, { epic: number | null; cells: Cl
   return lanes;
 }
 
-export function laneShapes(crew: CrewPlace[], colors: Map<string, string>): LaneShape[] {
+export function laneShapes(crew: CrewPlace[]): LaneShape[] {
   return [...gather(crew)].map(([key, { epic, cells }]) => ({
     key,
-    color: colors.get(key) ?? null,
     epic: epic !== null,
     cells: cells.map((cell) => cell.map((c) => ({ head: c.head !== null, kids: c.kids.length }))),
   }));
@@ -143,17 +143,18 @@ const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 
 /**
  * タスクの工場の配置。持ち場を進む順に並べる（横に3つか、縦に3つ。枠に大きく映るほう）。
- * エピックごとの班（lanes）は、持ち場をまたぐ帯になる。エピックがいれば、帯の端に休憩スペースを足す。ratio と fixed は computeWorld と同じ
+ * エピックごとの班（lanes）は、持ち場をまたぐ帯になる。エピックがいれば、帯の端に監督室を足す。ratio と fixed は computeWorld と同じ
  */
 export function computeFactory(ratio: number, fixed: boolean, lanes: LaneShape[] = []): WorldLayout {
   const lounge = lanes.some((l) => l.epic);
   const side = lounge ? LOUNGE_W : 0;
   const strip = lounge ? WALL + SEAT_H : 0;
   const tall = (width: number) => Math.max(0, ...lanes.flatMap((l) => l.cells.map((c) => cellHeight(width, c))));
-  const narrow = Math.max(W, lanes.length * LANE_W);
+  const between = Math.max(0, lanes.length - 1);
+  const narrow = Math.max(W, lanes.length * LANE_W + between * DOWN_BELT);
   const plan = [
-    { cols: 3, rows: 1, side, top: 0, width: M * 2 + side + 3 * W, height: M * 2 + Math.max(H, WALL + BELT + sum(lanes.map((l) => laneHeight(W, l)))) },
-    { cols: 1, rows: 3, side: 0, top: strip, width: M * 2 + narrow, height: M * 2 + strip + 3 * Math.max(H, WALL + BELT + tall(narrow / Math.max(1, lanes.length))) },
+    { cols: 3, rows: 1, side, top: 0, width: M * 2 + side + 3 * W, height: M * 2 + Math.max(H, WALL + BELT + sum(lanes.map((l) => laneHeight(W, l))) + between * ACROSS_BELT) },
+    { cols: 1, rows: 3, side: 0, top: strip, width: M * 2 + narrow, height: M * 2 + strip + 3 * Math.max(H, WALL + BELT + tall((narrow - between * DOWN_BELT) / Math.max(1, lanes.length))) },
   ].reduce((a, b) => {
     const r = Math.max(ratio, fixed ? 0 : AUTO_RATIO);
     const scale = (p: { width: number; height: number }) => Math.min(1 / p.width, r / p.height);
@@ -167,14 +168,16 @@ export function computeFactory(ratio: number, fixed: boolean, lanes: LaneShape[]
   const h = Math.floor((height - M * 2 - plan.top) / plan.rows);
   const across = plan.cols === 3;
   // 帯の太さ。余りは等しく分ける
+  const belt = across ? ACROSS_BELT : DOWN_BELT;
   const base = lanes.map((l) => (across ? laneHeight(w, l) : 0));
-  const spare = ((across ? h - WALL - BELT : w) - sum(base)) / Math.max(1, lanes.length);
+  const spare = ((across ? h - WALL - BELT : w) - between * belt - sum(base)) / Math.max(1, lanes.length);
   let edge = across ? M + WALL : M;
-  const boxes = lanes.map(({ key, color }, i): Lane => {
+  const boxes = lanes.map(({ key }, i): Lane => {
     const from = Math.round(edge);
     edge += base[i] + spare;
     const size = Math.round(edge) - from;
-    return { key, color, ...(across ? { x: M, y: from, width: width - M * 2, height: size } : { x: from, y: M, width: size, height: plan.top + h * 3 }) };
+    edge += belt;
+    return { key, ...(across ? { x: M, y: from, width: width - M * 2, height: size } : { x: from, y: M, width: size, height: plan.top + h * 3 }) };
   });
   return {
     width,
@@ -189,7 +192,7 @@ export function computeFactory(ratio: number, fixed: boolean, lanes: LaneShape[]
   };
 }
 
-/** 班の帯のうち、部屋（持ち場か休憩スペース）の床にかかるところ */
+/** 班の帯のうち、部屋（持ち場か監督室）の床にかかるところ */
 export function laneFloor(world: WorldLayout, lane: Box, room: Box): Box {
   if (world.cols === 3) return { x: room.x, y: lane.y, width: room.width, height: lane.height };
   return { x: lane.x, y: room.y + WALL, width: lane.width, height: room.height - WALL - (room === world.lounge ? 0 : BELT) };
@@ -226,12 +229,14 @@ export function crewSpots(world: WorldLayout, crew: CrewPlace[]): (Point | null)
   return out;
 }
 
-/** 見守りの過ごし方。ゲーム → コーヒー → 工場を眺める、をくり返す（席ごとにずらす） */
-export type Pastime = 'game' | 'coffee' | 'watch';
-export function pastime(now: number, seat: number): Pastime {
+/** 指揮のしかた。指示棒を振る → メガホンで呼びかける → 進み具合を確かめる、をくり返す（席ごとにずらす） */
+export type Command = 'point' | 'call' | 'check';
+export function commandAt(now: number, seat: number): Command {
   const t = (now + seat * 5_000) % 18_000;
-  return t < 9_000 ? 'game' : t < 14_000 ? 'coffee' : 'watch';
+  return t < 8_000 ? 'point' : t < 13_000 ? 'call' : 'check';
 }
+/** 指示棒の向き。0=水平 〜 2=高く上げる。振り下ろしたときに体も動く */
+export const batonAt = (now: number): number => [2, 1, 0, 1][Math.floor(now / 260) % 4];
 
 /** 完了した Claude が出ていくところ（最後の持ち場の奥の、出荷口の前） */
 export const exitOf = (stations: Station[]): Point => {

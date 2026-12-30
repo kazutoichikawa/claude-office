@@ -21,8 +21,8 @@ export type EmoteTarget = Pick<DirectorView, 'emote'>;
 /** フロアにいる Claude の受け持ちと居場所。オフィスでは session だけ、工場では task も付く。parent は、一覧に無い（自分の担当でない）親のチケット */
 type Placed = Partial<CrewTask> & { parent?: TicketParent; zoneId: string };
 
-/** Jira の階層のしるし：エピック=王冠、タスク=帽子、サブタスク=小さい体 */
-const MARK: Record<TicketLevel, Mark> = { epic: 'crown', task: 'hat', subtask: 'mini' };
+/** Jira の階層のしるし：エピック=王冠、サブタスク=小さい体。タスクには付けない */
+const MARK: Partial<Record<TicketLevel, Mark>> = { epic: 'crown', subtask: 'mini' };
 /** 自分の担当でない親の体の色 */
 const NOT_MINE = '#9aa3b8';
 
@@ -150,7 +150,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
         [...here].sort(([, a], [, b]) => at(a) - at(b)).flatMap(([agentId, { task, parent, session }]) => {
           if (!task && !parent) return [];
           const place = crewPlace({ task, parent }, family);
-          // 見守るエピックは、期日が近くても慌てない（期日は一覧で見る）
+          // 指揮するエピックは、期日が近くても慌てない（期日は一覧で見る）
           const due = task && place.kind !== 'lounge' ? dueOf(task, today) : null;
           return [{ agentId, ...place, busy: !!task && agentStateOf(session) === 'processing', due }];
         }),

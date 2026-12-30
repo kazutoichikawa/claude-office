@@ -127,7 +127,7 @@ export function useFloorWorld(): WorldLayout {
   const at = boardOrder(shown ?? []);
   const crew = [...factoryCrew(shown, sessions), ...family.parents.map((parent) => ({ parent }))].sort((a, b) => at(a) - at(b));
   // 中身が同じなら配置を計算し直さないよう、文字にして比べる
-  const lanes = JSON.stringify(laneShapes(crew.map((c) => crewPlace(c, family)), family.colors));
+  const lanes = JSON.stringify(laneShapes(crew.map((c) => crewPlace(c, family))));
   const fixed = officeHeight !== null;
   const ratio = floorSize.width ? floorSize.height / floorSize.width : 0;
   const factory = useMemo(() => computeFactory(ratio, fixed, JSON.parse(lanes)), [ratio, fixed, lanes]);
