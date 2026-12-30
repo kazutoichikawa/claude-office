@@ -384,6 +384,3 @@ a.tkkey:hover{text-decoration:underline}
 .tkepicrow{color:var(--sub);font-size:10px}
 .tkepicrow .tkbar,.tkepicrow .tkghost{top:4px;height:17px;line-height:13px}
 .tkepicrow .tkspan{font-size:10px}
-/* 工場の ❗ は頭の横に出す（上に出すと、奥の段の Claude が隠れる） */
-.av.fac .em.alert{position:absolute;right:calc(50% + 10px*var(--u,2));top:calc(100% + 1px*var(--u,2));margin:0}
-.av.fac .em.alert::after{left:calc(100% + var(--p));top:calc(50% - var(--p)/2);box-shadow:calc(-1*var(--p)) calc(-1*var(--p)) var(--fill),calc(-1*var(--p)) 0 var(--fill),calc(-1*var(--p)) var(--p) var(--fill),0 calc(-1*var(--p)) var(--edge),0 var(--p) var(--edge),var(--p) 0 var(--edge)}

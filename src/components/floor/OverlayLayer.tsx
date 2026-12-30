@@ -325,7 +325,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       {agents.map((a) => {
         const name = titleOf.get(a.id) || a.name;
         return (
-          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID || a.zoneId === FACTORY_ID ? ' lob' : narrow.has(a.zoneId) ? ' nar' : ''}${a.zoneId === FACTORY_ID ? ' fac' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
+          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID || a.zoneId === FACTORY_ID ? ' lob' : narrow.has(a.zoneId) ? ' nar' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
             {/* biome-ignore lint/a11y/useSemanticElements: 吹き出しの見た目（表示の切り替え・三角）を div で作っているため。role=button・tabIndex・Enter/Space で同じ働きにしている */}
             <div

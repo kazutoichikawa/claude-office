@@ -2,7 +2,8 @@
 const MARKS: Record<string, string[]> = {
   '🙋': ['s...bbb..', 's..bbbbb.', 's..bkskb.', 'ss..sss..', '.tttttt..', '..tttttt.', '...ttttt.', '...ttttt.'],
   '❓': ['.rrrr.', 'rr..rr', '....rr', '...rr.', '..rr..', '..rr..', '......', '..rr..', '..rr..'],
-  '❗': ['rr', 'rr', 'rr', 'rr', 'rr', 'rr', '..', 'rr', 'rr'],
+  // 細い絵なので、吹き出しが縦長にならないように低くする（Claude くんの吹き出しは大きさが決まっているので、元の高さのまま）
+  '❗': ['rr', 'rr', 'rr', '..', 'rr'],
 };
 /** r は吹き出しの文字色（赤い吹き出しでは白） */
 const COLORS: Record<string, string> = { r: 'currentColor', b: '#5a3a28', s: '#f6b77c', t: '#2f9e8f', k: '#141824' };
