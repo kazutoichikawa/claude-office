@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
-import { computeWorld } from '../game/world/officeLayout';
+import { computeWorld, LOBBY_ID } from '../game/world/officeLayout';
 import { Director, type DirectorView } from '../services/Director';
 import { agentStateOf, sessionKindOf } from '../domain/sessionState';
 import type { Department, Scenario, Session } from '../domain/types';
@@ -65,11 +65,15 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
 
     const next = new Map(sessions.map((s) => [s.id, s]));
     for (const id of p.sessions.keys()) if (!next.has(id)) scene.removeAgent(agentIdOf(id));
-    // セッション → 部署の席に座る Claude（名前と体の色はセッションに保存したもの）
+    // セッション → 部署の部屋を歩く Claude（名前と体の色はセッションに保存したもの）。部署が無ければ広場を歩く
+    const placed = new Set<string>();
     for (const s of sessions) {
-      if (p.sessions.has(s.id)) continue;
-      const a = scene.addAgent({ id: agentIdOf(s.id), name: s.title, color: s.color, zoneId: s.departmentId, sessionId: s.id });
-      if (!a) dispatch({ type: 'toast/show', text: `「${s.title}」は満席のため席に着けませんでした` });
+      const before = p.sessions.get(s.id);
+      if (before && before.departmentId === s.departmentId) continue;
+      if (before) scene.removeAgent(agentIdOf(s.id)); // 広場から部署へ移る
+      placed.add(s.id);
+      const a = scene.addAgent({ id: agentIdOf(s.id), name: s.title, color: s.color, zoneId: s.departmentId ?? LOBBY_ID, sessionId: s.id });
+      if (!a) dispatch({ type: 'toast/show', text: `「${s.title}」は満席のため部署に入れませんでした` });
     }
     // Claude の名前・見た目・状態をセッションに合わせる（未紐づけ=❗、あとはフックで届いた状態）
     for (const s of sessions) {
@@ -77,9 +81,13 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const a = scene.agents.get(agentIdOf(s.id));
       if (!a) continue;
       a.name = s.title;
-      scene.setAgentKind(a, sessionKindOf(s)); // Claude Code=サングラス＋ヘッドホン、チャット=ノートPC、Cowork=作業着、スケジュール=ロボット
-      director.setState(a, agentStateOf(s));
+      scene.setAgentKind(a, sessionKindOf(s)); // Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュール=ロボット
+      director.setState(a, agentStateOf(s), placed.has(s.id));
     }
+
+    // 部署に入れた Claude が見えるところへ
+    const moved = sessions.find((s) => s.departmentId && p.sessions.get(s.id)?.departmentId === null);
+    if (moved?.departmentId) scene.scrollToZone(moved.departmentId);
 
     prev.current = { departments, sessions: next };
   }, [scene, director, departments, sessions, dispatch]);

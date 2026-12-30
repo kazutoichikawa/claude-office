@@ -51,6 +51,8 @@ export interface CompanyDataSource {
   linkSessionUrl(sessionId: string, url: string): Promise<Session>;
   /** セッションを削除する（このアプリの記録だけ。Claude Desktop 側は消えない） */
   deleteSession(sessionId: string): Promise<void>;
+  /** 未紐づけのセッションを部署に入れる */
+  assignDepartment(sessionId: string, departmentId: string): Promise<Session>;
   /** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） */
   getClaudeCodeCandidates(): Promise<HookCandidate[]>;
   /** Claude（セッション）を Claude Code のセッションと連携する。null で解除 */
@@ -134,6 +136,7 @@ export class MockDataSource implements CompanyDataSource {
   /** モックは保存しない（再読み込みで元に戻る） */
   async deleteSession(): Promise<void> {}
 
+  async assignDepartment(): Promise<Session> { throw new Error('API に接続できないため、部署に入れられません'); }
   async getClaudeCodeCandidates(): Promise<HookCandidate[]> { return []; }
   async linkClaudeCode(): Promise<Session> { throw new Error('API に接続できないため、Claude Code と連携できません'); }
 
@@ -298,6 +301,14 @@ export class HttpDataSource implements CompanyDataSource {
   private rowsPath(kind: LedgerKind, productId: string, rowId?: string): string {
     const base = `/products/${encodeURIComponent(productId)}/${kind}`;
     return rowId ? `${base}/${encodeURIComponent(rowId)}` : base;
+  }
+
+  assignDepartment(sessionId: string, departmentId: string) {
+    return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}/department`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ departmentId }),
+    });
   }
 
   getClaudeCodeCandidates() {

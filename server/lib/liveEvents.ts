@@ -7,6 +7,12 @@ export type LiveEvent =
   | { type: 'session-status'; sessionId: string; status: SessionStatus; claudeDesktopSessionId?: string }
   /** 作成した Code のセッションが、送信された Claude Code のセッションに結びついた（url なども変わる） */
   | { type: 'session-linked'; session: Session }
+  /** Claude Desktop で始めた Code のセッションを、未紐づけとして自動で足した */
+  | { type: 'session-added'; session: Session }
+  /** セッションの名前などが変わった */
+  | { type: 'session-updated'; session: Session }
+  /** 未紐づけのセッションが、部署の Claude に連携されて外れた */
+  | { type: 'session-removed'; sessionId: string }
   /** フローの工程の実行が始まった・終わった */
   | { type: 'flow-run'; run: FlowRun };
 

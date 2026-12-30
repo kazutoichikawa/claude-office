@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useApp, useWorld } from '../app/AppContext';
 import { useSeatOrder } from '../app/useOfficeScene';
+import { LOBBY_ID } from '../game/world/officeLayout';
 import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK, type SessionKind } from '../domain/sessionState';
 import { nextSelection, switchStep } from '../domain/sessionSwitch';
 import type { Session } from '../domain/types';
@@ -8,7 +9,7 @@ import type { Session } from '../domain/types';
 const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
 
 /**
- * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。部署・席の順。
+ * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。部署・席の順で、最後に未紐づけ。
  * ⌘Tab のように、control を押したまま ] で下へ選び（shift も押すと上へ）、control を離すとそのセッションを開く。
  * 選んでいるあいだは、フロアの Claude を枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
  */
@@ -21,10 +22,11 @@ export function SessionList() {
 
   const items = useMemo(() => {
     const byId = new Map(sessions.map((s) => [s.id, s]));
-    return zones.flatMap((z) =>
-      (byZone[z.dept.id] ?? []).flatMap((a) => {
+    const places = [...zones.map((z) => z.dept), { id: LOBBY_ID, name: '未紐づけ' }];
+    return places.flatMap((dept) =>
+      (byZone[dept.id] ?? []).flatMap((a) => {
         const session = a.sessionId ? byId.get(a.sessionId) : undefined;
-        return session && sessionOpenUrl(session) ? [{ agentId: a.id, session, dept: z.dept }] : [];
+        return session && sessionOpenUrl(session) ? [{ agentId: a.id, session, dept }] : [];
       }),
     );
   }, [sessions, zones, byZone]);

@@ -1,5 +1,5 @@
 import { K } from './sprites';
-import { furnitureRect, RH, RW, SEATS, type ZoneLayout } from './officeLayout';
+import { FURNITURE_RECT, RH, RW, type ZoneLayout } from './officeLayout';
 import { fillRect, hex, type G } from './paint';
 import type { Agent } from '../objects/Agent';
 
@@ -8,7 +8,7 @@ const CHECK: [number, number][] = [[0, 1], [1, 2], [2, 1], [3, 0]];
 
 /**
  * フロアの上の部署の部屋1つ。カーペット・壁・窓・時計・本棚・ホワイトボード・キャビネット・
- * Claude のいる席の机と PC・観葉植物を描き、使用中の家具をハイライトする。
+ * 観葉植物を描き、使用中の家具をハイライトする。
  */
 export class DepartmentRoom {
   constructor(private readonly g: G, readonly zone: ZoneLayout) {}
@@ -20,8 +20,8 @@ export class DepartmentRoom {
   private readonly R = (x: number, y: number, w: number, h: number, col: string, a = 1): void =>
     fillRect(this.g, x, y, w, h, col, a);
 
-  /** 部屋（床・壁・家具・机）を描く。Claude 本体は別のスプライト */
-  draw(agents: Agent[], now: number, tick: number): void {
+  /** 部屋（床・壁・家具）を描く。Claude 本体は別のスプライト */
+  draw(agents: Agent[], now: number): void {
     const z = this.zone;
     const { ox, oy } = z;
     const color = z.dept.color;
@@ -83,41 +83,7 @@ export class DepartmentRoom {
         r(158, y, 16, 6, '#aab3c2'); r(164, y + 2, 4, 1, '#4a5568');
       }
     }
-    // 机・モニター・椅子。Claude は机の奥で手前を向いて座る
-    // 机はセッション（Claude）がいる席にだけ置く（空席の机は作らない）
-    SEATS.forEach(({ x: sx, dy }, s) => {
-      const ag = agents.find((a) => a.seat === s);
-      if (!ag) return;
-      const d = (x: number, y: number, w: number, h: number, k: string) => r(x, y + dy, w, h, k);
-      d(sx - 16, 51, 16, 16, '#2c3348'); // 椅子の背もたれ（Claude の後ろ）
-      d(sx - 18, 66, 36, 14, '#b88a5a'); d(sx - 18, 78, 36, 2, '#8a6238');
-      // 画面に流れるコード（行の位置と最大幅は PC ごと）
-      const lines = (x: number, y0: number, rows: number, maxW: number) => {
-        if (ag.fx.screen) {
-          for (let k = 0; k < rows; k++) {
-            const w = 4 + ((k * 5 + tick * 3 + s * 2) % 8);
-            const bad = ag.fx.err && tick % 2 === 0;
-            d(x, y0 + k * 2, Math.min(w, maxW), 1, ag.fx.err ? (bad ? '#d9534f' : '#7a2e2c') : '#4fbf8f');
-          }
-        } else d(x, y0 + 1, 5, 1, '#24402f');
-      };
-      if (ag.device === 'laptop') {
-        // ノートパソコン（チャット）：机の右半分に開いた画面と本体。外付けキーボードはなし
-        d(sx + 2, 57, 15, 9, '#aab3c2'); // 画面のふち
-        d(sx + 3, 58, 13, 7, '#0e1a14');
-        lines(sx + 4, 59, 3, 11);
-        d(sx + 1, 66, 17, 2, '#c3cad6'); // 本体（キーボード部分）
-        d(sx + 3, 66, 13, 1, '#8a93a8');
-      } else {
-        // デスクトップ PC：モニターは机の右半分、キーボードは左
-        d(sx + 2, 54, 15, 12, '#2b3040'); d(sx + 8, 66, 3, 2, '#2b3040');
-        d(sx + 3, 55, 13, 9, '#0e1a14');
-        lines(sx + 4, 56, 4, 11);
-        d(sx - 14, 69, 12, 4, '#d8dce6');
-        for (let k = 0; k < 4; k++) d(sx - 13 + k * 3, 70, 2, 1, '#9aa3b8');
-      }
-      d(sx + 10, 71, 4, 4, '#ffffff'); d(sx + 11, 72, 2, 2, '#6b3d1e');
-    });
+    // 観葉植物
     this.plant(ox + 6, oy + RH - 24);
     this.plant(ox + 166, oy + RH - 24);
   }
@@ -136,7 +102,7 @@ export class DepartmentRoom {
     R(x + 7, y + 4, 5, 3, '#4fbf8f'); R(x + 3, y, 6, 3, '#4fbf8f');
   }
 
-  /** 使用中の家具を黄色枠で点滅させ、席から点線で指し示す */
+  /** 使用中の家具を黄色枠で点滅させ、Claude から点線で指し示す */
   drawHighlights(agents: Agent[], now: number): void {
     for (const a of agents) this.drawHighlight(a, now);
   }
@@ -145,7 +111,7 @@ export class DepartmentRoom {
     const z = this.zone;
     const key = a.fx.highlight;
     if (!key) return;
-    const [qx, qy, qw, qh] = furnitureRect(key, a.seat);
+    const [qx, qy, qw, qh] = FURNITURE_RECT[key];
     const x = z.ox + qx, y = z.oy + qy;
     const alpha = 0.55 + 0.45 * Math.sin(now / 180);
     const c = '#ffe14a';
@@ -153,7 +119,7 @@ export class DepartmentRoom {
     this.R(x - 2, y + qh + 1, qw + 4, 1, c, alpha);
     this.R(x - 2, y - 1, 1, qh + 2, c, alpha);
     this.R(x + qw + 1, y - 1, 1, qh + 2, c, alpha);
-    if (key !== 'desk') this.dashed(a.x, a.y - 11, x + qw / 2, y + qh + 2, hex(c), alpha);
+    this.dashed(a.x, a.y - 11, x + qw / 2, y + qh + 2, hex(c), alpha);
   }
 
   private dashed(x1: number, y1: number, x2: number, y2: number, color: number, alpha: number): void {

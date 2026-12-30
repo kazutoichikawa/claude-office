@@ -28,24 +28,24 @@ export class Floor {
   }
 
   draw(agentsOf: (zoneId: string) => Agent[], now: number, links: FlowLink[] = [], agent?: (id: string) => Agent | undefined): void {
-    const tick = Math.floor(now / 200);
     this.g.clear();
     this.drawGround();
-    for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now, tick);
+    this.drawLobby();
+    for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
     for (const room of this.rooms) room.drawHighlights(agentsOf(room.zoneId), now);
     if (agent) for (const l of links) this.drawLink(l, agent, now);
   }
 
   /**
-   * フローのつながり：机の手前の床どうしを点線の矢印で結ぶ（実行中は黄色で流れる）。
+   * フローのつながり：Claude の足元どうしを点線の矢印で結ぶ（実行中は黄色で流れる）。
    * 頭の上は名札と吹き出しが重なるので、足元に描く
    */
   private drawLink(l: FlowLink, agent: (id: string) => Agent | undefined, now: number): void {
     const a = agent(l.from);
     const b = agent(l.to);
     if (!a || !b) return;
-    const x1 = a.x + 8, y1 = a.y + 21, x2 = b.x + 8, y2 = b.y + 21;
+    const x1 = a.x, y1 = a.y + 4, x2 = b.x, y2 = b.y + 4;
     const len = Math.hypot(x2 - x1, y2 - y1);
     if (len < 8) return;
     const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
@@ -62,6 +62,23 @@ export class Floor {
     const tx = x2 - ux * 7, ty = y2 - uy * 7;
     this.g.fillStyle(color, alpha);
     this.g.fillTriangle(tx, ty, tx - ux * 4 - uy * 3, ty - uy * 4 + ux * 3, tx - ux * 4 + uy * 3, ty - uy * 4 - ux * 3);
+  }
+
+  /** 未紐づけの Claude が歩く広場：じゅうたんと、両端の植木 */
+  private drawLobby(): void {
+    const { x, y, width: w, height: h } = this.world.lobby;
+    const R = (dx: number, dy: number, rw: number, rh: number, col: string, a = 1) => fillRect(this.g, x + dx, y + dy, rw, rh, col, a);
+    R(0, 0, w, h, '#4a5284');
+    R(0, 0, w, 3, '#3a4170');
+    R(4, 22, w - 8, h - 26, '#5d67a3');
+    R(6, 24, w - 12, h - 30, '#6f7abb');
+    for (let dx = 14; dx < w - 16; dx += 16) R(dx, 24 + Math.floor((h - 30) / 2), 6, 1, '#8c97d6');
+    R(0, h, w, 2, '#000000', 0.18);
+    for (const dx of [4, w - 14]) {
+      R(dx + 2, 12, 6, 6, '#a8623f');
+      R(dx + 1, 6, 8, 6, '#3f9a5c');
+      R(dx + 3, 3, 4, 4, '#56b877');
+    }
   }
 
   /** 外壁と、部屋のあいだの廊下の床（市松模様） */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import type { Agent } from '../../game/objects/Agent';
 import type { OfficeScene } from '../../game/scenes/OfficeScene';
-import { furnitureRect, SEAT_OFFSET_X } from '../../game/world/officeLayout';
+import { FURNITURE_RECT } from '../../game/world/officeLayout';
 import { useApp, useWorld } from '../../app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '../../app/useOfficeScene';
 
@@ -35,6 +35,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
   const uiRef = useRef<HTMLDivElement>(null);
   const selRef = useRef<HTMLDivElement>(null);
+  const lobbyRef = useRef<HTMLDivElement>(null);
   const sbarV = useRef<HTMLDivElement>(null);
   const sbarVThumb = useRef<HTMLElement>(null);
   const sbarH = useRef<HTMLDivElement>(null);
@@ -93,9 +94,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
     scene.agents.forEach((a) => {
       const el = agentEls.get(a.id);
-      if (el) Object.assign(el.style, pct(a.x, a.y - 12));
+      if (el) Object.assign(el.style, pct(a.x, a.y - a.height - 1));
     });
-    // 選んでいる Claude の枠（Claude と机を囲む）
+    // 選んでいる Claude の枠
     const sel = selRef.current;
     const picked = selectedAgentId ? scene.agents.get(selectedAgentId) : undefined;
     if (sel) {
@@ -111,7 +112,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       el.style.visibility = z ? '' : 'hidden';
       if (z) Object.assign(el.style, pct(z.ox + 6, z.oy + 3));
     }
-    const [sx, sy, sw, sh] = furnitureRect('shelf', 0);
+    const { lobby } = scene.world;
+    if (lobbyRef.current) Object.assign(lobbyRef.current.style, pct(lobby.x + 18, lobby.y + 5));
+    const [sx, sy, sw, sh] = FURNITURE_RECT.shelf;
     for (const [id, el] of shelfEls) {
       const z = scene.zone(id);
       el.style.visibility = z ? '' : 'hidden';
@@ -261,6 +264,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             {z.dept.name}
           </div>
         ))}
+      {scene ? (
+        <div className="zlabel" style={{ '--zc': '#9aa3d0' } as CSSProperties} ref={lobbyRef}>
+          未紐づけ
+        </div>
+      ) : null}
       <div className="selbox" ref={selRef} hidden />
       {agents.map((a) => {
         const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;
@@ -298,8 +306,8 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   );
 }
 
-/** Claude と机を囲む範囲（オフィス全体の座標）。机の中心は Claude から SEAT_OFFSET_X だけずれている */
-const agentFrame = (a: Agent) => ({ x: a.x - SEAT_OFFSET_X - 22, y: a.y - 14, width: 44, height: 33 });
+/** Claude を囲む範囲（オフィス全体の座標） */
+const agentFrame = (a: Agent) => ({ x: a.x - 9, y: a.y - a.height - 3, width: 18, height: a.height + 8 });
 
 /** --u（1ドットあたりの px）を表示枠の幅と拡大率から決める */
 function updateUnit(scene: OfficeScene, wrap: HTMLElement): void {

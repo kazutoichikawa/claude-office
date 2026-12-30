@@ -30,6 +30,15 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
 - control を離すと、選んでいるセッションを Claude Desktop で開く。Esc を押すか、別のアプリに移ると、開かずにやめる。
 - 行をクリックしても開く。オフィスの画面を使っているときだけ効く（ダイアログや本棚を開いているあいだは効かない）。
 
+## 未紐づけ（Claude Desktop からの自動の同期）
+
+Claude Desktop の Code のセッションにメッセージを送ると、このアプリにいないセッションなら自動で足され、フロアの一番上の「未紐づけ」を歩き回る。
+
+- 押すとメニューが開き、「部署に入れる」でその部署の部屋へ移る。承認待ち・回答待ちのあいだは立ち止まる。
+- 名前は Claude Desktop のタイトル（まだ無ければ作業フォルダの名前）。手で名前を変えるまで、Desktop のタイトルに合わせ続ける。タイトルは Desktop がこの Mac に保存している記録（`~/Library/Application Support/Claude/claude-code-sessions`）から読む。公開された仕様ではないので、読めなければフォルダの名前のままになる。
+- 部署の Claude の「Claude Code と連携」で、未紐づけのセッションを選んでもよい（未紐づけの Claude は消え、その Claude に連携する）。
+- 足さないもの：ターミナルで始めたセッション、スケジュールのタスク、このアプリから削除したことのあるセッション（`dismissed_sessions`）、チャットと Cowork（フックが無い）。
+
 ## 枠の大きさ
 
 フロアの下と、フロアと右の一覧のあいだにあるつまみをドラッグすると、フロアの高さと一覧の幅を変えられる（矢印キーでも可）。ダブルクリックで元に戻る。大きさはブラウザ・アプリごとに覚える（localStorage）。
@@ -82,6 +91,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
+| PUT | `/api/sessions/:id/department` | 未紐づけのセッションを部署に入れる `{ departmentId }`。満席・すでに部署にいるなら 409 |
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
@@ -101,12 +111,12 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 
 | 状態 | 切り替えに使うイベント | 見た目 |
 | --- | --- | --- |
-| 処理中 | UserPromptSubmit / PreToolUse / PostToolUse | 部署の台本どおりに作業する（タイピング、本棚、ボードなど） |
-| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 右手を挙げて振る |
-| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ ゆっくり上下して、手をあごに当てる |
-| 待機中 | Stop / SessionStart | ☕ じっとしている |
+| 処理中 | UserPromptSubmit / PreToolUse / PostToolUse | 部屋を歩き回り、部署の台本に合わせて本棚・キャビネット・ホワイトボードの前へ行って使う |
+| 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 立ち止まって、ときどき跳ねる |
+| 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ 立ち止まって、ゆっくり上下する |
+| 待機中 | Stop / SessionStart | 💻 部屋を歩き回る |
 | セッション未作成 | セッションの URL がない（Claude Code とも未連携） | 赤い ❗ の吹き出しで、ぴょんと跳ねる |
-| Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 吹き出しなしでずっとタイピング |
+| Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 💬 の吹き出しで、部屋を歩き回る |
 
 - **Claude Code との連携**：Claude のメニュー（アバターか部署カードの Claude を押す）→「Claude Code と連携」で、直近にフックを送ってきた Claude Code のセッション（作業フォルダ・状態・時刻）から選ぶ。選んだセッションの `session_id` を `sessions.claude_code_session_id` に保存し、以降そのセッションのフックでこの Claude の見た目がリアルタイムに変わる。
   - フックが送る `session_id` はローカルの Claude Code のセッション ID で、claude.ai の URL（`/code/cshk_…`）には含まれないため、URL だけでは結びつけられない。
@@ -149,7 +159,7 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 ## フロー（部署内のセッションをつないでスキルを順に実行）
 
 部署カードの「⛓ フロー」で、部署のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
-フロアには、つながりを机の手前に点線の矢印で描く（実行中・承認待ちは黄色）。
+フロアには、つながりをClaude の足元に点線の矢印で描く（実行中・承認待ちは黄色）。
 
 | 工程の動かし方 | 対象のセッション | 動き |
 | --- | --- | --- |
@@ -176,8 +186,8 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 
 | 種類 | 判定 | 見た目 |
 | --- | --- | --- |
-| Claude Code | `url` が `https://claude.ai/code/…`・`claude://code/…`・`claude://resume…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン。机はデスクトップ PC |
-| Claude（チャット） | `url` が上記以外の claude.ai の URL（`/chat/…` など） | 装飾なし。机はノートパソコン |
+| Claude Code | `url` が `https://claude.ai/code/…`・`claude://code/…`・`claude://resume…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン |
+| Claude（チャット） | `url` が上記以外の claude.ai の URL（`/chat/…` など） | 装飾なし |
 | Cowork | `url` が `https://claude.ai/cowork/…` | 作業着（紺に黄色の反射ライン） |
 | 未紐づけ | `url` なし | 作成時に選んだ種類（`sessions.kind`）の見た目。種類が無ければ装飾なし |
 
@@ -191,7 +201,7 @@ departments（部署 = 画面の1部屋）
    │ 1
    │      sessions.department_id  NOT NULL / ON DELETE CASCADE
    │ *
-sessions（セッション = 席に座る Claude 1体）
+sessions（セッション = 部屋を歩く Claude 1体）
       title: Claude の名前（1〜20文字）
       color: Claude の体の色（作成時にランダム）
       url: 紐づく Claude（chat/cowork）セッションの URL（UNIQUE、未紐づけなら NULL）
@@ -224,12 +234,12 @@ product_costs（費用）・product_sales（売上実績）
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
 - 部署メニューの「セッションを増やす」で、名前を付けて Claude を追加する（体の色はランダム）。Claude のメニュー → 「名前を変更」で名前を変えられる。
-- Claude のメニュー → 「セッションを削除」で、確認のうえセッションを削除する（Claude と机も消える）。
+- Claude のメニュー → 「セッションを削除」で、確認のうえセッションを削除する（Claude も消える）。
   - Claude Desktop 側（chat / Cowork）のセッションは自動では削除できない（削除用のリンクがなく、claude.ai の削除にはログイン情報が必要なため）。紐づいていれば削除後に Claude Desktop でそのセッションを開くので、そこで手動で削除する。
 - Claude（部屋のアバター、または部署カードの Claude の一覧）を押すとメニュー → 「作業を確認する」で、その Claude に紐づいた chat/cowork のセッションを Claude Desktop で開く。
   - 未紐づけなら部署のプロジェクトを Claude Desktop で開き、アプリに URL の入力欄を出す。そこで始めたチャット（Cowork ならタスク）の URL を貼ると `sessions.url` に保存して開く。
   - 部署のプロジェクトも未紐づけなら、先にプロジェクトの紐づけ（上と同じ）をしてから、続けてセッションの紐づけに進む。
-- 部署カードの「＋ セッションを追加」で、空席に Claude が座る（1部署10席まで。満席ならボタンが押せなくなる）。
+- 部署カードの「＋ セッションを追加」で、部署の部屋に Claude が増える（1部署10席まで。満席ならボタンが押せなくなる）。
 - 部署カード一覧の最後の「＋ 部署を追加」で部署（部屋）を増やせる。縦2段で、空いている区画に左の列から上・下の順に入り、増えると右へ伸びる（部署カードも同じ順に並ぶ）。
 - 部署カードの左上の ⠿ をドラッグする（または ⠿ にフォーカスして ← → キー）と部署を並び替えられる。フロアの部屋も同じ順（左の列から上・下）に置き直す。
 - 部署カードの右上の × で、確認のうえ部署を削除する（座っている Claude とセッションも消える）。空いた区画には次に追加する部署が入る。Claude Desktop 側のプロジェクトやセッションは消えないので、必要なら Desktop で削除する。
@@ -278,12 +288,12 @@ src/
 │  └─ Director.ts             全 Claude を部署のシナリオで動かし続ける
 ├─ game/                      Phaser 側（キャンバス描画）
 │  ├─ createGame.ts           Phaser.Game 生成
-│  ├─ scenes/OfficeScene.ts   オフィス全体のシーン。addAgent / removeAgent で席に着く Claude を増減
-│  ├─ objects/Agent.ts        机の奥で手前を向いて座る Claude
+│  ├─ scenes/OfficeScene.ts   オフィス全体のシーン。addAgent / removeAgent で部屋を歩く Claude を増減
+│  ├─ objects/Agent.ts        部屋や広場を歩き回る Claude
 │  └─ world/
-│     ├─ officeLayout.ts      部署の col/row からオフィスの大きさ・部屋位置を計算。席・家具の座標
+│     ├─ officeLayout.ts      部署の col/row からオフィスの大きさ・部屋位置を計算。歩ける範囲・家具の座標
 │     ├─ Floor.ts             フロア：外壁・廊下を描き、部署の部屋を並べる
-│     ├─ DepartmentRoom.ts    部署の部屋1つ：家具・机の描画、使用中の家具のハイライト・点線
+│     ├─ DepartmentRoom.ts    部署の部屋1つ：家具の描画、使用中の家具のハイライト・点線
 │     ├─ paint.ts             ドット描画の共通ヘルパー
 │     └─ sprites.ts           Claude のドット配列
 └─ components/                DOM 側（React）
@@ -310,7 +320,7 @@ src/
 | やりたいこと | 触る場所 |
 | --- | --- |
 | 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` で配置）。オフィスの大きさは自動計算 |
-| セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。空席（各部屋10席）に座り、名札・カード件数も自動更新 |
+| セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。部屋（各部屋10席まで）を歩き、名札・カード件数も自動更新 |
 | クリックでセッションへジャンプ | `Session.url` を入れると、吹き出しを押したとき（`OverlayLayer.tsx`）に Claude Desktop で開く |
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |

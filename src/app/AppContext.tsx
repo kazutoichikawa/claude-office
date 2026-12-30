@@ -47,6 +47,9 @@ export function AppProvider(props: {
     const events = new EventSource('/api/events');
     const parse = <T,>(ev: Event) => JSON.parse((ev as MessageEvent<string>).data) as T;
     events.addEventListener('session-linked', (ev) => h.sessionLinked(parse<{ session: Session }>(ev).session));
+    events.addEventListener('session-added', (ev) => h.sessionAdded(parse<{ session: Session }>(ev).session));
+    events.addEventListener('session-updated', (ev) => h.sessionUpdated(parse<{ session: Session }>(ev).session));
+    events.addEventListener('session-removed', (ev) => h.sessionRemoved(parse<{ sessionId: string }>(ev).sessionId));
     events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
     events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
     return () => events.close();

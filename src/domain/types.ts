@@ -1,5 +1,5 @@
 /** インタラクトできる家具 */
-export type FurnitureKey = 'shelf' | 'cab' | 'board' | 'desk';
+export type FurnitureKey = 'shelf' | 'cab' | 'board';
 
 /** 1ステップで Claude がする行動 */
 export type ActKind = 'in' | 'think' | 'read' | 'file' | 'type' | 'error' | 'check' | 'out';
@@ -52,7 +52,10 @@ export interface Session {
   title: string;
   /** Claude の体の色 */
   color: string;
-  departmentId: string;
+  /** 部署。null は未紐づけ（Claude Desktop で始めた Code のセッションを自動で足したもの） */
+  departmentId: string | null;
+  /** 名前を Claude Desktop のタイトルに合わせ続けている（手で名前を変えるまで） */
+  autoTitle?: boolean;
   status: SessionStatus;
   /** 紐づく Claude（chat/cowork）のセッションの URL（https://claude.ai/…）。「作業を確認する」で開く */
   url?: string;

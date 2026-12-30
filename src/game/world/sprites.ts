@@ -3,10 +3,10 @@ export const K = '#141824';
 
 const BODY = ['...kPPPPk...', '..kPPPPPPk..', '..kPPPPPPk..', '..kPPPPPPk..'];
 
-/** 正面を向いた頭（Claude は机で手前を向いて座る） */
+/** 正面を向いた頭 */
 const HEAD = ['...kkkkkk...', '..kppppppk..', '.kppppppppk.', '.kpwwppwwpk.', '.kpwkppwkpk.', '.kppppppppk.', '..kppppppk..'];
 
-/** 色を暗くする（胴体・腕の影色に使う） */
+/** 色を暗くする（胴体の影色に使う） */
 export function shade(hex: string, f = 0.65): string {
   const n = parseInt(hex.slice(1), 16);
   const c = (v: number) => Math.round(v * f).toString(16).padStart(2, '0');
@@ -16,14 +16,10 @@ export function shade(hex: string, f = 0.65): string {
 /** Claude の体の色から、ドット絵のパレット（頭=色、胴体=暗い色）を作る */
 export const botPalette = (color: string): Record<string, string> => ({ ...OUTFIT_PAL, k: K, p: color, P: shade(color), w: '#ffffff' });
 
-/** 腕（暗い色）と手（体の色）の色 */
-export const armColor = (color: string) => parseInt(shade(color).slice(1), 16);
-export const handColor = (color: string) => parseInt(color.slice(1), 16);
-
 export const SPRITE_W = 12;
 
 /**
- * 服装。plain=そのまま / code=サングラス＋ヘッドホン（Claude Code）/ work=作業着（Cowork）/ robot=ロボット（スケジュールのタスク）
+ * 服装。plain=そのまま / code=サングラス＋ヘッドホン（Claude Code）/ work=作業着（Cowork）/ robot=Claude 型のロボット（スケジュールのタスク）
  */
 export type Outfit = 'plain' | 'code' | 'work' | 'robot';
 
@@ -41,19 +37,21 @@ const HEAD_CODE = [
 /** 作業着の胴体。u=作業着 y=反射ライン */
 const BODY_WORK = ['...kuuuuk...', '..kuuuuuuk..', '..kyyyyyyk..', '..kuuuuuuk..'];
 
-/** ロボットの頭（正面）。a=アンテナの灯 m=金属 v=目の光 M=暗い金属（口のグリル） */
+/** ロボットの頭（正面）。Claude の丸い顔と目のまま、アンテナ（a=灯 m=金属）と耳のボルト（M=暗い金属）を付ける */
 const HEAD_ROBOT = [
-  '.....a......',
-  '.....k......',
-  '..kkkkkkkk..',
-  '.kmmmmmmmmk.',
-  '.kmvvmmvvmk.',
-  '.kmmMMMMmmk.',
-  '..kkkkkkkk..',
+  '.....aa.....',
+  '.....mm.....',
+  '...kkkkkk...',
+  '..kppppppk..',
+  '.kppppppppk.',
+  'MkpwwppwwpkM',
+  'MkpwkppwkpkM',
+  '.kppppppppk.',
+  '..kppppppk..',
 ];
 
-/** ロボットの胴体（胸のランプは体の色） */
-const BODY_ROBOT = ['...kMMMMk...', '..kmmmmmmk..', '..kmpMMpmk..', '..kmmmmmmk..'];
+/** ロボットの胴体（金属。胸に灯） */
+const BODY_ROBOT = ['...kmmmmk...', '..kmmmmmmk..', '..kmmaammk..', '..kMMMMMMk..'];
 
 /** 装飾の色 */
 const OUTFIT_PAL: Record<string, string> = {
@@ -65,14 +63,7 @@ const OUTFIT_PAL: Record<string, string> = {
   a: '#ff5d5d',
   m: '#b8c2d6',
   M: '#7d879c',
-  v: '#6ff3ff',
 };
-/** 作業着の腕の色 */
-export const WORK_ARM = 0x3d5a80;
-/** ロボットの腕・手の色 */
-export const ROBOT_ARM = 0x7d879c;
-export const ROBOT_HAND = 0xb8c2d6;
-
 const HEADS: Record<Outfit, string[]> = { plain: HEAD, code: HEAD_CODE, work: HEAD, robot: HEAD_ROBOT };
 const BODIES: Record<Outfit, string[]> = { plain: BODY, code: BODY, work: BODY_WORK, robot: BODY_ROBOT };
 

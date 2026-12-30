@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import type { NewSessionKind, ScenarioStep, SessionStatus } from '../../src/domain/types';
 import type { FlowRunStatus, FlowTrigger } from '../../src/domain/flow';
 import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../src/domain/rules';
@@ -42,7 +42,10 @@ export const sessions = pgTable(
     title: text('title').notNull(),
     /** Claude の体の色（作成時にランダムで決める） */
     color: text('color').notNull(),
-    departmentId: text('department_id').notNull(),
+    /** 部署。null は未紐づけ（Claude Desktop で始めた Code のセッションを自動で足したもの。フロアの広場を歩く） */
+    departmentId: text('department_id'),
+    /** 名前を Claude Desktop のタイトルに合わせ続ける（自動で足したもの。手で名前を変えたら false） */
+    autoTitle: boolean('auto_title').notNull().default(false),
     /** セッションの状態（Claude Code のフックで更新）。idle=待機中 / processing=処理中 / awaiting_approval=承認待ち / awaiting_input=回答待ち */
     status: text('status').$type<SessionStatus>().notNull().default('idle'),
     /** 紐づく Claude（chat/cowork）のセッションの URL（https://claude.ai/…）。未紐づけなら null */
@@ -73,6 +76,12 @@ export const sessions = pgTable(
     check('sessions_status_check', sql`${t.status} IN ('idle', 'processing', 'awaiting_approval', 'awaiting_input')`),
   ],
 );
+
+/** 削除したセッションの Claude Code / Claude Desktop 側の ID。自動で足し直さないために覚えておく */
+export const dismissedSessions = pgTable('dismissed_sessions', {
+  id: text('id').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const scenarios = pgTable('scenarios', {
   id: text('id').primaryKey(),

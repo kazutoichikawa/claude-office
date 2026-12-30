@@ -9,7 +9,8 @@ import { useUntilClosed } from './Modal';
 export interface AgentInfo {
   id: string;
   name: string;
-  zoneId: string;
+  /** 部署。null は未紐づけ（広場を歩いている） */
+  zoneId: string | null;
   session?: Session;
 }
 

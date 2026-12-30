@@ -23,6 +23,8 @@ export interface Actions {
   deleteSession(agentId: string): Promise<Result>;
   linkSession(agentId: string, url: string, open?: boolean): Promise<Result>;
   linkClaudeCode(agentId: string, claudeCodeSessionId: string | null): Promise<Result>;
+  /** 未紐づけの Claude を部署に入れる */
+  assignDepartment(agentId: string, zoneId: string): Promise<Result>;
   claudeCodeCandidates(): Promise<HookCandidate[]>;
   suggestName(zoneId: string): string;
   // プロダクト
@@ -211,6 +213,19 @@ export function makeActions(
         return failure(e, '連携できませんでした');
       }
     },
+    assignDepartment: async (agentId, zoneId) => {
+      const session = sessionOfAgent(agentId);
+      if (!session) return noSession;
+      try {
+        const updated = await source.assignDepartment(session.id, zoneId);
+        dispatch({ type: 'sessions/upsert', session: updated });
+        const dept = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
+        toast(`「${updated.title}」を「${dept}」に入れました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '部署に入れられませんでした');
+      }
+    },
     claudeCodeCandidates: () => source.getClaudeCodeCandidates(),
     suggestName: (zoneId) => {
       const names = new Set(getState().sessions.filter((s) => s.departmentId === zoneId).map((s) => s.title));
@@ -323,6 +338,20 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
       if (!getState().sessions.some((s) => s.id === session.id)) return;
       dispatch({ type: 'sessions/upsert', session });
       toast(`「${session.title}」が Claude Code のセッションに紐づきました`);
+    },
+    /** Claude Desktop で始めた Code のセッションが、未紐づけとして足された */
+    sessionAdded(session: Session): void {
+      const known = getState().sessions.some((s) => s.id === session.id);
+      dispatch({ type: 'sessions/upsert', session });
+      if (!known) toast(`Claude Desktop の「${session.title}」がやってきました`);
+    },
+    /** 名前・部署が変わった */
+    sessionUpdated(session: Session): void {
+      if (getState().sessions.some((s) => s.id === session.id)) dispatch({ type: 'sessions/upsert', session });
+    },
+    /** 部署の Claude に連携されて、未紐づけから外れた */
+    sessionRemoved(sessionId: string): void {
+      dispatch({ type: 'sessions/remove', id: sessionId });
     },
     /** フックで変わったセッションの状態 */
     sessionStatus(d: { sessionId: string; status: Session['status']; claudeDesktopSessionId?: string }): void {

@@ -80,7 +80,7 @@ export class FlowRunner {
   private async prepareApproval(job: Job): Promise<void> {
     const session = await repo.getSession(job.sessionId);
     const step = await repo.getFlowStep(job.sessionId);
-    if (!session || !step) return;
+    if (!session?.departmentId || !step) return;
     const dept = (await repo.listDepartments()).find((d) => d.id === session.departmentId);
     const { rel, abs } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);
     const prompt = buildStepPrompt(step.skill, step.args, job.prevResult, this.webhookUrl(step.webhookToken));
@@ -126,7 +126,7 @@ export class FlowRunner {
       return 'ok';
     }
     const session = await repo.getSession(step.sessionId);
-    if (!session) return 'not-found';
+    if (!session?.departmentId) return 'not-found';
     const dept = (await repo.listDepartments()).find((d) => d.id === session.departmentId);
     const { rel } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);
     const run = await repo.createFlowRun({
@@ -194,7 +194,7 @@ export class FlowRunner {
   private async execute(job: Job): Promise<void> {
     const session = await repo.getSession(job.sessionId);
     const step = await repo.getFlowStep(job.sessionId);
-    if (!session || !step) return; // 工程が消えた
+    if (!session?.departmentId || !step) return; // 工程が消えた
     const dept = (await repo.listDepartments()).find((d) => d.id === session.departmentId);
     const prompt = buildStepPrompt(step.skill, step.args, job.prevResult);
     const { rel, abs } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);
@@ -333,7 +333,7 @@ export class FlowRunner {
     const step = await repo.getFlowStep(sessionId);
     if (!step || step.skill !== turn.skill) return;
     const session = await repo.getSession(sessionId);
-    if (!session) return;
+    if (!session?.departmentId) return;
     const dept = (await repo.listDepartments()).find((d) => d.id === session.departmentId);
     const text = await readTranscriptReply(h.transcript_path);
     const { rel, abs } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);

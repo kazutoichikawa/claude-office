@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { Agent } from '../objects/Agent';
+import { Agent, type AgentOptions } from '../objects/Agent';
 import { Floor, type FlowLink } from '../world/Floor';
-import { MAX_SEATS, SEAT_OFFSET_X, SEAT_Y, SEATS, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
+import { LOBBY_ID, lobbyWalk, roomWalk, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
+import { SEATS_PER_DEPARTMENT } from '../../domain/rules';
 import type { SessionKind } from '../../domain/sessionState';
 import { bus } from '../../core/EventBus';
 
@@ -22,7 +23,7 @@ export interface SeatRequest {
 
 /**
  * オフィス全体（複数部署の部屋）を表示するシーン。
- * Claude は addAgent で空いている席に追加、removeAgent で退席させる。
+ * Claude は addAgent で部署の部屋に入れ、removeAgent で外す。
  */
 export class OfficeScene extends Phaser.Scene {
   static readonly KEY = 'office';
@@ -66,20 +67,19 @@ export class OfficeScene extends Phaser.Scene {
 
   /**
    * 部署の追加・削除のあと、オフィスをその場で組み直す（ページの読み込み直しはしない）。
-   * 残る部署の Claude は同じ席のまま新しい部屋の位置へ移し、無くなった部署の Claude は退席させる。
+   * 残る部署の Claude は部屋の中の位置を保って移し、無くなった部署の Claude は退席させる。
    */
   setWorld(world: WorldLayout): void {
     this.world = world;
     this.floor.setWorld(world);
     for (const a of [...this.agents.values()]) {
-      const z = this.zone(a.zoneId);
-      if (!z) {
-        this.removeAgent(a.id);
+      if (a.zoneId === LOBBY_ID) {
+        a.setWalkArea(lobbyWalk(world.lobby));
         continue;
       }
-      const st = SEATS[a.seat];
-      a.x = z.ox + st.x + SEAT_OFFSET_X;
-      a.y = z.oy + SEAT_Y + st.dy;
+      const z = this.zone(a.zoneId);
+      if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy });
+      else this.removeAgent(a.id);
     }
     this.fitView();
   }
@@ -193,17 +193,24 @@ export class OfficeScene extends Phaser.Scene {
     return [...this.agents.values()].filter((a) => a.zoneId === zoneId);
   }
 
-  /** 部署の空いている席に Claude を座らせる。満席なら null */
+  /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋ではなく広場を歩かせる */
   addAgent(req: SeatRequest): Agent | null {
+    if (req.zoneId === LOBBY_ID) return this.place({ ...req, seat: this.agentsIn(LOBBY_ID).length, walkArea: lobbyWalk(this.world.lobby) });
     const z = this.zone(req.zoneId);
     if (!z) return null;
+    // 席番号は、一覧での並び順と部署の定員のために持つ
     const taken = new Set(this.agentsIn(req.zoneId).map((a) => a.seat));
-    const seat = [...Array(MAX_SEATS).keys()].find((s) => !taken.has(s));
+    const seat = [...Array(SEATS_PER_DEPARTMENT).keys()].find((s) => !taken.has(s));
     if (seat === undefined) return null;
-    this.removeAgent(req.id);
-    const st = SEATS[seat];
-    this.ensureBotTextures(req.color);
-    const agent = new Agent(this, { ...req, seat, x: z.ox + st.x + SEAT_OFFSET_X, y: z.oy + SEAT_Y + st.dy });
+    return this.place({ ...req, seat, walkArea: roomWalk(z), room: { x: z.ox, y: z.oy } });
+  }
+
+  private place(req: Omit<AgentOptions, 'x' | 'y'>): Agent {
+    const area = req.walkArea;
+    const opts = { ...req, x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
+    this.removeAgent(opts.id);
+    this.ensureBotTextures(opts.color);
+    const agent = new Agent(this, opts);
     agent.onClick((a) => bus.emit('agent:click', { agentId: a.id, sessionId: a.sessionId }));
     this.agents.set(agent.id, agent);
     bus.emit('agent:added', { agentId: agent.id, zoneId: agent.zoneId });
@@ -221,11 +228,11 @@ export class OfficeScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、チャット=ノートパソコン、Cowork=作業着、スケジュールのタスク=ロボット */
+  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット */
   setAgentKind(agent: Agent, kind: SessionKind): void {
     const outfit: Outfit = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
     this.ensureBotTextures(agent.color, outfit);
-    agent.setLook(outfit, kind === 'chat' ? 'laptop' : 'desktop');
+    agent.setLook(outfit);
   }
 
   removeAgent(id: string): void {

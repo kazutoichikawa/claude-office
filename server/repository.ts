@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, max, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { cellOf } from '../src/domain/rules';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus } from '../src/domain/types';
 import { db } from './db/client';
-import { departments, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from './db/schema';
+import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions } from './db/schema';
 import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '../src/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
@@ -40,8 +40,11 @@ export async function createDepartment(input: {
 
 /** 部署を削除する（その部署のセッションも消える：ON DELETE CASCADE）。無ければ false */
 export async function deleteDepartment(id: string): Promise<boolean> {
-  const rows = await db.delete(departments).where(eq(departments.id, id)).returning({ id: departments.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    await dismiss(tx, await tx.select().from(sessions).where(eq(sessions.departmentId, id)));
+    const rows = await tx.delete(departments).where(eq(departments.id, id)).returning({ id: departments.id });
+    return rows.length > 0;
+  });
 }
 
 /**
@@ -68,6 +71,7 @@ export async function renameDepartment(id: string, name: string): Promise<Depart
 const toSession = (r: typeof sessions.$inferSelect): Session => ({
   id: r.id, title: r.title, color: r.color, departmentId: r.departmentId, status: r.status, ...(r.url ? { url: r.url } : {}),
   claudeCodeConnected: r.lastHookAt !== null,
+  ...(r.autoTitle ? { autoTitle: true } : {}),
   ...(r.claudeCodeSessionId ? { claudeCodeSessionId: r.claudeCodeSessionId } : {}),
   ...(r.claudeDesktopSessionId ? { claudeDesktopSessionId: r.claudeDesktopSessionId } : {}),
   ...(r.kind ? { kind: r.kind } : {}),
@@ -143,8 +147,72 @@ export async function findSessionByUrl(url: string): Promise<Session | null> {
 
 /** Claude の名前を変える。無ければ null */
 export async function renameSession(id: string, title: string): Promise<Session | null> {
-  const [row] = await db.update(sessions).set({ title }).where(eq(sessions.id, id)).returning();
+  const [row] = await db.update(sessions).set({ title, autoTitle: false }).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
+}
+
+// ---------- 未紐づけ（Claude Desktop で始めた Code のセッションの自動登録） ----------
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** 削除するセッションの ID を覚え、次のフックで自動登録し直さないようにする */
+async function dismiss(tx: Tx, rows: (typeof sessions.$inferSelect)[]): Promise<void> {
+  const ids = rows.flatMap((r) => [r.claudeCodeSessionId, r.claudeDesktopSessionId]).filter((v) => v !== null);
+  if (ids.length) await tx.insert(dismissedSessions).values(ids.map((id) => ({ id }))).onConflictDoNothing();
+}
+
+/** 削除済みのセッションか（Claude Code・Claude Desktop どちらかの ID で） */
+export async function isDismissed(ids: string[]): Promise<boolean> {
+  const rows = await db.select({ id: dismissedSessions.id }).from(dismissedSessions).where(inArray(dismissedSessions.id, ids));
+  return rows.length > 0;
+}
+
+/** 部署の無いセッションとして登録する。同時に届いたフックで登録済みなら null */
+export async function registerUnassignedSession(input: {
+  title: string; color: string; status: SessionStatus; url: string | null;
+  claudeCodeSessionId: string; claudeDesktopSessionId: string; claudeCodeCwd: string | null;
+}): Promise<Session | null> {
+  const [row] = await db
+    .insert(sessions)
+    .values({ ...input, departmentId: null, autoTitle: true, kind: 'code', lastHookAt: new Date() })
+    .onConflictDoNothing()
+    .returning();
+  return row ? toSession(row) : null;
+}
+
+export async function findSessionByDesktopSessionId(claudeDesktopSessionId: string): Promise<Session | null> {
+  const [row] = await db.select().from(sessions).where(eq(sessions.claudeDesktopSessionId, claudeDesktopSessionId));
+  return row ? toSession(row) : null;
+}
+
+/** Desktop のセッションの中で Claude Code の ID が変わった（/clear など）ときに、新しい ID へ付け替える */
+export async function replaceClaudeCodeSessionId(id: string, claudeCodeSessionId: string): Promise<void> {
+  await db.update(sessions).set({ claudeCodeSessionId }).where(eq(sessions.id, id));
+}
+
+/** 自動の名前を Claude Desktop のタイトルに合わせる。変わらなかった（手で名前を変えていた）なら null */
+export async function syncAutoTitle(id: string, title: string): Promise<Session | null> {
+  const [row] = await db
+    .update(sessions)
+    .set({ title })
+    .where(and(eq(sessions.id, id), eq(sessions.autoTitle, true), ne(sessions.title, title)))
+    .returning();
+  return row ? toSession(row) : null;
+}
+
+/** 未紐づけのセッションを部署に入れる。すでに部署にいる・無いなら null */
+export async function assignDepartment(id: string, departmentId: string): Promise<Session | null> {
+  const [row] = await db
+    .update(sessions)
+    .set({ departmentId })
+    .where(and(eq(sessions.id, id), isNull(sessions.departmentId)))
+    .returning();
+  return row ? toSession(row) : null;
+}
+
+/** 未紐づけのセッションの記録を外す（部署の Claude が代わりに連携するとき。削除済みとしては覚えない） */
+export async function removeUnassignedSession(id: string): Promise<void> {
+  await db.delete(sessions).where(and(eq(sessions.id, id), isNull(sessions.departmentId)));
 }
 
 export async function getSession(id: string): Promise<Session | null> {
@@ -190,8 +258,11 @@ export async function setSessionStatus(id: string, status: SessionStatus, claude
 }
 
 export async function deleteSession(id: string): Promise<boolean> {
-  const rows = await db.delete(sessions).where(eq(sessions.id, id)).returning({ id: sessions.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx.delete(sessions).where(eq(sessions.id, id)).returning();
+    await dismiss(tx, rows);
+    return rows.length > 0;
+  });
 }
 
 export async function listScenarios(): Promise<Scenario[]> {

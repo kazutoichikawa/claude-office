@@ -1,17 +1,26 @@
 import Phaser from 'phaser';
-import { armColor, botTexKey, handColor, ROBOT_ARM, ROBOT_HAND, WORK_ARM, type Outfit } from '../world/sprites';
-import { createAgentFx, type AgentFx } from '../world/officeLayout';
+import { botTexKey, type Outfit } from '../world/sprites';
+import { createAgentFx, FURNITURE_RECT, type AgentFx, type Box } from '../world/officeLayout';
 
 /**
- * 仕草。typing=キーボードを叩く / raise=手を挙げて振る（承認待ち）/ ponder=ゆっくり首をかしげる（回答待ち）
- * / still=じっとしている（待機中）/ hop=ぴょんと跳ねる（セッション未作成）
+ * 仕草。still=歩き回る / raise=立ち止まって跳ねる（承認待ち）/ ponder=立ち止まってゆっくり上下（回答待ち）
+ * / hop=歩き回り、休むたびに跳ねる（セッション未作成）
  */
-export type Pose = 'still' | 'typing' | 'raise' | 'ponder' | 'hop';
+export type Pose = 'still' | 'raise' | 'ponder' | 'hop';
 
 /** hop：1.4 秒ごとに 0.36 秒かけて 4 ドット跳ぶ */
 const HOP_EVERY = 1400;
 const HOP_DUR = 360;
 const HOP_HEIGHT = 4;
+
+/** 歩く速さ（ドット/秒）。家具を使いに行くときは急ぐ */
+const WALK_SPEED = 11;
+const HURRY_SPEED = 45;
+/** 着いてから立ち止まる長さ（ミリ秒） */
+const REST_MIN = 800;
+const REST_MAX = 3200;
+/** 足の色 */
+const FOOT = 0x141824;
 
 export interface AgentOptions {
   id: string;
@@ -24,11 +33,15 @@ export interface AgentOptions {
   x: number;
   y: number;
   sessionId?: string;
+  /** 歩き回る範囲（部署の部屋か、未紐づけの広場） */
+  walkArea: Box;
+  /** 部署の部屋の左上（家具の位置の基準）。広場なら無し */
+  room?: { x: number; y: number };
 }
 
 /**
- * 席に座って働く Claude。(x, y) は胴体の下端。
- * 机の奥で手前を向いて座り（下半身は机の陰）、タイピング中は体と手が揺れる。
+ * 部署の部屋（未紐づけなら広場）を歩き回る Claude。(x, y) は胴体の下端。
+ * 作業の台本で家具を使うあいだは、その家具の前まで行って立つ。
  */
 export class Agent {
   readonly id: string;
@@ -42,20 +55,19 @@ export class Agent {
 
   x: number;
   y: number;
-  /** シナリオ（作業の台本）が動かすタイピング */
-  typing = false;
-  /** 状態に応じた仕草（typing 中はタイピングが優先） */
+  /** 状態に応じた仕草 */
   pose: Pose = 'still';
   /** 服装（セッションの種類で変わる） */
   outfit: Outfit = 'plain';
-  /** 机の PC（チャットのセッションならノートパソコン） */
-  device: 'desktop' | 'laptop' = 'desktop';
+  private walkArea: Box;
+  private room?: { x: number; y: number };
+  private target: { x: number; y: number } | null = null;
+  private restUntil = 0;
+  private lastNow = 0;
 
   private body: Phaser.GameObjects.Image;
-  private armL: Phaser.GameObjects.Rectangle;
-  private armR: Phaser.GameObjects.Rectangle;
-  private handL: Phaser.GameObjects.Rectangle;
-  private handR: Phaser.GameObjects.Rectangle;
+  /** 腰と、左右の足 */
+  private feet: Phaser.GameObjects.Rectangle[];
 
   constructor(scene: Phaser.Scene, opts: AgentOptions) {
     this.id = opts.id;
@@ -66,26 +78,23 @@ export class Agent {
     this.sessionId = opts.sessionId;
     this.x = opts.x;
     this.y = opts.y;
+    this.walkArea = opts.walkArea;
+    this.room = opts.room;
 
     this.body = scene.add.image(0, 0, botTexKey(this.color)).setOrigin(0, 0);
-    this.armL = scene.add.rectangle(0, 0, 1, 4, armColor(this.color)).setOrigin(0, 0);
-    this.armR = scene.add.rectangle(0, 0, 1, 4, armColor(this.color)).setOrigin(0, 0);
-    this.handL = scene.add.rectangle(0, 0, 2, 2, handColor(this.color)).setOrigin(0, 0);
-    this.handR = scene.add.rectangle(0, 0, 2, 2, handColor(this.color)).setOrigin(0, 0);
     this.body.setInteractive({ useHandCursor: true });
+    this.feet = [6, 2, 2].map((w) => scene.add.rectangle(0, 0, w, 1, FOOT).setOrigin(0, 0));
   }
 
-  /** 服装と PC を変える（服装のテクスチャはシーンが用意しておく） */
-  setLook(outfit: Outfit, device: 'desktop' | 'laptop'): void {
+  /** 胴体の下端から頭のてっぺんまでの高さ（ロボットはアンテナの分だけ高い） */
+  get height(): number {
+    return this.body.height;
+  }
+
+  /** 服装を変える（服装のテクスチャはシーンが用意しておく） */
+  setLook(outfit: Outfit): void {
     this.outfit = outfit;
-    this.device = device;
     this.body.setTexture(botTexKey(this.color, outfit));
-    const arm = outfit === 'work' ? WORK_ARM : outfit === 'robot' ? ROBOT_ARM : armColor(this.color);
-    const hand = outfit === 'robot' ? ROBOT_HAND : handColor(this.color);
-    this.armL.setFillStyle(arm);
-    this.armR.setFillStyle(arm);
-    this.handL.setFillStyle(hand);
-    this.handR.setFillStyle(hand);
   }
 
   onClick(fn: (agent: Agent) => void): void {
@@ -94,59 +103,76 @@ export class Agent {
 
   resetFx(): void {
     Object.assign(this.fx, createAgentFx());
-    this.typing = false;
   }
 
+  /** 使っている家具の前（無ければ null） */
+  private furnitureSpot(): { x: number; y: number } | null {
+    const key = this.fx.highlight;
+    if (!key || !this.room) return null;
+    const [x, , w] = FURNITURE_RECT[key];
+    return { x: this.room.x + x + w / 2, y: this.walkArea.y };
+  }
+
+  /** 行き先を決めて進み、着いたら少し休む。承認待ち・回答待ちのあいだは立ち止まる */
   update(now: number): void {
-    const ph = Math.floor(now / 180) % 2;
-    const pose: Pose = this.typing ? 'typing' : this.pose;
-    const x0 = Math.round(this.x);
-    const y0 = Math.round(this.y);
-    let bodyDy = 0;
-    // 机の上の手（左右）。仕草で位置を変える
-    let lh: [number, number] = [x0 - 5, y0 + 4];
-    let rh: [number, number] = [x0 + 3, y0 + 4];
-    let ra: [number, number] = [x0 + 4, y0];
-    switch (pose) {
-      case 'typing':
-        bodyDy = ph;
-        lh = [x0 - 5, y0 + 4 + ph];
-        rh = [x0 + 3, y0 + 4 + (1 - ph)];
-        break;
-      case 'raise': {
-        // 右手を挙げて左右に振る
-        const wave = Math.floor(now / 250) % 2;
-        ra = [x0 + 6, y0 - 9];
-        rh = [x0 + 6 + wave, y0 - 12];
-        break;
-      }
-      case 'ponder':
-        // ゆっくり上下（考え中）。右手はあごに
-        bodyDy = Math.floor(now / 600) % 2;
-        rh = [x0 + 3, y0 - 2];
-        break;
-      case 'hop': {
-        // ぴょんと跳ねる（席ごとに少しずらす）。腕と手も一緒に上がる
-        const t = (now + this.seat * 170) % HOP_EVERY;
-        bodyDy = t < HOP_DUR ? Math.round(Math.sin((t / HOP_DUR) * Math.PI) * HOP_HEIGHT) : 0;
-        break;
-      }
-      case 'still':
-        break;
+    // 画面が隠れていたあとに一気に進まないよう、1回に進む時間を抑える
+    const dt = Math.min(100, now - (this.lastNow || now)) / 1000;
+    this.lastNow = now;
+    const spot = this.furnitureSpot();
+    if (this.pose === 'raise' || this.pose === 'ponder') this.target = null;
+    else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
+    else if (!this.target && now >= this.restUntil) {
+      const area = this.walkArea;
+      this.target = { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
     }
-    // hop は腕と手も体と一緒に動かす
-    const lift = pose === 'hop' ? bodyDy : 0;
-    this.body.setPosition(x0 - 6, y0 - 11 - bodyDy);
-    this.armL.setPosition(x0 - 5, y0 - lift);
-    this.armR.setPosition(ra[0], ra[1] - lift);
-    this.handL.setPosition(lh[0], lh[1] - lift);
-    this.handR.setPosition(rh[0], rh[1] - lift);
-    const depth = 100 + this.y;
-    for (const o of this.parts()) o.setDepth(depth);
+    let lift = 0;
+    let step = -1;
+    if (this.target) {
+      const dx = this.target.x - this.x;
+      const dy = this.target.y - this.y;
+      const len = Math.hypot(dx, dy);
+      const move = (spot ? HURRY_SPEED : WALK_SPEED) * dt;
+      if (Math.abs(dx) > 1) this.body.setFlipX(dx < 0); // 元の絵は右を見ている
+      if (len <= move) {
+        this.x = this.target.x;
+        this.y = this.target.y;
+        this.target = null;
+        this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
+      } else {
+        this.x += (dx / len) * move;
+        this.y += (dy / len) * move;
+        step = Math.floor(now / (spot ? 90 : 170)) % 2;
+        lift = step;
+      }
+    } else if (this.pose === 'raise' || this.pose === 'hop') {
+      const t = (now + this.seat * 170) % HOP_EVERY;
+      lift = t < HOP_DUR ? Math.round(Math.sin((t / HOP_DUR) * Math.PI) * HOP_HEIGHT) : 0;
+    } else if (this.pose === 'ponder') lift = Math.floor(now / 600) % 2;
+
+    const x0 = Math.round(this.x);
+    const y0 = Math.round(this.y) - lift;
+    this.body.setPosition(x0 - 6, y0 - this.height);
+    const [hip, footL, footR] = this.feet;
+    hip.setPosition(x0 - 3, y0);
+    // 歩いているあいだは片足ずつ上げる
+    footL.setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
+    footR.setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
+    for (const o of this.parts()) o.setDepth(100 + this.y);
+  }
+
+  /** 部屋が動いた・広さが変わった（部署の増減や並び替え）→ 部屋の中の位置を保って移し、範囲に収める */
+  setWalkArea(area: Box, room?: { x: number; y: number }): void {
+    const x = this.x + area.x - this.walkArea.x;
+    const y = this.y + area.y - this.walkArea.y;
+    this.walkArea = area;
+    this.room = room;
+    this.target = null;
+    this.x = Math.min(Math.max(x, area.x), area.x + area.width);
+    this.y = Math.min(Math.max(y, area.y), area.y + area.height);
   }
 
   private parts() {
-    return [this.body, this.armL, this.armR, this.handL, this.handR];
+    return [this.body, ...this.feet];
   }
 
   destroy(): void {

@@ -1,58 +1,26 @@
 import type { ActKind, Department, FurnitureKey } from '../../domain/types';
-import { SEATS_PER_DEPARTMENT } from '../../domain/rules';
 
 /** 外壁 / 部屋の幅・高さ / 廊下の幅 */
 export const M = 8;
 export const RW = 184;
 export const RH = 188;
 export const GAP = 16;
-
-/** 1つの席：机の中心 X と、前列からの縦のずれ（部屋内座標） */
-export interface Seat {
-  x: number;
-  dy: number;
-}
-
-/** 列ごとの縦のずれ（前列・中列・後列） */
-const ROW_DY = [0, 40, 80];
-/** 1列4席の机の中心 X。中央寄りから埋まる順 */
-const COL_X = [70, 114, 26, 158];
-
-/** 1部屋の席。1列4席 × 3列（4・4・2席）。1人目は前列の中央寄りに座り、前の列から順に埋まる */
-export const SEATS: Seat[] = [
-  ...COL_X.map((x) => ({ x, dy: ROW_DY[0] })),
-  ...COL_X.map((x) => ({ x, dy: ROW_DY[1] })),
-  { x: 70, dy: ROW_DY[2] },
-  { x: 114, dy: ROW_DY[2] },
-];
-export const MAX_SEATS = SEATS.length;
-if (MAX_SEATS !== SEATS_PER_DEPARTMENT) {
-  throw new Error(`席の数（${MAX_SEATS}）と部署の上限（${SEATS_PER_DEPARTMENT}）が一致しません`);
-}
-
-/** 前列の Claude の胴体の下端 Y。机の奥で手前を向いて座り、机の左半分に着く */
-export const SEAT_Y = 65;
-/** 机の中心から Claude の位置までのずれ */
-export const SEAT_OFFSET_X = -8;
+/** 部屋の並びの上にある広場（未紐づけの Claude が歩く）の高さ */
+export const LOBBY_H = 64;
+/** 広場にいる Claude の zoneId（部署の ID とは重ならない） */
+export const LOBBY_ID = '__lobby__';
 
 export type Rect = [number, number, number, number];
 
-const FURNITURE_RECT: Record<Exclude<FurnitureKey, 'desk'>, Rect> = {
+/** 家具の範囲（部屋内座標） */
+export const FURNITURE_RECT: Record<FurnitureKey, Rect> = {
   shelf: [8, 12, 40, 22],
   board: [104, 11, 46, 23],
   cab: [154, 12, 24, 28],
 };
 
-/** 行動 → 使う家具 */
-export const ACT_FURNITURE: Partial<Record<ActKind, FurnitureKey>> = {
-  read: 'shelf', file: 'cab', type: 'desk', error: 'desk', check: 'board',
-};
-
-/** ハイライト枠（部屋内座標） */
-export function furnitureRect(key: FurnitureKey, seat: number): Rect {
-  const st = SEATS[seat];
-  return key === 'desk' ? [st.x - 20, 52 + st.dy, 40, 30] : FURNITURE_RECT[key];
-}
+/** 行動 → 使う家具（それ以外の行動は歩きながら） */
+export const ACT_FURNITURE: Partial<Record<ActKind, FurnitureKey>> = { read: 'shelf', file: 'cab', check: 'board' };
 
 export interface ZoneLayout {
   dept: Department;
@@ -71,7 +39,22 @@ export interface WorldLayout {
   /** 画面に出す表示枠の大きさ（最大で横・縦 VIEW_ZONES 部署分）。全体がこれより大きければスクロールで動かす */
   view: { width: number; height: number };
   zones: ZoneLayout[];
+  /** 未紐づけの Claude が歩く広場 */
+  lobby: Box;
 }
+
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 部署の部屋の中で Claude の足元が動ける範囲。奥の家具と、手前の壁・観葉植物にかからないようにする */
+export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 14, y: z.oy + 56, width: RW - 28, height: RH - 56 - 28 });
+
+/** 広場の中で Claude の足元（胴体の下端）が動ける範囲。上は名札と吹き出しが切れないように空ける */
+export const lobbyWalk = (l: Box): Box => ({ x: l.x + 10, y: l.y + 36, width: l.width - 20, height: l.height - 44 });
 
 /** 表示枠に一度に入れる部署の数（横・縦） */
 export const VIEW_ZONES = { cols: 2, rows: 2 };
@@ -80,32 +63,31 @@ export const VIEW_ZONES = { cols: 2, rows: 2 };
 export function computeWorld(depts: Department[]): WorldLayout {
   const cols = Math.max(1, ...depts.map((d) => d.col + 1));
   const rows = Math.max(1, ...depts.map((d) => d.row + 1));
-  const sizeOf = (c: number, r: number) => ({ width: M * 2 + c * RW + (c - 1) * GAP, height: M * 2 + r * (RH + GAP) });
+  const sizeOf = (c: number, r: number) => ({ width: M * 2 + c * RW + (c - 1) * GAP, height: M * 2 + LOBBY_H + r * (RH + GAP) });
   const world = sizeOf(cols, rows);
   return {
     ...world,
     view: sizeOf(Math.min(cols, VIEW_ZONES.cols), Math.min(rows, VIEW_ZONES.rows)),
+    lobby: { x: M, y: M, width: world.width - M * 2, height: LOBBY_H - 6 },
     zones: depts.map((dept, index) => ({
       dept,
       index,
       code: String.fromCharCode(65 + dept.col) + (dept.row + 1),
       ox: M + dept.col * (RW + GAP),
-      oy: M + dept.row * (RH + GAP),
+      oy: M + LOBBY_H + dept.row * (RH + GAP),
     })),
   };
 }
 
-/** Claude 1体ぶんの演出状態（画面が光る・本が飛び出る など） */
+/** Claude 1体ぶんの演出状態（本が飛び出る・ボードに印が付く など） */
 export interface AgentFx {
   act: ActKind | 'idle';
   highlight: FurnitureKey | null;
-  screen: boolean;
-  err: boolean;
   boardTicks: number;
   boardT0: number;
   boardDur: number;
 }
 
 export const createAgentFx = (): AgentFx => ({
-  act: 'idle', highlight: null, screen: false, err: false, boardTicks: 0, boardT0: 0, boardDur: 1,
+  act: 'idle', highlight: null, boardTicks: 0, boardT0: 0, boardDur: 1,
 });

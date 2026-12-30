@@ -7,7 +7,7 @@ import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '../../domain/rules';
 import { Modal } from './Modal';
 import type { AgentInfo, Nav } from './parts';
 import { CreateDepartment, DeleteDepartment, ProjectForm } from './office/DepartmentScreens';
-import { AgentMenu, ClaudeCodePicker, DeleteSession, RenameAgent, SessionUrl } from './office/AgentScreens';
+import { AgentMenu, AssignDepartment, ClaudeCodePicker, DeleteSession, RenameAgent, SessionUrl } from './office/AgentScreens';
 import { AddSession, CodeWaiting, NewChatUrl } from './office/AddSessionScreens';
 
 type OfficeKind =
@@ -18,6 +18,7 @@ type OfficeKind =
   | 'agentMenu'
   | 'renameAgent'
   | 'deleteSession'
+  | 'assignDepartment'
   | 'claudeCodePicker'
   | 'addSession'
   | 'codeWaiting'
@@ -33,6 +34,7 @@ const OFFICE_KINDS = new Set<string>([
   'agentMenu',
   'renameAgent',
   'deleteSession',
+  'assignDepartment',
   'claudeCodePicker',
   'addSession',
   'codeWaiting',
@@ -89,13 +91,16 @@ export function OfficeDialog() {
   const zone = dialog
     ? 'zoneId' in dialog
       ? zoneOf(dialog.zoneId)
-      : agent
+      : agent?.zoneId
         ? zoneOf(agent.zoneId)
         : undefined
     : undefined;
   /** 対象が（別の画面などで）消えた */
   const missing =
-    !!dialog && dialog.kind !== 'createDepartment' && (!zone || ('agentId' in dialog && !!dialog.agentId && !agent));
+    !!dialog &&
+    dialog.kind !== 'createDepartment' &&
+    // 未紐づけの Claude には部署が無い
+    ((!zone && agent?.zoneId !== null) || ('agentId' in dialog && !!dialog.agentId && !agent));
 
   // ---------- 画面に入ったとき ----------
   const key = dialog ? screenKey(dialog) : null;
@@ -175,6 +180,19 @@ export function OfficeDialog() {
 
 function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: Nav; zone?: ZoneLayout; agent?: AgentInfo }) {
   if (dialog.kind === 'createDepartment') return <CreateDepartment nav={nav} />;
+  if (agent) {
+    // 未紐づけの Claude（zone なし）でも使う画面
+    switch (dialog.kind) {
+      case 'agentMenu':
+        return <AgentMenu nav={nav} zone={zone} agent={agent} />;
+      case 'renameAgent':
+        return <RenameAgent nav={nav} zone={zone} agent={agent} />;
+      case 'deleteSession':
+        return <DeleteSession nav={nav} zone={zone} agent={agent} />;
+      case 'assignDepartment':
+        return <AssignDepartment nav={nav} agent={agent} />;
+    }
+  }
   if (!zone) return null;
   switch (dialog.kind) {
     case 'departmentDetail':
@@ -190,12 +208,6 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
   }
   if (!agent) return null;
   switch (dialog.kind) {
-    case 'agentMenu':
-      return <AgentMenu nav={nav} zone={zone} agent={agent} />;
-    case 'renameAgent':
-      return <RenameAgent nav={nav} zone={zone} agent={agent} />;
-    case 'deleteSession':
-      return <DeleteSession nav={nav} zone={zone} agent={agent} />;
     case 'claudeCodePicker':
       return <ClaudeCodePicker nav={nav} zone={zone} agent={agent} />;
     case 'sessionUrl':

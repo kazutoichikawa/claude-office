@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../../../app/AppContext';
 import type { ZoneLayout } from '../../../game/world/officeLayout';
-import { CLAUDE_NAME_MAX, validateClaudeName } from '../../../domain/rules';
+import { CLAUDE_NAME_MAX, SEATS_PER_DEPARTMENT, validateClaudeName } from '../../../domain/rules';
 import { claudeCodeOpenUrl, desktopOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
 import { useUntilClosed } from '../Modal';
 import type { Result } from '../../../app/actions';
@@ -13,15 +13,19 @@ interface AgentScreenProps {
   agent: AgentInfo;
 }
 
-const titleOf = (agent: AgentInfo, zone: ZoneLayout) => `${agent.name}（${zone.dept.name}）`;
+/** 未紐づけの Claude（部署なし）でも使う画面 */
+type AnyAgentScreenProps = Omit<AgentScreenProps, 'zone'> & { zone?: ZoneLayout };
+
+const placeOf = (zone: ZoneLayout | undefined) => zone?.dept.name ?? '未紐づけ';
+const titleOf = (agent: AgentInfo, zone: ZoneLayout | undefined) => `${agent.name}（${placeOf(zone)}）`;
 
 /** Claude のメニュー */
-export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
+export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
   const { actions } = useApp();
   const firstRef = useFocusOnMount<HTMLButtonElement>();
   const agentId = agent.id;
   const sessionUrl = agent.session?.url;
-  const projectUrl = zone.dept.claudeProjectUrl;
+  const projectUrl = zone?.dept.claudeProjectUrl;
   const ccId = agent.session?.claudeCodeSessionId;
   // Claude Code と連携済みなら、プロジェクトや URL が無くてもその Code セッションを開ける（吹き出しを押したときと同じ）
   const codeUrl = agent.session?.claudeCodeConnected ? claudeCodeOpenUrl(agent.session) : null;
@@ -35,6 +39,7 @@ export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
       actions.openUrl(desktopOpenUrl(sessionUrl));
       return nav.close();
     }
+    if (!zone) return; // 未紐づけは必ず Code のセッションがある（codeUrl で開く）
     if (projectUrl) return nav.go({ kind: 'sessionUrl', agentId });
     // 部署のプロジェクトがまだ無い → 先にプロジェクトを紐づけ、続けてセッションへ
     nav.go({ kind: 'projectForm', zoneId: zone.dept.id, agentId });
@@ -60,18 +65,22 @@ export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
           disabled={!agent.session}
           onClick={check}
         />
-        <MenuItem
-          icon="🕶"
-          label="Claude Code と連携"
-          sub={ccId ? `連携中（${ccId.slice(0, 8)}…）・状態がリアルタイムで変わる` : '動いている Claude Code のセッションを選ぶ'}
-          disabled={!agent.session}
-          onClick={() => nav.go({ kind: 'claudeCodePicker', agentId })}
-        />
+        {zone ? (
+          <MenuItem
+            icon="🕶"
+            label="Claude Code と連携"
+            sub={ccId ? `連携中（${ccId.slice(0, 8)}…）・状態がリアルタイムで変わる` : '動いている Claude Code のセッションを選ぶ'}
+            disabled={!agent.session}
+            onClick={() => nav.go({ kind: 'claudeCodePicker', agentId })}
+          />
+        ) : (
+          <MenuItem icon="🏢" label="部署に入れる" sub="部署を選んで、その部屋へ移す" onClick={() => nav.go({ kind: 'assignDepartment', agentId })} />
+        )}
         <MenuItem icon="✎" label="名前を変更" sub={`今の名前：${agent.name}`} onClick={() => nav.go({ kind: 'renameAgent', agentId })} />
         <MenuItem
           icon="🗑"
           label="セッションを削除"
-          sub="この Claude と机を消す"
+          sub={zone ? 'この Claude を消す' : 'この Claude を消す（自動では戻らない）'}
           danger
           disabled={!agent.session}
           onClick={() => nav.go({ kind: 'deleteSession', agentId })}
@@ -83,7 +92,7 @@ export function AgentMenu({ nav, zone, agent }: AgentScreenProps) {
 }
 
 /** Claude の名前の変更 */
-export function RenameAgent({ nav, zone, agent }: AgentScreenProps) {
+export function RenameAgent({ nav, zone, agent }: AnyAgentScreenProps) {
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
   const [value, setValue] = useState(agent.name);
@@ -143,15 +152,64 @@ export function RenameAgent({ nav, zone, agent }: AgentScreenProps) {
   );
 }
 
+/** 未紐づけの Claude を入れる部署を選ぶ */
+export function AssignDepartment({ nav, agent }: Pick<AgentScreenProps, 'nav' | 'agent'>) {
+  const { state, actions } = useApp();
+  const untilClosed = useUntilClosed();
+  const firstRef = useFocusOnMount<HTMLButtonElement>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const items = state.departments.map((d) => {
+    const used = state.sessions.filter((s) => s.departmentId === d.id).length;
+    return { d, used, full: used >= SEATS_PER_DEPARTMENT };
+  });
+  const firstOpen = items.findIndex((i) => !i.full);
+
+  const pick = async (zoneId: string) => {
+    setBusy(true);
+    const res = await untilClosed(actions.assignDepartment(agent.id, zoneId));
+    if (!res) return;
+    setBusy(false);
+    if (res.ok) return nav.close();
+    setError(res.error);
+  };
+
+  return (
+    <>
+      <DialogHeader title={`${agent.name} を部署に入れる`} onClose={nav.close} />
+      {items.length ? null : <p className="dnote">部署がまだありません。先に部署を追加してください。</p>}
+      <div className="dmenu" role="menu">
+        {items.map(({ d, used, full }, i) => (
+          <MenuItem
+            key={d.id}
+            buttonRef={i === firstOpen ? firstRef : undefined}
+            icon="🏢"
+            label={d.name}
+            sub={full ? `満席（${used}/${SEATS_PER_DEPARTMENT}席）` : `${used}/${SEATS_PER_DEPARTMENT}席`}
+            disabled={full || busy}
+            onClick={() => void pick(d.id)}
+          />
+        ))}
+      </div>
+      <ErrorLine error={error} />
+      <div className="dfoot">
+        <button type="button" className="dbtn" disabled={busy} onClick={() => nav.go({ kind: 'agentMenu', agentId: agent.id })}>
+          ← 戻る
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** セッション削除の確認 */
-export function DeleteSession({ nav, zone, agent }: AgentScreenProps) {
+export function DeleteSession({ nav, zone, agent }: AnyAgentScreenProps) {
   const { actions } = useApp();
   const [error, setError] = useState('');
   const linked = !!agent.session?.url;
   return (
     <>
       <DialogHeader zone={zone} title={titleOf(agent, zone)} onClose={nav.close} />
-      <p className="dlead">{`「${agent.name}」（${zone.dept.name}）のセッションを削除します。Claude と机も消えます。この操作は元に戻せません。`}</p>
+      <p className="dlead">{`「${agent.name}」（${placeOf(zone)}）のセッションを削除します。${zone ? 'Claude も消えます。' : 'Claude も消え、自動では戻りません。'}この操作は元に戻せません。`}</p>
       <p className="dnote">
         {linked
           ? 'Claude Desktop 側のセッションは自動では削除できません。削除後に Claude Desktop でそのセッションを開くので、そこで削除してください。'
@@ -251,7 +309,7 @@ export function ClaudeCodePicker({ nav, zone, agent }: AgentScreenProps) {
       list={data.list}
       sessionId={session.id}
       claudeCodeSessionId={session.claudeCodeSessionId}
-      titleOf={(id) => state.sessions.find((s) => s.id === id)?.title}
+      titleOf={(id) => state.sessions.find((s) => s.id === id && s.departmentId !== null)?.title}
       busy={busy}
       saving={saving}
       error={error}

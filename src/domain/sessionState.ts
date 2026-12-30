@@ -1,5 +1,5 @@
 import type { AgentState, NewSessionKind, SessionStatus } from './types';
-import { toClaudeDesktopUrl } from './rules';
+import { CLAUDE_NAME_MAX, toClaudeDesktopUrl } from './rules';
 
 /** Claude Code のフックから届く JSON（使う項目だけ） */
 export interface HookInput {
@@ -46,9 +46,6 @@ export const STATE_LOOK: Record<AgentState, { label: string; emoji: string; colo
   unlinked: { label: 'セッション未紐づけ', emoji: '❗', color: '#e0705a' },
   offline: { label: 'Claude Code 未連携', emoji: '💬', color: '#9aa3d0' },
 };
-
-/** Claude Code と未連携の状態（ずっとタイピング。セッション未紐づけなら ❗ で紐づけを促す） */
-export const isOffline = (s: AgentState) => s === 'unlinked' || s === 'offline';
 
 /** Claude の状態：Claude Code と連携済みならセッションの状態、未連携なら unlinked / offline */
 export function agentStateOf(
@@ -148,6 +145,13 @@ export function claudeCodeOpenUrl(session: { claudeCodeSessionId?: string; claud
   if (session?.claudeDesktopSessionId) return `claude://code/continue?session=${encodeURIComponent(session.claudeDesktopSessionId)}`;
   if (session?.claudeCodeSessionId) return `claude://resume?session=${encodeURIComponent(session.claudeCodeSessionId)}`;
   return null;
+}
+
+/** 自動で足したセッションの名前：Claude Desktop のタイトル。まだ無ければ作業フォルダの名前。長ければ … で切る */
+export function autoSessionTitle(desktopTitle: string | null | undefined, cwd: string | null | undefined): string {
+  const raw = desktopTitle?.trim().replace(/\s+/g, ' ') || cwd?.split('/').filter(Boolean).pop()?.trim() || 'Claude';
+  const chars = [...raw];
+  return chars.length > CLAUDE_NAME_MAX ? `${chars.slice(0, CLAUDE_NAME_MAX - 1).join('')}…` : raw;
 }
 
 /** サーバーが覚えている直近のフック1件（GET /api/hooks/recent と同じ形） */

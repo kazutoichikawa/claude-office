@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  autoSessionTitle,
   claudeCodeOpenUrl,
   createLinkToken,
   desktopOpenUrl,
@@ -116,4 +117,13 @@ test('sessionOpenUrl prefers the linked Claude Code session, then url, otherwise
   assert.equal(sessionOpenUrl({ url, claudeCodeConnected: true }), 'claude://claude.ai/chat/abc');
   assert.equal(sessionOpenUrl({ url }), 'claude://claude.ai/chat/abc');
   assert.equal(sessionOpenUrl({}), null);
+});
+
+test('autoSessionTitle は Desktop のタイトル、無ければフォルダ名、長ければ 20 文字に切る', () => {
+  assert.equal(autoSessionTitle(' 売上の  集計 ', '/Users/x/app'), '売上の 集計');
+  assert.equal(autoSessionTitle(null, '/Users/x/my-app/'), 'my-app');
+  assert.equal(autoSessionTitle('  ', null), 'Claude');
+  const long = autoSessionTitle('あ'.repeat(30), null);
+  assert.equal([...long].length, 20);
+  assert.ok(long.endsWith('…'));
 });

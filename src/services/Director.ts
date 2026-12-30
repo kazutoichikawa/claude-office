@@ -2,7 +2,7 @@ import type { AgentState, Scenario } from '../domain/types';
 import type { Agent, Pose } from '../game/objects/Agent';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
 import { ACT_FURNITURE } from '../game/world/officeLayout';
-import { isOffline, STATE_LOOK } from '../domain/sessionState';
+import { STATE_LOOK } from '../domain/sessionState';
 import { settings } from '../core/settings';
 
 /** Director が UI に伝える内容 */
@@ -12,22 +12,22 @@ export interface DirectorView {
   request(zoneId: string, text: string): void;
 }
 
-/** 状態ごとの仕草（処理中は台本のタイピングなどで動く） */
+/** 状態ごとの仕草（処理中は台本で家具の前にも行く） */
 const POSE: Record<AgentState, Pose> = {
   processing: 'still',
   awaiting_approval: 'raise',
   awaiting_input: 'ponder',
   idle: 'still',
   unlinked: 'hop',
-  offline: 'typing',
+  offline: 'still',
 };
 
 /**
  * Claude ごとの状態に合わせて動かす。
  * - 処理中：部署の台本（調べる・書く・確認する…）を繰り返す（吹き出しは 💻 のまま）
- * - 承認待ち=🙋 手を振る、回答待ち=❓ 考える、待機中=💻 じっとしている
+ * - 承認待ち=🙋 立ち止まって跳ねる、回答待ち=❓ 立ち止まって考える、待機中=💻 歩き回る
  * - セッション未作成（URL なし）：赤い ❗（仕草は POSE の unlinked）
- * - チャット / Cowork に紐づけ済みで Claude Code と未連携：💬 で、画面をつけたままずっとタイピング
+ * - チャット / Cowork に紐づけ済みで Claude Code と未連携：💬 で、歩き回る
  * - 吹き出しを押すと、紐づいたセッションを Claude Desktop で開く（OverlayLayer）
  */
 export class Director {
@@ -58,7 +58,6 @@ export class Director {
       this.view.emote(a, STATE_LOOK[state].emoji);
     }
     if (state === 'processing') void this.loop(a, run);
-    else if (isOffline(state)) a.fx.screen = true;
   }
 
   private alive(a: Agent, run: number): boolean {
@@ -87,9 +86,6 @@ export class Director {
 
       fx.act = s.act;
       fx.highlight = ACT_FURNITURE[s.act] ?? null;
-      a.typing = s.act === 'type' || s.act === 'error';
-      fx.screen = a.typing;
-      fx.err = s.act === 'error';
       if (s.act === 'check') {
         fx.boardT0 = performance.now();
         fx.boardDur = s.dur / settings.speed;
@@ -101,8 +97,6 @@ export class Director {
       if (s.act === 'check') fx.boardTicks = 3;
       fx.highlight = null;
       fx.act = 'idle';
-      fx.screen = false;
-      a.typing = false;
     }
     return true;
   }

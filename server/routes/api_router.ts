@@ -10,6 +10,7 @@ import { renameDepartment } from '../api/departments/renameDepartment';
 import { deleteDepartment } from '../api/departments/deleteDepartment';
 import { linkDepartmentClaudeProject } from '../api/departments/linkDepartmentClaudeProject';
 import { listSessions } from '../api/sessions/listSessions';
+import { assignSessionDepartment } from '../api/sessions/assignSessionDepartment';
 import { createSession } from '../api/sessions/createSession';
 import { renameSession } from '../api/sessions/renameSession';
 import { linkSessionClaudeSession } from '../api/sessions/linkSessionClaudeSession';
@@ -65,4 +66,5 @@ apiRouter
   .patch('/sessions/:id', renameSession)
   .delete('/sessions/:id', deleteSession)
   .put('/sessions/:id/claude-session', linkSessionClaudeSession)
+  .put('/sessions/:id/department', assignSessionDepartment)
   .put('/sessions/:id/claude-code', linkSessionClaudeCode);
