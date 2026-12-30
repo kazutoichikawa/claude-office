@@ -16,7 +16,7 @@ export function sendError(ctx: Context, status: number, error: string): void {
 }
 
 /**
- * 本文をそのまま文字で読む（JSON 以外の text/plain・フォームの経路用）。
+ * 本文をそのまま文字で読む（JSON 以外の text/plain などの経路用）。
  * JSON はボディパーサーが先に読むので、そのときは JSON を文字に戻して返す。上限を超えた分は捨てる
  */
 export async function readRawText(ctx: Context, limit = 20000): Promise<string> {
@@ -31,10 +31,4 @@ export async function readRawText(ctx: Context, limit = 20000): Promise<string> 
     if (text.length > limit * 4) break;
   }
   return text.slice(0, limit);
-}
-
-export function sendHtml(ctx: Context, status: number, html: string): void {
-  ctx.status = status;
-  ctx.type = 'html';
-  ctx.body = html;
 }

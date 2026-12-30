@@ -3,7 +3,7 @@ import { readRawText, sendError, sendJson } from '@server/lib/http';
 import { flows } from '@server/lib/flowRunner';
 
 /**
- * POST /api/flow/hook/:token — 工程の完了を知らせる Webhook（同じ Wi-Fi のセッションから叩く）。
+ * POST /api/flow/hook/:token — 工程の完了を知らせる Webhook（この Mac のセッションから叩く）。
  * 本文（text、または JSON の { result }）を結果として、その工程を完了にして次の工程へ渡す
  */
 export async function receiveFlowHook(ctx: RouterContext): Promise<void> {

@@ -251,7 +251,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, flowEdges: { ...state.flowEdges, [action.zoneId]: action.edges } };
     case 'flowRun/received': {
       const { run } = action;
-      const active = run.status === 'running' || run.status === 'waiting';
+      const active = run.status === 'running';
       const rest = state.runningSessions.filter((id) => id !== run.sessionId);
       return { ...state, lastFlowRun: run, runningSessions: active ? [...rest, run.sessionId] : rest };
     }

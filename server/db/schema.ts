@@ -198,7 +198,7 @@ export const flowRuns = pgTable(
     error: text('error'),
     /** 工程で送る（送った）プロンプト */
     prompt: text('prompt'),
-    /** 承認ページ（/api/flow/approve/<token>）。承認で動かす工程だけ */
+    /** 使っていない（なくしたスマホ承認の名残） */
     approvalToken: text('approval_token'),
     /** 許可されておらず断った操作（Claude Code の permission_denials） */
     permissionDenials: jsonb('permission_denials').$type<unknown[]>().notNull().default([]),

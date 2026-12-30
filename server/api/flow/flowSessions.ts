@@ -1,10 +1,6 @@
 import * as repo from '@server/repository';
-import { stepMode } from '@/domain/flow';
+import { canJoinFlow } from '@/domain/flow';
 
-/** その部署でフローに入れられるセッション（Code は自動、URL のあるセッションは承認で動かす） */
+/** その部署でフローに入れられるセッション（スキルの候補にも使う） */
 export const flowSessionsOf = async (departmentId: string) =>
-  (await repo.listSessions()).filter((s) => s.departmentId === departmentId && stepMode(s) !== null);
-
-/** その部署で Claude Code と連携済み（作業フォルダも分かっている）のセッション（スキルの候補に使う） */
-export const codeSessionsOf = async (departmentId: string) =>
-  (await repo.listSessions()).filter((s) => s.departmentId === departmentId && s.claudeCodeSessionId && s.claudeCodeCwd);
+  (await repo.listSessions()).filter((s) => s.departmentId === departmentId && canJoinFlow(s));

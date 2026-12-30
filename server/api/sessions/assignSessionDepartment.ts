@@ -27,8 +27,8 @@ export async function assignSessionDepartment(ctx: RouterContext): Promise<void>
   if (await repo.hasFlowEdges(current.id)) {
     return sendError(ctx, 409, `「${current.title}」は部署のフローでつながっているので動かせません。先にフローの矢印を外してください`);
   }
-  if (await repo.latestOpenRun(current.id)) {
-    return sendError(ctx, 409, `「${current.title}」はフローの実行中か承認待ちなので動かせません`);
+  if (await repo.hasRunningFlow(current.id)) {
+    return sendError(ctx, 409, `「${current.title}」はフローの実行中なので動かせません`);
   }
   const session = await repo.assignDepartment(current.id, departmentId);
   if (!session) return sendError(ctx, 404, 'セッションが見つかりません');

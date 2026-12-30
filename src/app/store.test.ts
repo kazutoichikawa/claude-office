@@ -18,7 +18,7 @@ const prod = (id: string, departmentId: string): Product => ({
 });
 const run = (sessionId: string, status: FlowRun['status']): FlowRun => ({
   id: 'r', departmentId: 'd1', sessionId, skill: 'k', trigger: 'manual', status, parentRunId: null,
-  outputDir: null, resultText: null, error: null, prompt: null, approvalToken: null, deniedCount: 0,
+  outputDir: null, resultText: null, error: null, prompt: null, deniedCount: 0,
   startedAt: '', finishedAt: null,
 });
 
@@ -51,10 +51,9 @@ test('departments/set は col → row の順に並べる', () => {
   assert.deepEqual(s.departments.map((d) => d.id), ['a', 'b', 'c', 'd']);
 });
 
-test('flowRun/received は running/waiting で足し succeeded/failed で外す', () => {
+test('flowRun/received は running で足し succeeded/failed で外す', () => {
   let s = reducer(base(), { type: 'flowRun/received', run: run('a', 'running') });
   assert.deepEqual(s.runningSessions, ['a']);
-  s = reducer(s, { type: 'flowRun/received', run: run('b', 'waiting') });
   s = reducer(s, { type: 'flowRun/received', run: run('b', 'running') });
   assert.deepEqual(s.runningSessions, ['a', 'b']);
   s = reducer(s, { type: 'flowRun/received', run: run('a', 'succeeded') });

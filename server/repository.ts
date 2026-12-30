@@ -8,7 +8,7 @@ import { taskFilePath } from '@server/lib/taskFiles';
 import { db } from '@server/db/client';
 import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions, taskFiles, tasks, ticketConnections, ticketLinks } from '@server/db/schema';
 import type { TicketConnection, TicketLink } from '@/domain/ticket';
-import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '@/domain/flow';
+import type { DepartmentFlow, FlowRun, FlowTrigger } from '@/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
 
@@ -457,26 +457,10 @@ export async function findStepByWebhookToken(token: string): Promise<{ sessionId
   return row ? { sessionId: row.sessionId, skill: row.skill } : null;
 }
 
-/** 承認ページのトークンから実行記録 */
-export async function findRunByApprovalToken(token: string): Promise<FlowRun | null> {
-  const [row] = await db.select().from(flowRuns).where(eq(flowRuns.approvalToken, token));
-  return row ? toFlowRun(row) : null;
-}
-
-/** そのセッションの、終わっていない（承認待ち・実行中の）最新の記録 */
-export async function latestOpenRun(sessionId: string): Promise<FlowRun | null> {
-  const [row] = await db
-    .select()
-    .from(flowRuns)
-    .where(and(eq(flowRuns.sessionId, sessionId), or(eq(flowRuns.status, 'waiting'), eq(flowRuns.status, 'running'))))
-    .orderBy(desc(flowRuns.startedAt))
-    .limit(1);
-  return row ? toFlowRun(row) : null;
-}
-
-export async function setFlowRunStatus(id: string, status: FlowRunStatus): Promise<FlowRun | null> {
-  const [row] = await db.update(flowRuns).set({ status }).where(eq(flowRuns.id, id)).returning();
-  return row ? toFlowRun(row) : null;
+/** そのセッションの工程が実行中か */
+export async function hasRunningFlow(sessionId: string): Promise<boolean> {
+  const [row] = await db.select({ id: flowRuns.id }).from(flowRuns).where(and(eq(flowRuns.sessionId, sessionId), eq(flowRuns.status, 'running'))).limit(1);
+  return !!row;
 }
 
 /** セッションから出る矢印の先 */
@@ -497,7 +481,6 @@ const toFlowRun = (r: typeof flowRuns.$inferSelect): FlowRun => ({
   resultText: r.resultText,
   error: r.error,
   prompt: r.prompt,
-  approvalToken: r.approvalToken,
   deniedCount: r.permissionDenials.length,
   startedAt: r.startedAt.toISOString(),
   finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
@@ -505,7 +488,6 @@ const toFlowRun = (r: typeof flowRuns.$inferSelect): FlowRun => ({
 
 export async function createFlowRun(input: {
   departmentId: string; sessionId: string; skill: string; trigger: FlowTrigger; parentRunId: string | null; outputDir: string;
-  status?: FlowRunStatus; prompt?: string; approvalToken?: string;
 }): Promise<FlowRun> {
   const [row] = await db.insert(flowRuns).values(input).returning();
   return toFlowRun(row);
@@ -545,8 +527,7 @@ export async function failStaleFlowRuns(): Promise<void> {
   await db
     .update(flowRuns)
     .set({ status: 'failed', error: 'サーバーが再起動したため中断しました', finishedAt: new Date() })
-    // アプリが裏で動かしていた工程だけ。承認で動かす工程（approval_token あり）は外で続いているので残す
-    .where(and(eq(flowRuns.status, 'running'), isNull(flowRuns.approvalToken)));
+    .where(eq(flowRuns.status, 'running'));
 }
 
 // ---------- タスク ----------

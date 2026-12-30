@@ -1,4 +1,5 @@
 import type { Middleware } from 'koa';
+import { isLocalAccess } from '@/domain/localAccess';
 
 /** 例外を 500 の JSON { error } にする */
 export const errorHandler: Middleware = async (ctx, next) => {
@@ -12,10 +13,10 @@ export const errorHandler: Middleware = async (ctx, next) => {
   }
 };
 
-/** この Mac からだけ使える（スマホの承認のために、サーバーは LAN からも見えている） */
+/** この Mac からだけ使える */
 export const localOnly: Middleware = async (ctx, next) => {
-  const from = ctx.req.socket.remoteAddress ?? '';
-  if (from === '::1' || /^(::ffff:)?127\./.test(from)) return next();
+  const { host, origin } = ctx.req.headers;
+  if (isLocalAccess({ remoteAddress: ctx.req.socket.remoteAddress, host, origin })) return next();
   ctx.status = 403;
   ctx.body = { error: 'この Mac からだけ使えます' };
 };

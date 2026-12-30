@@ -3,13 +3,11 @@ import { getConnection, saveConnection, testConnection } from '@server/api/ticke
 import { moveTaskToTicket } from '@server/api/tickets/moveTaskToTicket';
 import { getTicketPrompt, startTicket } from '@server/api/tickets/startTicket';
 import { deleteTicket, listMoves, listTickets, moveTicket, syncNow, updateTicket } from '@server/api/tickets/ticketRoutes';
-import { localOnly } from '@server/lib/middleware';
 
-/** Jira のチケット。Jira を変えたり消したりできるので、この Mac からだけ使える */
+/** Jira のチケット */
 export const ticketRouter = new Router();
 
 ticketRouter
-  .use(localOnly)
   .get('/tickets', listTickets)
   .post('/tickets/sync', syncNow)
   .patch('/tickets/:id', updateTicket)

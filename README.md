@@ -23,7 +23,7 @@ Mac を前提にしている。Claude Desktop との同期と Mac アプリは�
 Postgres がすでに動いていれば、この手順は飛ばす。`<password>` は好きなものに変える。
 
 ```bash
-docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD='<password>' -v claude-company-db:/var/lib/postgresql postgres:19
+docker run -d --name postgres -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD='<password>' -v claude-company-db:/var/lib/postgresql postgres:19
 ```
 
 Mac を再起動したあとなど、止まっているときは `docker start postgres` で動かす。
@@ -56,9 +56,8 @@ open ~/Applications/Claude\ Office.app
 
 Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない（Postgres は先に動かしておく）。くわしくは「Mac アプリ」。
 
-### 6. スマホの承認・Jira・Obsidian（任意）
+### 6. Jira・Obsidian（任意）
 
-- フローの承認をスマホで受けるには、`.env` の `NTFY_TOPIC` に推測されにくい名前を書き、スマホの ntfy アプリで同じトピックを購読する。
 - Jira のチケットを出すには、`.env` の `JIRA_API_TOKEN` にトークンを書き、「タスク」タブの ⚙ で設定する。くわしくは「Jira のチケット」。
 - 本棚から資料フォルダを開くには Obsidian を使う。保管庫の名前が「Obsidian Vault」でなければ、`src/domain/rules.ts` の `OBSIDIAN_VAULT` を変える。
 
@@ -94,6 +93,14 @@ npm run db:migrate
   - TypeScript 7（Go 版）はプログラムから呼べる API が無く ESLint の typescript-eslint が使えないため、TypeScript に頼らない Biome を使う。
   - 意図的にルールから外す行は `// biome-ignore <ルール>: <理由>` を書く（JSX の中は `{/* biome-ignore … */}`）。
 - `npm run check` で Linter → 型チェック → テストをまとめて実行。
+
+### アクセスできる範囲
+
+この Mac の中からだけ使える。画面・Mac アプリ・Claude Code のフック・Claude の拡張機能（MCP）は `localhost` で届き、同じ Wi-Fi のほかの端末からは届かない。
+
+- API は `127.0.0.1` と `::1` だけで待ち受ける（`server/index.ts`）。さらに、接続元・Host・Origin がこの Mac でなければ 403 で断る（`src/domain/localAccess.ts`）。ブラウザで開いたよそのサイトからの呼び出しも、これで断る。
+- Mac の中のアプリどうしは区別しない。
+- Postgres も、手順2のように `127.0.0.1:5432:5432` で公開する。`5432:5432` と書くと、ほかの端末からも接続できる。
 
 ## 連携セッションの一覧（フロアの下の「オフィス」タブ）
 
@@ -261,13 +268,11 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。並び順（空いている最初の場所）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
-| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible, modes, webhooks, notify }`（フローに入れられるセッション・自動か承認か・各工程の Webhook の URL・通知の設定の有無） |
+| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible, webhooks }`（フローに入れられるセッション・各工程の Webhook の URL） |
 | PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。フローに入れられないセッション・輪になるつなぎ方は 400。同じセッションの工程は Webhook の URL を引き継ぐ |
 | POST | `/api/departments/:id/flow/run` | フローを実行（入ってくる矢印の無い工程をすべて始める） |
 | GET | `/api/departments/:id/flow/runs` | 工程の実行記録（新しい順） |
 | POST | `/api/flow/hook/:token` | 工程の Webhook。本文（text または `{ result }`）を結果としてその工程を完了にし、次の工程へ進む |
-| GET | `/api/flow/approve/:token` | 承認ページ（スマホ向けの HTML） |
-| POST | `/api/flow/approve/:token/:action` | 承認ページの操作（`start`=開いた / `open-mac`=Mac の Desktop で開く / `complete`=完了にする / `cancel`=取り消す） |
 | GET | `/api/departments/:id/skills` | フローで選べるスキルの候補 |
 | PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
@@ -368,27 +373,18 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 ## フロー（部署内のセッションをつないでスキルを順に実行）
 
 部署のモーダルの「⛓ フロー」で、部署のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
-フロアには、つながりをClaude の足元に点線の矢印で描く（実行中・承認待ちは黄色）。
+フロアには、つながりをClaude の足元に点線の矢印で描く（実行中は黄色）。
 
-| 工程の動かし方 | 対象のセッション | 動き |
-| --- | --- | --- |
-| 自動（Code） | Code のセッションと紐づき、一度フックが届いた（作業フォルダが分かる）セッション | サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行する。終わったら次へ |
-| スマホで承認 | それ以外で `sessions.url` を紐づけたセッション（チャット・Cowork など） | プロンプト（`/スキル 追加の指示`＋前の結果＋その工程の Webhook を叩く一文）を作り、承認待ちにして ntfy でスマホに通知する。承認ページからそのセッション（`sessions.url`）を開いて貼り付け・送信してもらう |
+フローに入れられるのは、Claude Code と紐づき、一度フックが届いた（作業フォルダが分かる）セッションだけ。サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行し、終わったら次へ進む。
 
 - **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、工程の Webhook が叩かれたとき、Code のセッションが Desktop で手でそのスキルを使い終えたとき
   （フックの PreToolUse の Skill ツール、または `/スキル名` で始まるプロンプトのあとの Stop で検知）。
-- **Webhook**：工程ごとに `<PUBLIC_BASE_URL>/api/flow/hook/<token>` を発行する（ダイアログの「この工程の Webhook」でコピー）。本文（text、または JSON の `{ result }`）を結果として、その工程を完了にして次へ進む。
-  承認で動かす工程は、プロンプトの最後に「終わったらこの URL に結果を POST して」という一文が入るので、セッション自身が叩く。
-- **承認ページ**（`/api/flow/approve/<token>`、スマホ向け）：プロンプトのコピー、「スマホでセッションを開く」（`sessions.url`）、「Mac の Claude Desktop で開く」、
-  「完了にして次へ進む」（Webhook を叩けないとき。結果を貼る）、「取り消してフローを止める」。開くと記録は「実行中」になる。
-- **通知（ntfy）**：`.env` の `NTFY_TOPIC`（必須。未設定なら通知せず、ダイアログに表示）、`NTFY_SERVER`（既定 https://ntfy.sh）。
-  通知に載せるのは「どのセッションがどのスキルを待っているか」と承認ページのリンクだけ（プロンプトや結果は承認ページにだけ出す）。スマホの ntfy アプリで同じトピックを購読する。
-- **届く範囲**：Webhook と承認ページは同じ Wi-Fi の中から開く。URL の土台は `.env` の `PUBLIC_BASE_URL`、無ければ Mac の LAN の IPv4（Wi-Fi を優先）とポート。推測できないトークン付きの URL だけ受け付ける。
-- **自動の工程の承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
-- **受け渡し**：前の工程の最後の返答（承認で動かす工程は Webhook・承認ページで受け取った結果）を「前の工程の結果：…」として次のプロンプトに添える。
+- **Webhook**：工程ごとに `http://localhost:8787/api/flow/hook/<token>` を発行する（ダイアログの「この工程の Webhook」でコピー）。本文（text、または JSON の `{ result }`）を結果として、その工程を完了にして次へ進む。
+- **工程の承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
+- **受け渡し**：前の工程の最後の返答（Webhook が叩かれたときは、その本文）を「前の工程の結果：…」として次のプロンプトに添える。
 - **結果のファイル**：工程ごとに `outputs/<部署名>/<セッション名>_<YYYYMMDD-HHmmss>/` に `prompt.md`・`result.md`・`run.json`（記録・断った操作）・`log.jsonl`（自動の工程の出力）を残す（`outputs/` は Git の対象外）。
 - 合流（矢印が2本入る）は、どちらかの前の工程が終わるたびに実行する。自動の工程は 30 分で打ち切る。同じセッションに自動の工程が重なったら順番待ち。
-  サーバーを再起動すると、自動の工程の実行中は失敗になる（承認で動かす工程はそのまま続けられる）。
+  サーバーを再起動すると、実行中の工程は失敗になる。
 - 裏実行に使う CLI は `CLAUDE_BIN` → PATH 上の `claude` → `~/.local/bin/claude` の順に探す。**CLI は Desktop とは別にログインが必要**（ターミナルで `claude` を起動して `/login`。`claude auth status` の `loggedIn` が true になっていること）。未ログインだと工程は「Not logged in」で失敗する。
 
 ## セッションの種類による見た目

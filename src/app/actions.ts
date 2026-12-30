@@ -678,8 +678,7 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     flowRun(run: FlowRun): void {
       const name = getState().sessions.find((s) => s.id === run.sessionId)?.title ?? 'Claude';
       dispatch({ type: 'flowRun/received', run });
-      if (run.status === 'waiting') toast(`「${name}」の /${run.skill} が承認待ちです（スマホに通知しました）`);
-      else if (run.status === 'running') toast(`「${name}」が /${run.skill} を始めました`);
+      if (run.status === 'running') toast(`「${name}」が /${run.skill} を始めました`);
       else
         toast(
           run.status === 'succeeded'

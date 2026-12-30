@@ -9,6 +9,6 @@ export async function runDepartmentFlow(ctx: RouterContext): Promise<void> {
   const flow = await repo.getFlow(ctx.params.id);
   const starts = startNodes(flow.steps.map((s) => s.sessionId), flow.edges);
   if (!starts.length) return sendError(ctx, 400, 'スキルを決めたセッションがありません');
-  for (const sessionId of starts) void flows.dispatch({ sessionId, trigger: 'manual', parentRunId: null });
+  for (const sessionId of starts) flows.runStep({ sessionId, trigger: 'manual', parentRunId: null });
   sendJson(ctx, 202, { started: starts });
 }

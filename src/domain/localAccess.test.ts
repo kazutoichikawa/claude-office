@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isLocalAccess } from '@/domain/localAccess';
+
+const mac = { remoteAddress: '::1', host: 'localhost:8787' };
+
+test('isLocalAccess: この Mac の画面・フック・MCP は通す', () => {
+  assert.equal(isLocalAccess(mac), true);
+  assert.equal(isLocalAccess({ remoteAddress: '127.0.0.1', host: '127.0.0.1:8787' }), true);
+  assert.equal(isLocalAccess({ remoteAddress: '::ffff:127.0.0.1', host: '[::1]:8787' }), true);
+  assert.equal(isLocalAccess({ ...mac, origin: 'http://localhost:5273' }), true);
+});
+
+test('isLocalAccess: ほかの端末・よその名前・よそのサイトは断る', () => {
+  assert.equal(isLocalAccess({ ...mac, remoteAddress: '192.168.1.5' }), false);
+  assert.equal(isLocalAccess({ ...mac, remoteAddress: undefined }), false);
+  assert.equal(isLocalAccess({ ...mac, host: '192.168.1.2:5273' }), false);
+  assert.equal(isLocalAccess({ ...mac, host: 'localhost.example.com' }), false);
+  assert.equal(isLocalAccess({ ...mac, host: undefined }), false);
+  assert.equal(isLocalAccess({ ...mac, origin: 'https://example.com' }), false);
+  assert.equal(isLocalAccess({ ...mac, origin: 'null' }), false);
+});

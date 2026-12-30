@@ -12,7 +12,6 @@ const TITLE_ID = 'fdlg-title';
 
 const TRIGGER_LABEL: Record<FlowRun['trigger'], string> = { manual: 'アプリから', detected: '手で実行', flow: '前の工程から', webhook: 'Webhook' };
 const STATUS_LOOK: Record<FlowRun['status'], { icon: string; label: string }> = {
-  waiting: { icon: '📱', label: '承認待ち' },
   running: { icon: '⏳', label: '実行中' },
   succeeded: { icon: '✅', label: '完了' },
   failed: { icon: '⚠️', label: '失敗' },
@@ -204,23 +203,17 @@ function FlowBody({ zone, onClose }: { zone: ZoneLayout; onClose: () => void }) 
     <>
       {header}
       <p className="dlead">
-        セッションごとに実行するスキルを決め、終わったら次に動くセッションを選びます。前のセッションの作業が終わる（Webhook が叩かれる・Code が使い終える）と、次のセッションが動きます。次が Code なら裏で自動実行、それ以外はスマホに通知して、承認ページからそのセッションで実行してもらいます。
+        セッションごとに実行するスキルを決め、終わったら次に動くセッションを選びます。前のセッションの作業が終わる（Webhook が叩かれる・Code が使い終える）と、次のセッションが裏で動きます。フローに入れられるのは Claude Code のセッションだけです。
       </p>
       <div className="frows" ref={rowsRef} onInput={() => setError('')}>
         {sessions.map((s) => {
-          const mode = flow.modes[s.id];
-          const title = (
-            <h3 className="fname">
-              {s.title}
-              {mode ? <span className={`fmode ${mode}`}>{mode === 'auto' ? '自動（Code）' : 'スマホで承認'}</span> : null}
-            </h3>
-          );
+          const title = <h3 className="fname">{s.title}</h3>;
           const d = drafts[s.id];
           if (!eligible.has(s.id) || !d) {
             return (
               <section key={s.id} className="frow fdisabled">
                 {title}
-                <p className="fnote">フローに入れられません（まだセッションが始まっていません。「作業を確認する」から始めてください）</p>
+                <p className="fnote">フローに入れられません（Claude Code のセッションに一度メッセージを送ると、入れられます）</p>
               </section>
             );
           }
@@ -287,13 +280,7 @@ function FlowBody({ zone, onClose }: { zone: ZoneLayout; onClose: () => void }) 
         </div>
       </div>
       <p className="dnote">
-        自動（Code）の工程は裏で実行し、そのセッションで許可済みの操作だけ行います。スマホで承認の工程は、プロンプトを作ってスマホ（ntfy）に通知し、承認ページからそのセッションを開いて実行してもらいます。各工程の Webhook が叩かれると完了になり、次へ進みます。前の工程の結果は次に渡し、outputs/ のフォルダにも残します。
-        {flow.notify ? null : (
-          <>
-            <br />
-            <strong>NTFY_TOPIC が未設定のため、スマホには通知されません（承認ページは実行の記録から開けます）。</strong>
-          </>
-        )}
+        工程は裏で実行し、そのセッションで許可済みの操作だけ行います。各工程の Webhook が叩かれると完了になり、次へ進みます。前の工程の結果は次に渡し、outputs/ のフォルダにも残します。
       </p>
       <section className="fruns">
         <h3 className="zprodh">実行の記録</h3>
@@ -310,11 +297,6 @@ function FlowBody({ zone, onClose }: { zone: ZoneLayout; onClose: () => void }) 
                     <span className="fmeta">{`${look.label}・${TRIGGER_LABEL[r.trigger]}・${time(r.startedAt)}`}</span>
                   </div>
                   {r.outputDir ? <div className="fpath">{r.outputDir}</div> : null}
-                  {r.approvalToken && (r.status === 'waiting' || r.status === 'running') ? (
-                    <a className="flink" href={`/api/flow/approve/${encodeURIComponent(r.approvalToken)}`} target="_blank" rel="noopener">
-                      承認ページを開く
-                    </a>
-                  ) : null}
                   {r.deniedCount ? <div className="fmeta">{`許可されていない操作を ${r.deniedCount} 件断りました`}</div> : null}
                   {r.error ? <div className="ferr">{r.error}</div> : null}
                 </li>
@@ -357,7 +339,7 @@ function WebhookBox({ name, url }: { name: string; url: string }) {
   return (
     <details className="fhook">
       <summary>この工程の Webhook</summary>
-      <p className="fnote">{`「${name}」の作業が終わったときにこの URL に POST すると、次の工程へ進みます（本文が結果として次に渡ります）。同じ Wi-Fi の中から届きます。`}</p>
+      <p className="fnote">{`「${name}」の作業が終わったときにこの URL に POST すると、次の工程へ進みます（本文が結果として次に渡ります）。この Mac の中からだけ届きます。`}</p>
       <code className="fpath">{url}</code>
       <div className="factions">
         <CopyButton label="URL をコピー" text={url} />

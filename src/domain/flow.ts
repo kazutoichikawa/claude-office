@@ -30,27 +30,11 @@ export interface DepartmentFlow {
  * flow=前の工程から / webhook=工程の Webhook が叩かれた
  */
 export type FlowTrigger = 'manual' | 'detected' | 'flow' | 'webhook';
-/** waiting=承認待ち（スマホに通知済み）/ running=実行中 / succeeded=完了 / failed=失敗・取り消し */
-export type FlowRunStatus = 'waiting' | 'running' | 'succeeded' | 'failed';
+/** running=実行中 / succeeded=完了 / failed=失敗 */
+export type FlowRunStatus = 'running' | 'succeeded' | 'failed';
 
-/**
- * 工程の動かし方：auto=Claude Code と連携済みで作業フォルダが分かる → 裏で自動実行 /
- * approval=それ以外で URL のあるセッション → スマホに通知して承認、そのセッションの中でスキルを実行してもらう / null=フローに入れられない
- */
-export type StepMode = 'auto' | 'approval';
-
-export function stepMode(s: { claudeCodeSessionId?: string; claudeCodeCwd?: string; url?: string }): StepMode | null {
-  if (s.claudeCodeSessionId && s.claudeCodeCwd) return 'auto';
-  return s.url ? 'approval' : null;
-}
-
-/** セッション自身に Webhook を叩いてもらう一文（工程のプロンプトの最後に入れる） */
-export function webhookInstruction(url: string): string {
-  return [
-    '作業がすべて終わったら、最後に次のコマンドで結果を知らせてください（<結果の要約> を書き換えて実行）。',
-    `curl -X POST '${url}' -H 'content-type: text/plain' --data-binary '<結果の要約>'`,
-  ].join('\n');
-}
+/** フローに入れられるか：Claude Code と連携済みで、作業フォルダが分かるセッション（裏で自動実行できる） */
+export const canJoinFlow = (s: { claudeCodeSessionId?: string; claudeCodeCwd?: string }): boolean => !!(s.claudeCodeSessionId && s.claudeCodeCwd);
 
 /** 工程の実行記録 */
 export interface FlowRun {
@@ -67,8 +51,6 @@ export interface FlowRun {
   error: string | null;
   /** 工程で送る（送った）プロンプト */
   prompt: string | null;
-  /** 承認ページのトークン（承認で動かす工程だけ）。/api/flow/approve/<token> */
-  approvalToken: string | null;
   /** 許可されておらず断った操作の数 */
   deniedCount: number;
   startedAt: string;
@@ -118,12 +100,11 @@ export function detectSkillUse(hook: { hook_event_name?: unknown; tool_name?: un
   return null;
 }
 
-/** 工程で送るプロンプト：/スキル 追加の指示（＋前の工程の結果）（＋Webhook を叩く一文） */
-export function buildStepPrompt(skill: string, args: string, prevResult: string | undefined, webhookUrl?: string): string {
+/** 工程で送るプロンプト：/スキル 追加の指示（＋前の工程の結果） */
+export function buildStepPrompt(skill: string, args: string, prevResult?: string): string {
   const head = args.trim() ? `/${skill} ${args.trim()}` : `/${skill}`;
   const parts = [head];
   if (prevResult?.trim()) parts.push(`前の工程の結果：\n${prevResult.trim()}`);
-  if (webhookUrl) parts.push(webhookInstruction(webhookUrl));
   return parts.join('\n\n');
 }
 
@@ -149,7 +130,7 @@ export const FLOW_ARGS_MAX = 2000;
 type FlowCheck = { ok: true; value: DepartmentFlow } | { ok: false; error: string };
 
 /**
- * 保存するフローを検証する。eligibleIds は、その部署でフローに入れられるセッション（stepMode が null でないもの）。
+ * 保存するフローを検証する。eligibleIds は、その部署でフローに入れられるセッション（canJoinFlow）。
  * 工程は連携済みのセッションだけ・1セッション1工程・スキル名の形。矢印は工程どうしで、輪にならないこと（同じ矢印はまとめる）
  */
 export function validateFlow(raw: unknown, eligibleIds: string[]): FlowCheck {
@@ -160,7 +141,7 @@ export function validateFlow(raw: unknown, eligibleIds: string[]): FlowCheck {
   const steps: FlowStep[] = [];
   for (const s of r.steps as { sessionId?: unknown; skill?: unknown; args?: unknown }[]) {
     if (typeof s?.sessionId !== 'string' || !code.has(s.sessionId)) {
-      return { ok: false, error: 'フローに入れられるのは、Claude Desktop で始めて紐づいたセッションだけです' };
+      return { ok: false, error: 'フローに入れられるのは、Claude Code のセッションだけです' };
     }
     if (steps.some((x) => x.sessionId === s.sessionId)) return { ok: false, error: '同じセッションの工程が2つあります' };
     const skill = typeof s.skill === 'string' ? s.skill.trim() : '';

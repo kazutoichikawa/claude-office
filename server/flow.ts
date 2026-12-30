@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as repo from '@server/repository';
 import { readTranscriptReply } from '@server/lib/transcript';
-import { buildStepPrompt, detectSkillUse, outputDirName, stepMode, type FlowRun, type FlowTrigger } from '@/domain/flow';
+import { buildStepPrompt, detectSkillUse, outputDirName, type FlowRun, type FlowTrigger } from '@/domain/flow';
 import { parseResultLine, type StepResult } from '@/domain/claudeCodeOutput';
 
 /** アプリのフォルダ（outputs/ をここに作る） */
@@ -30,20 +30,14 @@ interface Turn {
 
 export interface FlowRunnerDeps {
   publish(run: FlowRun): void;
-  /** スマホから届く URL の土台（例 http://192.168.1.2:8787） */
-  baseUrl(): string;
-  /** スマホに通知する。送れたら true */
-  notify(n: { title: string; message: string; click: string }): Promise<boolean>;
+  /** Webhook の URL の土台（例 http://localhost:8787） */
+  baseUrl: string;
 }
-
-/** 承認ページ・Webhook のトークン */
-const newToken = () => crypto.randomUUID().replaceAll('-', '');
 
 /**
  * フローの工程を動かす。
- * - dispatch：次の工程を、Code なら裏で自動実行（runStep）、それ以外（URL のあるセッション）なら承認待ちにしてスマホに通知
  * - runStep：セッションの続きとして `claude -p --resume` を裏で実行し、結果を記録して outputs/ に残し、成功したら次の工程へ
- * - completeFromWebhook / 承認ページの操作：承認で動かす工程の完了を受けて次の工程へ
+ * - completeFromWebhook：工程の Webhook が叩かれたら、その工程を完了として次の工程へ
  * - onHook：Desktop で手でスキルを使い終えた（Stop）ことを検知し、記録を残して次の工程へ
  */
 export class FlowRunner {
@@ -61,75 +55,20 @@ export class FlowRunner {
 
   /** 工程の Webhook の URL */
   webhookUrl(token: string): string {
-    return `${this.deps.baseUrl()}/api/flow/hook/${token}`;
-  }
-
-  /** 承認ページの URL */
-  approvalUrl(token: string): string {
-    return `${this.deps.baseUrl()}/api/flow/approve/${token}`;
-  }
-
-  /** 次の工程を動かす：Code（自動）は裏で実行、それ以外（承認）は承認待ちにして通知 */
-  async dispatch(job: Job): Promise<void> {
-    const session = await repo.getSession(job.sessionId);
-    if (!session) return;
-    if (stepMode(session) === 'auto') return this.runStep(job);
-    await this.prepareApproval(job).catch((e) => console.error('[flow] 承認待ちの準備に失敗しました', e));
-  }
-
-  /** 承認で動かす工程：プロンプト（Webhook を叩く一文つき）を作って承認待ちの記録を残し、スマホに通知する */
-  private async prepareApproval(job: Job): Promise<void> {
-    const session = await repo.getSession(job.sessionId);
-    const step = await repo.getFlowStep(job.sessionId);
-    if (!session?.departmentId || !step) return;
-    const dept = (await repo.listDepartments()).find((d) => d.id === session.departmentId);
-    const { rel, abs } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);
-    const prompt = buildStepPrompt(step.skill, step.args, job.prevResult, this.webhookUrl(step.webhookToken));
-    const approvalToken = newToken();
-    const run = await repo.createFlowRun({
-      departmentId: session.departmentId,
-      sessionId: session.id,
-      skill: step.skill,
-      trigger: job.trigger,
-      parentRunId: job.parentRunId,
-      outputDir: rel,
-      status: 'waiting',
-      prompt,
-      approvalToken,
-    });
-    await writeFile(path.join(abs, 'prompt.md'), `${prompt}\n`);
-    if (stepMode(session) !== 'approval') {
-      // URL も Claude Code 連携も無くなっていたら、開く先が無いので止める
-      return this.finish(run, abs, { ok: false, result: null, error: 'このセッションには開く URL が無いため、実行できません', prompt });
-    }
-    this.publish(run);
-    const sent = await this.deps
-      .notify({
-        title: `${session.title}（${dept?.name ?? ''}）が承認待ちです`,
-        message: `/${step.skill} を実行する準備ができました。タップして承認ページを開いてください。`,
-        click: this.approvalUrl(approvalToken),
-      })
-      .catch(() => false);
-    if (!sent) console.warn('[flow] スマホに通知できませんでした（NTFY_TOPIC を確認）');
+    return `${this.deps.baseUrl}/api/flow/hook/${token}`;
   }
 
   /**
-   * 工程の Webhook が叩かれた：その工程を完了として次へ進む。
-   * 承認待ち・実行中の記録があればそれを完了にし、無ければ新しく記録する。アプリが裏で実行中なら受け付けない
+   * 工程の Webhook が叩かれた：その工程を完了として記録し、次へ進む。アプリが裏で実行中なら受け付けない
    */
   async completeFromWebhook(token: string, resultText: string): Promise<'ok' | 'not-found' | 'busy'> {
     const step = await repo.findStepByWebhookToken(token);
     if (!step) return 'not-found';
     if (this.running.has(step.sessionId)) return 'busy';
-    const open = await repo.latestOpenRun(step.sessionId);
-    if (open) {
-      await this.complete(open, resultText);
-      return 'ok';
-    }
     const session = await repo.getSession(step.sessionId);
     if (!session?.departmentId) return 'not-found';
     const dept = (await repo.listDepartments()).find((d) => d.id === session.departmentId);
-    const { rel } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);
+    const { rel, abs } = await this.makeOutputDir(dept?.name ?? session.departmentId, session.title);
     const run = await repo.createFlowRun({
       departmentId: session.departmentId,
       sessionId: session.id,
@@ -139,35 +78,13 @@ export class FlowRunner {
       outputDir: rel,
     });
     this.publish(run);
-    await this.complete(run, resultText);
-    return 'ok';
-  }
-
-  /** 承認で動かす工程を完了にする（結果を残して次の工程へ） */
-  async complete(run: FlowRun, resultText: string): Promise<void> {
-    const abs = path.join(APP_ROOT, run.outputDir ?? '');
-    await mkdir(abs, { recursive: true });
     await this.finish(run, abs, {
       ok: true,
       result: { isError: false, text: resultText, permissionDenials: [] },
       error: null,
-      prompt: run.prompt,
+      prompt: null,
     });
-  }
-
-  /** 承認ページで「開く」を押した：実行中にする */
-  async markStarted(run: FlowRun): Promise<FlowRun> {
-    if (run.status !== 'waiting') return run;
-    const updated = (await repo.setFlowRunStatus(run.id, 'running')) ?? run;
-    this.publish(updated);
-    return updated;
-  }
-
-  /** 承認ページで「取り消す」を押した：失敗（取り消し）にしてフローを止める */
-  async cancel(run: FlowRun): Promise<void> {
-    const abs = path.join(APP_ROOT, run.outputDir ?? '');
-    await mkdir(abs, { recursive: true });
-    await this.finish(run, abs, { ok: false, result: null, error: '承認ページで取り消しました', prompt: run.prompt });
+    return 'ok';
   }
 
   /** 工程を実行する（そのセッションが実行中なら順番待ち） */
@@ -283,7 +200,7 @@ export class FlowRunner {
     if (done) this.publish(done);
     if (!o.ok) return; // 失敗したらフローを止める
     for (const to of await repo.flowSuccessors(run.sessionId)) {
-      void this.dispatch({ sessionId: to, trigger: 'flow', prevResult: text ?? undefined, parentRunId: run.id });
+      this.runStep({ sessionId: to, trigger: 'flow', prevResult: text ?? undefined, parentRunId: run.id });
     }
   }
 

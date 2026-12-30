@@ -1,12 +1,10 @@
 import type { NewSessionKind } from '@/domain/types';
-import type { DepartmentFlow, FlowRun, StepMode } from '@/domain/flow';
+import type { DepartmentFlow, FlowRun } from '@/domain/flow';
 
-/** 部署のフローと、編集に要る情報（フローに入れられるセッション・動かし方・Webhook の URL・通知の設定） */
+/** 部署のフローと、編集に要る情報（フローに入れられるセッション・Webhook の URL） */
 export type FlowInfo = DepartmentFlow & {
   eligible: string[];
-  modes: Record<string, StepMode>;
   webhooks: Record<string, string>;
-  notify: boolean;
 };
 import type { TaskJob, TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
@@ -120,7 +118,7 @@ export class MockDataSource implements CompanyDataSource {
 
   /** モックでは部屋を増やせない（オフィスの組み直しに保存が必要なため） */
   /** モックではフローを使えない（Claude Code を裏で動かすのはサーバーのため） */
-  async getFlow(): Promise<FlowInfo> { return { steps: [], edges: [], eligible: [], modes: {}, webhooks: {}, notify: false }; }
+  async getFlow(): Promise<FlowInfo> { return { steps: [], edges: [], eligible: [], webhooks: {} }; }
   async saveFlow(): Promise<DepartmentFlow> { throw new Error('API に接続できないため、フローを使えません'); }
   async runFlow(): Promise<void> { throw new Error('API に接続できないため、フローを使えません'); }
   async getFlowRuns(): Promise<FlowRun[]> { return []; }

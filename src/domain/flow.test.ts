@@ -3,13 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildStepPrompt,
+  canJoinFlow,
   detectSkillUse,
   outputDirName,
   startNodes,
-  stepMode,
   successors,
   validateFlow,
-  webhookInstruction,
   wouldCreateCycle,
 } from '@/domain/flow';
 
@@ -71,7 +70,7 @@ test('validateFlow accepts steps on Claude Code sessions and acyclic edges betwe
   });
   // フローに入れられないセッション（Claude Code とも URL とも紐づいていない）
   const outside = validateFlow({ steps: [{ sessionId: 'z', skill: 'pdf' }], edges: [] }, code);
-  assert.deepEqual(outside, { ok: false, error: 'フローに入れられるのは、Claude Desktop で始めて紐づいたセッションだけです' });
+  assert.deepEqual(outside, { ok: false, error: 'フローに入れられるのは、Claude Code のセッションだけです' });
   // スキル名の形
   assert.equal(validateFlow({ steps: [{ sessionId: 'a', skill: '/pdf' }], edges: [] }, code).ok, false);
   assert.equal(validateFlow({ steps: [{ sessionId: 'a', skill: '' }], edges: [] }, code).ok, false);
@@ -94,19 +93,8 @@ test('validateFlow accepts steps on Claude Code sessions and acyclic edges betwe
   assert.equal(validateFlow(null, code).ok, false);
 });
 
-test('stepMode: Claude Code sessions run automatically, sessions with a URL wait for approval', () => {
-  assert.equal(stepMode({ claudeCodeSessionId: 'x', claudeCodeCwd: '/p' }), 'auto');
-  assert.equal(stepMode({ claudeCodeSessionId: 'x', claudeCodeCwd: '/p', url: 'https://claude.ai/chat/a' }), 'auto');
-  assert.equal(stepMode({ url: 'https://claude.ai/cowork/a' }), 'approval');
-  assert.equal(stepMode({ claudeCodeSessionId: 'x', url: 'https://claude.ai/chat/a' }), 'approval');
-  assert.equal(stepMode({ claudeCodeSessionId: 'x' }), null);
-  assert.equal(stepMode({}), null);
-});
-
-test('buildStepPrompt appends the webhook instruction when a URL is given', () => {
-  const url = 'http://192.168.1.2:8787/api/flow/hook/abc';
-  const p = buildStepPrompt('report', '', '前の結果', url);
-  assert.ok(p.startsWith('/report\n\n前の工程の結果：\n前の結果\n\n'));
-  assert.ok(p.endsWith(webhookInstruction(url)));
-  assert.match(webhookInstruction(url), /curl -X POST 'http:\/\/192\.168\.1\.2:8787\/api\/flow\/hook\/abc'/);
+test('canJoinFlow: 作業フォルダの分かる Claude Code のセッションだけ', () => {
+  assert.equal(canJoinFlow({ claudeCodeSessionId: 'x', claudeCodeCwd: '/p' }), true);
+  assert.equal(canJoinFlow({ claudeCodeSessionId: 'x' }), false);
+  assert.equal(canJoinFlow({}), false);
 });
