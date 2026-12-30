@@ -47,7 +47,7 @@ export interface Actions {
   // 共通
   openUrl(url: string): void;
   /** 紐づいたセッションを Claude Desktop で開く。開けるものが無ければ false */
-  openSession(session: Session): boolean;
+  openSession(session: Session, behind?: boolean): boolean;
   toast(text: string): void;
 }
 
@@ -63,14 +63,20 @@ export function makeActions(
   const openUrl = (url: string) => {
     window.location.href = url; // claude:// → Claude Desktop が開く
   };
-  const openSession = (session: Session) => {
+  /** Mac アプリなら、オフィスを手前に残したまま裏で開く（mac/main.swift が受け取る）。ブラウザではふつうに開く */
+  const openBehind = (url: string) => {
+    const shell = (window as { webkit?: { messageHandlers?: { openBehind?: { postMessage(url: string): void } } } }).webkit?.messageHandlers?.openBehind;
+    if (shell) shell.postMessage(url);
+    else openUrl(url);
+  };
+  const openSession = (session: Session, behind = false) => {
     const { [session.id]: unread, ...rest } = getState().unread;
     const url = sessionOpenUrl(session, unread?.url);
     if (!url) return false;
     dispatch({ type: 'unread/set', unread: rest });
     void source.markRead(session.id).catch(() => {}); // 届かなくても、Desktop で読めば消える
     toast(`「${session.title}」のセッションを開きます`);
-    openUrl(url);
+    (behind ? openBehind : openUrl)(url);
     return true;
   };
   const sessionOfAgent = (agentId: string) => getState().sessions.find((s) => agentIdOf(s.id) === agentId);

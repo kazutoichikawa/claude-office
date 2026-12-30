@@ -79,7 +79,7 @@ final class DevServers {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSMenuItemValidation {
     private var window: NSWindow!
     private var webView: OfficeWebView!
     private let servers = DevServers()
@@ -100,7 +100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         UserDefaults.standard.register(defaults: [pinnedKey: true])
         NSApp.mainMenu = makeMenu()
 
-        webView = OfficeWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "openBehind")
+        webView = OfficeWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.underPageBackgroundColor = background
@@ -136,6 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         HotKey.register { [weak self] in self?.toggleOffice() }
         connect()
         watchAttention()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(otherAppActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
     }
 
     /// 対応待ちの Claude と、まだ読んでいない返答を数秒ごとに確かめ、Claude くんのまわりに吹き出しで出す（オフィスが閉じているあいだだけ見える）
@@ -288,6 +292,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func openOutside(_ url: URL) {
         guard ["http", "https", "claude", "obsidian"].contains(url.scheme?.lowercased() ?? "") else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    /// この時刻までは、Claude Desktop が自分で手前に出てきても、オフィスを手前に戻す
+    private var keepFrontUntil = Date.distantPast
+    private let keepFrontFor: TimeInterval = 2
+
+    /// control + ] で選んだセッション：Claude Desktop には裏で開かせ、続けて選べるようにオフィスを手前に残す
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.name == "openBehind", origin.host == pageURL.host, origin.port == pageURL.port,
+              let link = message.body as? String, let url = URL(string: link), url.scheme == "claude" else { return }
+        keepFrontUntil = Date().addingTimeInterval(keepFrontFor)
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.open(url, configuration: config)
+    }
+
+    /// リンクを受け取った Claude Desktop は自分で手前に出てくるので、すぐ戻す。利用者がクリックや ⌘Tab で移ったときは戻さない
+    @objc private func otherAppActivated(_ note: Notification) {
+        guard Date() < keepFrontUntil, window.isVisible,
+              let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.bundleIdentifier == "com.anthropic.claudefordesktop" else { return }
+        let clicked = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) < 0.5
+        guard !clicked, !NSEvent.modifierFlags.contains(.command) else {
+            keepFrontUntil = .distantPast
+            return
+        }
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(webView)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

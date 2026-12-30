@@ -8,10 +8,14 @@ import type { Session } from '@/domain/types';
 
 const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
 
+/** 開いてから、オフィスが手前に戻りきるまで（mac/main.swift の keepFrontFor と合わせる） */
+const KEEP_MS = 2000;
+
 /**
  * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上が部署にいるもの（部署・席の順）、下が未配属。
  * ⌘Tab のように、control を押したまま ] で下へ選び（shift も押すと上へ）、control を離すとそのセッションを開く。
- * 選んでいるあいだは、フロアの Claude を枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
+ * Mac アプリではオフィスが手前に残るので、続けて選べる。次は、いま開いたセッションの続きから始まる。
+ * 選んでいる・開いた Claude は、フロアでも枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
  */
 export function SessionList() {
   const { state, dispatch, actions } = useApp();
@@ -36,30 +40,38 @@ export function SessionList() {
   const latest = useRef({ items, actions, busy: false });
   latest.current = { items, actions, busy: !!state.dialog || !!state.bookshelf };
   const picked = useRef<string | null>(null);
+  /** 最後に開いたもの（次に選び始めるところ）と、その時刻 */
+  const opened = useRef<{ agentId: string; at: number } | null>(null);
 
   useEffect(() => {
     const select = (agentId: string | null) => {
-      if (picked.current === agentId) return;
       picked.current = agentId;
       dispatch({ type: 'agent/select', agentId });
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && picked.current) {
+      if (e.key === 'Escape' && (picked.current || opened.current) && !latest.current.busy) {
         e.preventDefault();
+        opened.current = null;
         return select(null);
       }
       const step = switchStep(e);
       if (!step || latest.current.busy) return;
       e.preventDefault();
-      select(nextSelection(latest.current.items.map((i) => i.agentId), picked.current, step));
+      select(nextSelection(latest.current.items.map((i) => i.agentId), picked.current ?? opened.current?.agentId ?? null, step));
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key !== 'Control' || !picked.current) return;
       const item = latest.current.items.find((i) => i.agentId === picked.current);
-      select(null);
-      if (item) latest.current.actions.openSession(item.session);
+      if (!item) return select(null);
+      picked.current = null; // 枠は、開いたしるしに残す
+      opened.current = { agentId: item.agentId, at: Date.now() };
+      latest.current.actions.openSession(item.session, true);
     };
-    const cancel = () => select(null);
+    const cancel = () => {
+      // 開いた直後は、Claude Desktop が一瞬手前に出てすぐ戻る（mac/main.swift）。そのあいだに選び始めた分は消さない
+      if (opened.current && Date.now() - opened.current.at < KEEP_MS) return;
+      select(null);
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', cancel);
