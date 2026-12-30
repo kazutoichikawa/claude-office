@@ -11,7 +11,7 @@ function shelfButton(zoneId: string): HTMLElement | null {
 
 /**
  * 部署の本棚パネル。部屋の本棚を押すとそばに浮かぶ（モーダルにしない）。
- * プロダクト名を押すと Obsidian でその資料フォルダを開く。見出しをつかんで動かせ、× か Esc で閉じる。
+ * プロダクト名を押すと Obsidian でその資料フォルダを開く。見出しをつかんで動かせ、×・Esc・パネルの外を押すと閉じる。
  * 同時に開くのは1つで、別の部署の本棚を押すと中身が入れ替わる（位置はそのまま）。
  * 開閉はストアの bookshelf、位置とドラッグはこのコンポーネントの state で持つ。
  */
@@ -66,6 +66,18 @@ export function Bookshelf() {
   useEffect(() => {
     if (zoneId && !dept) dispatch({ type: 'bookshelf/close' });
   }, [zoneId, dept, dispatch]);
+
+  // パネルの外を押したら閉じる。本棚のボタンは除く（別の部署なら入れ替え、同じ部署なら閉じるのを、ボタン側でする）
+  useEffect(() => {
+    if (!visible) return;
+    const onDown = (e: globalThis.PointerEvent) => {
+      const target = e.target as Element;
+      if (panelRef.current?.contains(target) || target.closest('.shelf')) return;
+      dispatch({ type: 'bookshelf/close' });
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [visible, dispatch]);
 
   const close = () => {
     const hadFocus = !!panelRef.current?.contains(document.activeElement);

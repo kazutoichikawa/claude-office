@@ -198,8 +198,9 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     }
   };
 
-  // 部屋の本棚 → 本棚パネル（ボタンの位置のそばに出す）
+  // 部屋の本棚 → 本棚パネル（ボタンの位置のそばに出す）。開いている本棚をもう一度押したら閉じる
   const onShelf = (zoneId: string, b: HTMLButtonElement) => {
+    if (state.bookshelf?.zoneId === zoneId) return dispatch({ type: 'bookshelf/close' });
     const r = b.getBoundingClientRect();
     dispatch({ type: 'bookshelf/open', zoneId, anchor: { x: r.left, y: r.top } });
   };
