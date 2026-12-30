@@ -35,7 +35,6 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
   const uiRef = useRef<HTMLDivElement>(null);
   const selRef = useRef<HTMLDivElement>(null);
-  const lobbyRef = useRef<HTMLDivElement>(null);
   const sbarV = useRef<HTMLDivElement>(null);
   const sbarVThumb = useRef<HTMLElement>(null);
   const sbarH = useRef<HTMLDivElement>(null);
@@ -112,8 +111,6 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       el.style.visibility = z ? '' : 'hidden';
       if (z) Object.assign(el.style, pct(z.ox + 6, z.oy + 3));
     }
-    const { lobby } = scene.world;
-    if (lobbyRef.current) Object.assign(lobbyRef.current.style, pct(lobby.x + 18, lobby.y + 5));
     const [sx, sy, sw, sh] = FURNITURE_RECT.shelf;
     for (const [id, el] of shelfEls) {
       const z = scene.zone(id);
@@ -264,11 +261,6 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             {z.dept.name}
           </div>
         ))}
-      {scene ? (
-        <div className="zlabel" style={{ '--zc': '#9aa3d0' } as CSSProperties} ref={lobbyRef}>
-          未紐づけ
-        </div>
-      ) : null}
       <div className="selbox" ref={selRef} hidden />
       {agents.map((a) => {
         const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;

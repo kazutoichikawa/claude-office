@@ -5,8 +5,8 @@ export const M = 8;
 export const RW = 184;
 export const RH = 188;
 export const GAP = 16;
-/** 部屋の並びの上にある広場（未紐づけの Claude が歩く）の高さ。人数が増えると LOBBY_ROW ずつ高くなる */
-const LOBBY_H = 64;
+/** 部屋の並びの下にある広場（未紐づけの Claude が歩く）の高さ。人数が増えると LOBBY_ROW ずつ高くなる */
+const LOBBY_H = 58;
 const LOBBY_ROW = 36;
 /** 広場で1人が歩くのに最低限ほしい幅（名札が隣と重ならないように） */
 const LOBBY_CELL = 58;
@@ -94,13 +94,13 @@ export function computeWorld(depts: Department[], lobbyCount = 0): WorldLayout {
   return {
     ...world,
     view: sizeOf(Math.min(cols, VIEW_ZONES.cols), Math.min(rows, VIEW_ZONES.rows)),
-    lobby: { x: M, y: M, width: world.width - M * 2, height: lobbyH - 6 },
+    lobby: { x: M, y: M + rows * (RH + GAP), width: world.width - M * 2, height: lobbyH },
     zones: depts.map((dept, index) => ({
       dept,
       index,
       code: String.fromCharCode(65 + dept.col) + (dept.row + 1),
       ox: M + dept.col * (RW + GAP),
-      oy: M + lobbyH + dept.row * (RH + GAP),
+      oy: M + dept.row * (RH + GAP),
     })),
   };
 }
