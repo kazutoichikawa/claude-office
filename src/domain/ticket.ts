@@ -70,8 +70,7 @@ export interface TicketSync {
   error: string | null;
 }
 
-/** others は、自分の担当ではないチケット（一覧で見るだけ。紐付けも担当の Claude も持たない） */
-export interface TicketList { tickets: Task[]; others: Task[]; sync: TicketSync }
+export interface TicketList { tickets: Task[]; sync: TicketSync }
 
 /** ステータスの選択肢。needs は、Jira の画面で入れないといけない項目（あれば、このアプリからは選べない） */
 export interface TicketMove { id: string; name: string; to: TaskStatus; toName: string; needs: string[] }
@@ -88,7 +87,7 @@ export interface JiraIssue {
   fields: {
     summary?: string;
     status?: JiraStatus;
-    assignee?: { accountId?: string; displayName?: string } | null;
+    assignee?: { accountId?: string } | null;
     project?: { id?: string };
     duedate?: string | null;
     issuetype?: JiraIssueType;
@@ -137,21 +136,14 @@ export function ticketJql(c: Pick<TicketConnection, 'spaceId' | 'accountId'>): s
   return `project = ${q(c.spaceId)} AND assignee = ${q(c.accountId)} AND statusCategory != Done ORDER BY created ASC`;
 }
 
-/** スペースの、完了していないチケット（担当は問わない） */
-export const spaceJql = (c: Pick<TicketConnection, 'spaceId'>): string => `project = ${q(c.spaceId)} AND statusCategory != Done ORDER BY created ASC`;
-
 /** 取得する項目 */
 export const ticketFields = (c: Pick<TicketConnection, 'startDateFieldId'>): string[] => [
   'summary', 'status', 'assignee', 'project', 'duedate', 'issuetype', 'parent', ...(c.startDateFieldId ? [c.startDateFieldId] : []),
 ];
 
-/** スペースの、完了していないチケットか */
-export const inSpace = (i: JiraIssue, c: Pick<TicketConnection, 'spaceId'>): boolean =>
-  i.fields.project?.id === c.spaceId && i.fields.status?.statusCategory?.key !== 'done';
-
-/** いまも自分のチケットとして出すか（完了・担当の変更・別のスペースへの移動で false） */
+/** いまも画面に出すチケットか（完了・担当の変更・別のスペースへの移動で false） */
 export const inScope = (i: JiraIssue, c: Pick<TicketConnection, 'spaceId' | 'accountId'>): boolean =>
-  inSpace(i, c) && i.fields.assignee?.accountId === c.accountId;
+  i.fields.project?.id === c.spaceId && i.fields.assignee?.accountId === c.accountId && i.fields.status?.statusCategory?.key !== 'done';
 
 export const ticketUrl = (siteUrl: string, key: string): string => `${siteUrl}/browse/${encodeURIComponent(key)}`;
 
@@ -245,16 +237,9 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
       parent: parent?.key
         ? { key: parent.key, title: parent.fields?.summary?.trim() || parent.key, url: ticketUrl(c.siteUrl, parent.key), level: levelOf(parent.fields?.issuetype), status: stageOf(parent.fields?.status, c.statusMap), ...epicOf(parent.key) }
         : null,
-      assignee: issue?.fields.assignee?.displayName?.trim() || null,
       ...epicOf(key),
     },
   };
-}
-
-/** 自分の担当ではないチケット → 画面のタスク。紐付けが無いので、ID は Jira のものから作る */
-export function toOtherTask(issue: JiraIssue, c: Pick<TicketConnection, 'id' | 'siteUrl' | 'startDateFieldId' | 'statusMap'>, epics?: Map<string, EpicProgress>): Task {
-  const task = toTicketTask({ id: `other:${c.id}:${issue.id}`, connectionId: c.id, issueId: issue.id, issueKey: issue.key, kind: 'work', sessionId: null }, issue, c, epics);
-  return task.ticket ? { ...task, ticket: { ...task.ticket, other: true } } : task;
 }
 
 /** チケットの編集で送る項目 */

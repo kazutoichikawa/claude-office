@@ -36,7 +36,7 @@ export async function saveConnection(ctx: RouterContext): Promise<void> {
     // 別の場所のチケットは、ID が同じでも別もの
     if (before && (before.cloudId !== found.cloudId || before.spaceId !== found.spaceId || before.accountId !== found.accountId)) await resetTickets(before.id);
     const saved = await repo.saveTicketConnection({ ...found, ...mapping.value }, id);
-    if (saved) await refresh(saved, undefined, true);
+    if (saved) await refresh(saved);
     ctx.body = await current();
   });
 }

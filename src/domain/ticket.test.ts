@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, attachmentText, childrenJql, epicKeys, epicProgress, inScope, inSpace, levelOf, mergeSync, onlyMove, spaceStatuses, spaceJql, stageOf, taskDescription, ticketFields, ticketJql, toMove, toOtherTask, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
+import { adfText, attachmentText, childrenJql, epicKeys, epicProgress, inScope, levelOf, mergeSync, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
 import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
@@ -179,17 +179,4 @@ test('epicProgress は、エピックの下のタスクとサブタスクを、�
   assert.equal(toTicketTask(link, { ...issue(), key: 'E-1' }, conn, found).ticket?.epic?.subtasks.done, 2);
   assert.equal(childrenJql(['E-1', 'E"2'], true), 'key in ("E-1", "E\\"2") OR parent in ("E-1", "E\\"2") ORDER BY created ASC');
   assert.equal(childrenJql(['T-1'], false), 'parent in ("T-1") ORDER BY created ASC');
-});
-
-test('自分の担当ではないチケットは、担当者を付けて出し、ボタンを出さない', () => {
-  assert.equal(spaceJql(conn), 'project = "10001" AND statusCategory != Done ORDER BY created ASC');
-  const theirs = issue({ assignee: { accountId: 'other', displayName: '山田 花子' }, status: { name: 'To Do', statusCategory: { key: 'new' } }, duedate: '2027-01-05' });
-  assert.deepEqual([inSpace(theirs, conn), inScope(theirs, conn)], [true, false]);
-  assert.equal(inSpace(issue({ status: { statusCategory: { key: 'done' } } }), conn), false);
-  const t = toOtherTask(theirs, { ...conn, id: 'c1' });
-  assert.deepEqual([t.id, t.ticket?.other, t.ticket?.assignee, t.endDate, t.sessionId], ['other:c1:5', true, '山田 花子', '2027-01-05', null]);
-  assert.equal(taskAction(t, undefined), null);
-  // 同じチケットでも、自分の担当ならボタンが出る
-  assert.equal(taskAction(toTicketTask(link, theirs, conn), undefined)?.label, '作業開始');
-  assert.equal(toOtherTask(issue({ assignee: null }), { ...conn, id: 'c1' }).ticket?.assignee, null);
 });

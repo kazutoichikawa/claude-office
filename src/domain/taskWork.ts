@@ -170,10 +170,10 @@ function ticketAction(task: Task, session: Session | undefined): TaskAction | nu
 /**
  * いま押すボタン。手順を作成 → 作業確認（セッションに移るだけ）。完了には無い。
  * まだセッションが紐づいていなければ、「作業確認」で手順の作成からやり直す（指示を入れた下書きを開く）。
- * 担当のセッションが消えていたら、始め直すボタンに戻る。自分の担当ではないチケットには無い
+ * 担当のセッションが消えていたら、始め直すボタンに戻る
  */
 export function taskAction(task: Task, session: Session | undefined): TaskAction | null {
-  if (task.status === 'done' || task.ticket?.other) return null;
+  if (task.status === 'done') return null;
   if (task.ticket) return ticketAction(task, session);
   const todo = task.status === 'todo';
   if (todo && (task.stepsState === 'none' || !session)) return MAKE_STEPS;

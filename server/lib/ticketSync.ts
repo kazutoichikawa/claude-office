@@ -1,7 +1,7 @@
 import * as repo from '@server/repository';
 import { JiraError, getIssue, myAccountId, searchIssues } from '@server/lib/jiraClient';
 import { publish } from '@server/lib/liveEvents';
-import { childrenJql, EPIC_FIELDS, epicKeys, epicProgress, inScope, inSpace, levelOf, mergeSync, spaceJql, ticketFields, ticketJql, toOtherTask, toTicketTask, type JiraIssue, type TicketConnection, type TicketList } from '@/domain/ticket';
+import { childrenJql, EPIC_FIELDS, epicKeys, epicProgress, inScope, levelOf, mergeSync, ticketFields, ticketJql, toTicketTask, type JiraIssue, type TicketConnection, type TicketList } from '@/domain/ticket';
 import type { EpicProgress } from '@/domain/types';
 import { errorForLog } from '@/domain/secrets';
 
@@ -18,8 +18,6 @@ const KEYS_AT_ONCE = 50;
 /** 1つのスペースの、取得した中身と様子 */
 interface SpaceCache {
   issues: Map<string, JiraIssue>;
-  /** 自分の担当ではないチケット */
-  others: Map<string, JiraIssue>;
   /** エピックのキー → 進み具合 */
   epics: Map<string, EpicProgress>;
   syncedAt: number | null;
@@ -33,7 +31,7 @@ const caches = new Map<string, SpaceCache>();
 function cacheOf(connectionId: string): SpaceCache {
   let cache = caches.get(connectionId);
   if (!cache) {
-    cache = { issues: new Map(), others: new Map(), epics: new Map(), syncedAt: null, error: null, touched: new Map(), deleted: new Map() };
+    cache = { issues: new Map(), epics: new Map(), syncedAt: null, error: null, touched: new Map(), deleted: new Map() };
     caches.set(connectionId, cache);
   }
   return cache;
@@ -62,10 +60,6 @@ export async function ticketList(): Promise<TicketList> {
       const { issues, epics } = cacheOf(c.id);
       return [toTicketTask(l, issues.get(l.issueId), c, epics)];
     }),
-    others: connections.flatMap((c) => {
-      const { others, epics } = cacheOf(c.id);
-      return [...others.values()].map((i) => toOtherTask(i, c, epics));
-    }),
     sync: mergeSync(
       connections.map((c) => {
         const { syncedAt, error } = cacheOf(c.id);
@@ -85,16 +79,12 @@ export async function closeLink(id: string): Promise<void> {
   if (sessionId) publish({ type: 'session-removed', sessionId });
 }
 
-/**
- * sameSite は、同じサイトのほかの接続設定（チケットがスペースのあいだを移ったときに、紐付けを引き継ぐ）。
- * whole なら、ほかの人のチケットも取り直す。でなければ自分の担当だけにして、このアプリから変えたときに待たせない
- */
-async function fetchSpace(c: TicketConnection, sameSite: TicketConnection[], whole: boolean): Promise<void> {
+/** sameSite は、同じサイトのほかの接続設定（チケットがスペースのあいだを移ったときに、紐付けを引き継ぐ） */
+async function fetchSpace(c: TicketConnection, sameSite: TicketConnection[]): Promise<void> {
   const cache = cacheOf(c.id);
   const fields = ticketFields(c);
   const gone = new Set(recent(cache.deleted));
-  const all = (await searchIssues(c, whole ? spaceJql(c) : ticketJql(c), fields, recent(cache.touched))).filter((i) => inSpace(i, c) && !gone.has(i.id));
-  const found = all.filter((i) => inScope(i, c));
+  const found = (await searchIssues(c, ticketJql(c), fields, recent(cache.touched))).filter((i) => inScope(i, c) && !gone.has(i.id));
   const next = new Map(found.map((i) => [i.id, i]));
   await repo.addTicketLinks(c.id, found, sameSite.map((s) => s.id));
 
@@ -118,14 +108,12 @@ async function fetchSpace(c: TicketConnection, sameSite: TicketConnection[], who
     }
   }
   cache.issues = next;
-  const others = whole ? all.filter((i) => !inScope(i, c)) : [...cache.others.values()];
-  cache.others = new Map(others.filter((i) => !next.has(i.id)).map((i) => [i.id, i]));
 }
 
 /** 出しているエピックの子と孫を、担当も完了も問わずに集めて数える */
-async function fetchEpics(c: TicketConnection, whole: boolean): Promise<void> {
+async function fetchEpics(c: TicketConnection): Promise<void> {
   const cache = cacheOf(c.id);
-  const epics = epicKeys([...cache.issues.values(), ...(whole ? cache.others.values() : [])]);
+  const epics = epicKeys(cache.issues.values());
   const touched = recent(cache.touched);
   const gone = new Set(recent(cache.deleted));
   const search = async (keys: string[], withSelf: boolean) => {
@@ -136,27 +124,24 @@ async function fetchEpics(c: TicketConnection, whole: boolean): Promise<void> {
   const near = await search(epics, true);
   const known = new Set(epics);
   const parents = near.filter((i) => !known.has(i.key) && levelOf(i.fields.issuetype) !== 'subtask').map((i) => i.key);
-  const counted = epicProgress(epics, [...near, ...(await search(parents, false))]);
-  cache.epics = whole ? counted : new Map([...cache.epics, ...counted]);
+  cache.epics = epicProgress(epics, [...near, ...(await search(parents, false))]);
 }
 
 /**
  * inTurn の中から呼ぶ取得。only があればそのスペースだけ、無ければすべて。changed は、このアプリから変えたチケットの ID。
- * whole は、ほかの人のチケットも取り直すか（はじめての取得では、いつも取り直す）
  * 失敗しても投げず、わけを画面に出す（前に取得した中身は残し、ほかのスペースは続ける）
  */
-export async function refresh(only?: TicketConnection, changed?: string, whole = !only): Promise<void> {
+export async function refresh(only?: TicketConnection, changed?: string): Promise<void> {
   if (only && changed) cacheOf(only.id).touched.set(changed, Date.now());
   const all = await repo.listTicketConnections();
   for (const c of all) {
     if (only && only.id !== c.id) continue;
     const cache = cacheOf(c.id);
-    const full = whole || cache.syncedAt === null;
     try {
-      await fetchSpace(c, all.filter((o) => o.id !== c.id && o.cloudId === c.cloudId && o.accountId === c.accountId), full);
+      await fetchSpace(c, all.filter((o) => o.id !== c.id && o.cloudId === c.cloudId && o.accountId === c.accountId));
       Object.assign(cache, { syncedAt: Date.now(), error: null });
       // 数えられなくても、チケットの一覧はそのまま使う（進み具合は、前に数えたものが残る）
-      await fetchEpics(c, full).catch((e) => {
+      await fetchEpics(c).catch((e) => {
         if (!(e instanceof JiraError)) console.error('[tickets] エピックの進み具合を取得できませんでした', c.spaceKey, errorForLog(e));
         cache.error = `エピックの進み具合を取得できませんでした${e instanceof JiraError ? `（${e.message}）` : ''}`;
       });
@@ -184,7 +169,6 @@ export function forgetIssue(connectionId: string, issueId: string): void {
   cache.deleted.set(issueId, Date.now());
   cache.touched.delete(issueId);
   cache.issues.delete(issueId);
-  cache.others.delete(issueId);
 }
 
 /** 接続先を変えたとき・外すとき：そのスペースの中身と紐付けを捨てる */

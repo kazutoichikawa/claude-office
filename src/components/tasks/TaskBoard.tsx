@@ -3,7 +3,6 @@ import { useApp } from '@/app/AppContext';
 import { crewIdOf } from '@/app/ids';
 import { useToday } from '@/app/useToday';
 import { ColumnHandle } from '@/components/tasks/ColumnHandle';
-import { loadMineOnly, saveMineOnly } from '@/app/mineOnly';
 import { COLUMNS, fitColumns, loadColumns, saveColumns, type Column } from '@/app/taskColumns';
 import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
@@ -11,8 +10,8 @@ import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch
 import { useTaskDrag, type Drop, type Grab } from '@/components/tasks/useTaskDrag';
 import { boardGroups, boardRows, dayInfo, dueLabel, dueOf, monthStart, shownTasks, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, ticketStatuses, toDay, toIso, type BoardGroup, type DayInfo, type Span } from '@/domain/taskPlan';
 import { taskAction } from '@/domain/taskWork';
-import { boardColors } from '@/domain/ticketFamily';
-import type { EpicProgress, Task, TaskInput, TicketInfo, TicketLevel, TicketParent } from '@/domain/types';
+import { ticketFamily } from '@/domain/ticketFamily';
+import type { EpicProgress, Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
 /** ふつうのチケットには付けない */
 const LEVEL_LABEL: Record<TicketLevel, string | null> = { epic: 'エピック', task: null, subtask: 'サブ' };
@@ -31,12 +30,11 @@ const WEEKDAYS = '日月火水木金土';
  * タスクのタイムライン（Jira の Planyway のような画面）。1行に1タスク。左にタスク名・ステータスごとのボタン・削除、右に期間のバーを置く。
  * Jira のチケットは、Planyway のサブグループのように、エピックを左の欄に出し、その中にタスクとサブタスクを並べる。
  * バーは運ぶと日程が、端をつまむと期間が変わる。日程の無いタスクは、行を押す・引くと日程が付く。完了したタスクは出さない
- * 自分の担当ではないチケットは見るだけで、名前を押すと Jira で開く（「自分のタスクのみ」で隠せる）
  * control + ] / [ でタスクを選んで、そのセッションを開ける（useSessionSwitch）
  */
 export function TaskBoard() {
   const { state, dispatch, actions } = useApp();
-  const { sessions, tasks, otherTickets, hiddenStatuses: hiddenNames, selectedAgentId: selected } = state;
+  const { sessions, tasks, hiddenStatuses: hiddenNames, selectedAgentId: selected } = state;
   const today = useToday();
   const [scale, setScale] = useState<keyof typeof DAY_W>('week');
   const [failed, setFailed] = useState(false);
@@ -54,10 +52,7 @@ export function TaskBoard() {
   }, []);
 
   // ---------- 並べる日の範囲 ----------
-  const [mineOnly, setMineOnly] = useState(loadMineOnly);
-  useEffect(() => saveMineOnly(mineOnly), [mineOnly]);
-  const mine = tasks ?? [];
-  const all = mineOnly ? mine : [...mine, ...otherTickets];
+  const all = tasks ?? [];
   // 左に貼り付くタスクの欄と、その左のエピックの欄（チケットがあるときだけ）。幅は境目のドラッグで変わる
   const hasEpic = all.some((t) => t.ticket);
   const [columns, setColumns] = useState(loadColumns);
@@ -135,13 +130,13 @@ export function TaskBoard() {
   /** 絞り込みで隠れている数（完了は数えない） */
   const hiddenCount = all.filter((t) => t.status !== 'done').length;
   const groups = boardGroups(rows);
-  const colors = boardColors(mine, all);
+  const { colors } = ticketFamily(all);
 
   // ---------- control + ] / [ ----------
   // 見えている行を選べる（エピックは、タスクのまとめなので飛ばす）。まだ始まっていないものは、開く代わりに始め方を知らせる
   const jumps: (SwitchItem & { taskId: string })[] = [];
   for (const { task: t } of rows) {
-    if (!t || t.ticket?.level === 'epic' || t.ticket?.other) continue;
+    if (!t || t.ticket?.level === 'epic') continue;
     const session = sessions.find((s) => s.id === t.sessionId);
     const agentId = crewIdOf({ task: t, session });
     // 同じセッションのタスクがいくつもあれば、上の1つだけ
@@ -190,7 +185,7 @@ export function TaskBoard() {
   const labelStyle = (depth: number) => (depth ? ({ '--depth': depth } as CSSProperties) : undefined);
   const levelTag = (level: TicketLevel) => (LEVEL_LABEL[level] ? <span className={`tklevel ${level}`} title={level === 'subtask' ? 'サブタスク' : undefined}>{LEVEL_LABEL[level]}</span> : null);
 
-  /** 一覧に無い親の見出し（完了・隠している・ほかの人の担当で取得していない）。Jira で開くだけ */
+  /** 一覧に無い親の見出し（ほかの人の担当・完了・隠している）。Jira で開くだけ */
   const heading = (p: TicketParent, depth: number) => (
     <div className="tkrow tkparent" key={`parent:${p.key}`}>
       <div className="tklabel" style={labelStyle(depth)}>
@@ -209,16 +204,6 @@ export function TaskBoard() {
   /** 1行目の、ステータスの丸・名前・期日・削除。エピックの期日は、下の epicSummary に出す */
   const nameLine = (t: Task) => {
     const due = t.ticket?.level === 'epic' ? null : dueOf(t, today);
-    if (t.ticket?.other)
-      return (
-        <div className="tkline">
-          <i className="tkst" data-status={t.status} style={{ '--sc': TASK_STATUS_LOOK[t.status].color } as CSSProperties} title={t.ticket.statusName} />
-          <a className="tkname" href={t.ticket.url} target="_blank" rel="noopener noreferrer" title={`${t.title}（Jira で開く）`}>
-            {t.title}
-          </a>
-          {due ? <span className="tkdue">{dueLabel(t, today)}</span> : null}
-        </div>
-      );
     return (
       <div className="tkline">
         {t.ticket ? (
@@ -246,14 +231,6 @@ export function TaskBoard() {
     );
   };
 
-  /** Jira の担当者。名前が入りきらなくても、頭の1文字は残る */
-  const assigneeTag = ({ assignee, other }: TicketInfo) => (
-    <span className={`tkasg${other ? '' : ' me'}${assignee ? '' : ' none'}`} title={assignee ? `担当：${assignee}${other ? '' : '（自分）'}` : '担当者がいません'}>
-      {assignee ? <i className="tkasgi">{[...assignee][0]}</i> : null}
-      <span className="tkasgn">{assignee ?? '担当なし'}</span>
-    </span>
-  );
-
   /** 2行目の、番号・種別・ボタンなど */
   const infoLine = (t: Task, tag: ReactNode = null) => {
     const session = sessions.find((s) => s.id === t.sessionId);
@@ -266,7 +243,7 @@ export function TaskBoard() {
             {t.ticket.key}
           </a>
         ) : null}
-        {t.ticket?.other ? null : <span className="tkkind">{TASK_KIND_LOOK[t.kind].label}</span>}
+        <span className="tkkind">{TASK_KIND_LOOK[t.kind].label}</span>
         {action ? (
           <button type="button" className="tkact" onClick={() => void act(t)}>
             {action.label}
@@ -276,7 +253,6 @@ export function TaskBoard() {
           // Claude の名前はタスク名と同じなので、色の印だけにする
           <i className="tkwhoc" style={{ background: session.color }} title="担当の Claude" />
         ) : null}
-        {t.ticket?.loaded ? assigneeTag(t.ticket) : null}
         {t.ticket ? <span className="tkjst" title={`Jira のステータス：${t.ticket.statusName}`}>{t.ticket.statusName}</span> : null}
         {t.minutes ? <span className="tkmin">{t.minutes}分</span> : null}
       </div>
@@ -290,22 +266,20 @@ export function TaskBoard() {
     const due = dueOf(t, today);
     const dueText = dueLabel(t, today);
     const ghost = drop?.grab.taskId === t.id ? drop.span : null;
-    // 自分の担当ではないチケットと、まだ取得できていないものの日程は変えない
-    const fixed = t.ticket?.loaded === false || !!t.ticket?.other;
     const at = (s: Span) => ({ left: x(s.start) + 2, width: (s.end - s.start + 1) * dayW - 4 });
     return (
-      <div className={span || fixed ? 'tkcells' : 'tkcells free'} title={span || fixed ? undefined : '押すか引くと、日程が付きます'} onPointerDown={span || fixed ? undefined : (e) => begin(e, { kind: 'draw', taskId: t.id })}>
+      <div className={span ? 'tkcells' : 'tkcells free'} title={span || t.ticket?.loaded === false ? undefined : '押すか引くと、日程が付きます'} onPointerDown={span || t.ticket?.loaded === false ? undefined : (e) => begin(e, { kind: 'draw', taskId: t.id })}>
         {seen ? (
           // 運ぶのはマウスだけ。キーボードでは、左のタスク名から開いて日付を変える
           <div
-            className={`tkbar${due ? ` ${due}` : ''}${ghost ? ' ghosted' : ''}${fixed ? ' fixed' : ''}`}
+            className={`tkbar${due ? ` ${due}` : ''}${ghost ? ' ghosted' : ''}`}
             style={at(seen)}
             title={`${t.title}\n${spanLabel(seen.start, seen.end)}・${TASK_STATUS_LOOK[t.status].label}${due ? `・${dueText}` : ''}`}
-            onPointerDown={fixed ? undefined : (e) => begin(e, { kind: 'move', taskId: t.id, span: seen })}
+            onPointerDown={(e) => begin(e, { kind: 'move', taskId: t.id, span: seen })}
           >
-            {fixed ? null : <i className="tkedge l" onPointerDown={(e) => begin(e, { kind: 'start', taskId: t.id, span: seen })} />}
+            <i className="tkedge l" onPointerDown={(e) => begin(e, { kind: 'start', taskId: t.id, span: seen })} />
             {at(seen).width >= SPAN_W ? <span className="tkspan">{spanLabel(seen.start, seen.end)}</span> : null}
-            {fixed ? null : <i className="tkedge r" onPointerDown={(e) => begin(e, { kind: 'end', taskId: t.id, span: seen })} />}
+            <i className="tkedge r" onPointerDown={(e) => begin(e, { kind: 'end', taskId: t.id, span: seen })} />
           </div>
         ) : null}
         {ghost ? (
@@ -347,7 +321,7 @@ export function TaskBoard() {
     );
   };
 
-  /** 左のエピックの欄。自分の担当なら操作でき、そうでなければ見るだけ */
+  /** 左のエピックの欄。自分の担当なら操作でき、そうでなければ Jira へのリンクだけ */
   const epicCell = ({ epic, label }: BoardGroup) => {
     if (!epic) return <div className="tkepic none"><div className="tkepicin">{label}</div></div>;
     const { task: t, parent: p } = epic;
@@ -367,7 +341,7 @@ export function TaskBoard() {
       <div className="tkepic" data-due={dueOf(deadline, today) ?? undefined}>
         <div className="tkepicin">
           {levelTag('epic')}
-          <span className="tkepicname" title={p.title}>{p.title}</span>
+          <span className="tkepicname" title={`${p.title}（自分の担当ではありません）`}>{p.title}</span>
           <a className="tkkey" href={p.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
             {p.key}
           </a>
@@ -418,12 +392,9 @@ export function TaskBoard() {
         </fieldset>
         <TicketSyncBar />
       </div>
-      {jiraStatuses.length || otherTickets.length ? (
-        <fieldset className="tkfilter" aria-label="表示する Jira のチケット">
+      {jiraStatuses.length ? (
+        <fieldset className="tkfilter" aria-label="表示する Jira のステータス">
           <span className="tkfilterl">Jira</span>
-          <button type="button" className="tkpill tkmine" aria-pressed={mineOnly} title={mineOnly ? '押すと、ほかの人のチケットも表示' : '押すと、自分のタスクだけを表示'} onClick={() => setMineOnly(!mineOnly)}>
-            自分のタスクのみ
-          </button>
           {jiraStatuses.map(({ name, status, count }) => {
             const off = hiddenNames.includes(name);
             return (

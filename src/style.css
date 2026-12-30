@@ -272,8 +272,6 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkpill{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;background:var(--panel2);color:var(--ink);font:inherit;font-size:11px;padding:2px 9px 2px 7px;cursor:pointer}
 .tkcount{color:var(--sub);font-weight:400}
 .tkpill[aria-pressed=false]{opacity:.45;text-decoration:line-through}
-.tkpill.tkmine{padding:2px 9px;border:1px solid var(--line);opacity:1;text-decoration:none}
-.tkpill.tkmine[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .tkdot{width:8px;height:8px;border-radius:50%;background:var(--sc)}
 .tkscroll{flex:1;min-width:0;min-height:0;border-top:1px solid var(--line);overflow:auto;overscroll-behavior:contain;color-scheme:dark}
 .tkgrid{position:relative;min-height:100%}
@@ -309,7 +307,6 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkhint{flex:none;margin-top:0}
 .tkline{display:flex;align-items:center;gap:7px;min-width:0;height:20px}
 .tkname{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;line-height:1.35;text-align:left;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-a.tkname{text-decoration:none}
 .tkname:hover{text-decoration:underline}
 .tkrow[data-status=done] .tkname{color:var(--sub);text-decoration:line-through}
 .tkdel{flex:none;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--sub);font:inherit;font-size:15px;line-height:1;padding:0;cursor:pointer}
@@ -323,13 +320,6 @@ a.tkname{text-decoration:none}
 .tkbar.soon{box-shadow:inset 0 0 0 1.5px #ffb347}
 .tkbar.late{box-shadow:inset 0 0 0 1.5px #ff6b5e}
 .tkbar.ghosted{opacity:.35}
-.tkbar.fixed{cursor:default}
-.tkasg{flex:0 1 auto;min-width:18px;max-width:11em;display:inline-flex;align-items:center;gap:4px;color:var(--sub);font-size:11px;line-height:1.3}
-.tkasgn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tkasgi{flex:none;width:16px;height:16px;border-radius:50%;background:var(--line);color:var(--ink);font-size:10px;font-style:normal;font-weight:700;line-height:16px;text-align:center}
-.tkasg.me{color:var(--ink)}
-.tkasg.me .tkasgi{background:var(--acc)}
-.tkasg.none{opacity:.75}
 .tkspan{position:sticky;left:calc(var(--label) + 9px);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden}
 .tkkind{flex:none;border:1px solid var(--line);border-radius:4px;color:var(--sub);font-size:10px;line-height:1.3;padding:1px 4px}
 .tkcells.free{cursor:cell}

@@ -55,11 +55,6 @@ export function ticketFamily(tasks: Task[] | null): TicketFamily {
   return { parents: [...parents.values()], links, colors: new Map(roots.map((r, i) => [r, COLORS[i % COLORS.length]])), epics };
 }
 
-/** 一覧の、エピックの帯の色。自分のタスクだけで決めた工場の線と同じにして、ほかの人のエピックには残りを割り当てる */
-export function boardColors(mine: Task[], all: Task[]): Map<string, string> {
-  return new Map([...ticketFamily(all).colors, ...ticketFamily(mine).colors]);
-}
-
 /** 絞り込みで残ったタスクの親子。隠した親は、線ごと出さない。色は、絞り込んでも変わらない */
 export function shownFamily(all: Task[] | null, shown: Task[] | null): TicketFamily {
   const { parents, links, colors, epics } = ticketFamily(all);
