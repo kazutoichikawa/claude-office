@@ -7,14 +7,15 @@ const press = (key: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey
   key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods,
 });
 
-test('switchStep: control + ] は下へ、shift も押すと上へ。ほかの組み合わせは無視', () => {
+test('switchStep: control + ] は下へ、control + [ は上へ。ほかの組み合わせは無視', () => {
   assert.equal(switchStep(press(']', { ctrlKey: true })), 1);
   assert.equal(switchStep(press('\u001d', { ctrlKey: true })), 1);
-  assert.equal(switchStep(press('}', { ctrlKey: true, shiftKey: true })), -1);
+  assert.equal(switchStep(press('[', { ctrlKey: true })), -1);
+  assert.equal(switchStep(press('[')), null);
   assert.equal(switchStep(press(']')), null);
   assert.equal(switchStep(press(']', { metaKey: true })), null);
   assert.equal(switchStep(press(']', { ctrlKey: true, altKey: true })), null);
-  assert.equal(switchStep(press('[', { ctrlKey: true })), null);
+  assert.equal(switchStep(press('Escape', { ctrlKey: true })), null);
 });
 
 test('nextSelection: 先頭から下へ進み、端で回る。消えた選択は最初から', () => {

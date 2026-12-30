@@ -8,14 +8,14 @@ export interface KeyPress {
 }
 
 /**
- * 連携セッションを選ぶキー：control + ] → 1（下へ）、control + shift + ] → -1（上へ）、それ以外は null。
- * 配列（US / JIS）で ] の場所が違うので、キーの位置（code）ではなく文字で見分ける。
- * control を押していると、] の代わりに制御文字（U+001D）が届くことがある。shift 付きでは } になる
+ * 連携セッションを選ぶキー：control + ] → 1（下へ）、control + [ → -1（上へ）、それ以外は null。
+ * 配列（US / JIS）で [ ] の場所が違うので、キーの位置（code）ではなく文字で見分ける。
+ * control を押していると、] の代わりに制御文字（U+001D）が届くことがある。[ は「[」のまま届く（U+001B は Esc と同じなので見ない）
  */
 export function switchStep(e: KeyPress): 1 | -1 | null {
-  if (!e.ctrlKey || e.metaKey || e.altKey) return null;
-  if (e.key !== ']' && e.key !== '}' && e.key !== '\u001d') return null;
-  return e.shiftKey ? -1 : 1;
+  if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
+  if (e.key === '[') return -1;
+  return e.key === ']' || e.key === '\u001d' ? 1 : null;
 }
 
 /** 次に選ぶ ID。何も選んでいなければ、下へは先頭・上へは最後。端まで行ったら反対の端に回る。一覧が空なら null */

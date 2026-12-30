@@ -13,7 +13,7 @@ const KEEP_MS = 2000;
 
 /**
  * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上が部署にいるもの（部署・席の順）、下が未配属。
- * ⌘Tab のように、control を押したまま ] で下へ選び（shift も押すと上へ）、control を離すとそのセッションを開く。
+ * ⌘Tab のように、control を押したまま ] で下へ・[ で上へ選び、control を離すとそのセッションを開く。
  * Mac アプリではオフィスが手前に残るので、続けて選べる。次は、いま開いたセッションの続きから始まる。
  * 選んでいる・開いた Claude は、フロアでも枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
  */
@@ -127,7 +127,7 @@ export function SessionList() {
         </section>
       ))}
       <p className="slhint">
-        <kbd>control</kbd> を押したまま <kbd>]</kbd> で選び、離すと開く
+        <kbd>control</kbd> を押したまま <kbd>]</kbd> で下、<kbd>[</kbd> で上へ選び、離すと開く
       </p>
     </aside>
   );
