@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, inScope, onlyMove, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateTicketPatch, type JiraIssue } from '@/domain/ticket';
-import { taskAction, taskPrompt } from '@/domain/taskWork';
+import { adfText, attachmentText, inScope, onlyMove, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateTicketPatch, type JiraIssue } from '@/domain/ticket';
+import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
 const conn = { siteUrl: 'https://acme.atlassian.net', spaceId: '10001', accountId: 'abc:1', startDateFieldId: 'customfield_1' };
@@ -82,6 +82,19 @@ test('adfText は、箇条書き・表・リンクカードを文字にする', 
   assert.equal(adfText({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('x')] }, { type: 'tableCell', content: [p('y')] }] }] }] }), 'x | y');
   assert.equal(adfText({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'inlineCard', attrs: { url: 'https://e.com' } }] }] }), 'https://e.com');
   assert.equal(adfText(null), '');
+});
+
+test('チケットのボタンは、手順を作成を出さずに、作業開始から作業確認に変わる', () => {
+  const t = toTicketTask(link, issue({ status: { name: 'To Do', statusCategory: { key: 'new' } } }), conn);
+  assert.deepEqual(taskAction(t, undefined), { label: '作業開始', run: 'start', job: 'work' });
+  assert.equal(taskAction({ ...t, status: 'doing' }, undefined)?.job, 'work');
+  assert.equal(otherAction(t, undefined), null);
+  assert.equal(taskAction(toTicketTask(link, undefined, conn), undefined), null);
+});
+
+test('attachmentText は、添付ファイルの名前を並べる', () => {
+  assert.equal(attachmentText(issue()), '');
+  assert.match(attachmentText(issue({ attachment: [{ filename: 'a.pdf' }, { filename: 'b.txt' }] })), /- a\.pdf\n- b\.txt$/);
 });
 
 test('onlyMove は、行き先が1つで、入れる項目が無いときだけ選ぶ', () => {

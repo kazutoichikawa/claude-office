@@ -718,9 +718,16 @@ export async function closeTicketLink(id: string): Promise<string | null> {
   });
 }
 
-/** タスクをチケットに置き換える：種別と担当を引き継いだ紐付けを作り、タスクを消す */
-export async function replaceTaskWithLink(taskId: string, issue: { id: string; key: string }): Promise<TicketLink> {
+/**
+ * タスクをチケットに置き換える：種別と担当を引き継いだ紐付けを作り、タスクを消す。
+ * sentFiles は Jira に添付した参照資料の ID。添付しているあいだに資料が足されていたら、何も変えずに 'files-changed'
+ */
+export async function replaceTaskWithLink(taskId: string, issue: { id: string; key: string }, sentFiles: string[]): Promise<TicketLink | 'files-changed'> {
   return db.transaction(async (tx) => {
+    // addTaskFile と同じ行を押さえ、確かめてから消すまでに資料が足されないようにする
+    await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for('update');
+    const files = await tx.select({ id: taskFiles.id }).from(taskFiles).where(eq(taskFiles.taskId, taskId));
+    if (files.some((f) => !sentFiles.includes(f.id))) return 'files-changed';
     const [task] = await tx.delete(tasks).where(eq(tasks.id, taskId)).returning();
     const from = task ? { kind: task.kind, sessionId: task.sessionId } : {};
     const [row] = await tx

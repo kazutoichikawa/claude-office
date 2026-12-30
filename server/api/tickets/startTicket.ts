@@ -4,17 +4,17 @@ import { doTransition, getIssue, JiraError, listTransitions } from '@server/lib/
 import { sessionFor, startUrl } from '@server/lib/startSession';
 import { linkOf, ticketOf } from '@server/lib/ticketAccess';
 import { inTurn, refresh } from '@server/lib/ticketSync';
-import { adfText, onlyMove, ticketFields, toMove, toTicketTask, type TicketConnection, type TicketLink } from '@/domain/ticket';
+import { adfText, attachmentText, onlyMove, ticketFields, toMove, toTicketTask, type TicketConnection, type TicketLink } from '@/domain/ticket';
 import { TASK_STEPS_MAX } from '@/domain/taskPlan';
 import { targetKind, taskPrompt } from '@/domain/taskWork';
 import type { Task, TaskStatus } from '@/domain/types';
 
-/** いまのチケット。説明文は、指示に入れるためにその場で取得し、保存しない */
+/** いまのチケット。説明文と添付ファイルの名前は、指示に入れるためにその場で取得し、保存しない */
 async function readTicket(c: TicketConnection, link: TicketLink): Promise<Task> {
-  const issue = await getIssue(c, link.issueId, [...ticketFields(c), 'description']);
+  const issue = await getIssue(c, link.issueId, [...ticketFields(c), 'description', 'attachment']);
   const text = [...adfText(issue.fields.description)];
   const steps = text.length > TASK_STEPS_MAX ? `${text.slice(0, TASK_STEPS_MAX).join('')}\n…（続きは参照URLの Jira にあります）` : text.join('');
-  return { ...toTicketTask(link, issue, c), steps };
+  return { ...toTicketTask(link, issue, c), steps: [steps, attachmentText(issue)].filter(Boolean).join('\n\n') };
 }
 
 /** 行き先が1つに決まるときだけ、ステータスを動かす。動かせなければ false */

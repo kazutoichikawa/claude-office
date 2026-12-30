@@ -62,6 +62,7 @@ export interface JiraIssue {
     project?: { id?: string };
     duedate?: string | null;
     description?: unknown;
+    attachment?: { filename?: string }[];
     [field: string]: unknown;
   };
 }
@@ -184,6 +185,12 @@ export function taskDescription(task: Task): AdfDoc {
     : [];
   const steps = task.steps.trim();
   return { type: 'doc', version: 1, content: [...(steps ? [paragraph(steps)] : []), ...url, ...(facts.length ? [paragraph(facts.join('\n'))] : [])] };
+}
+
+/** 添付ファイルの名前（Claude への指示に入れる）。無ければ空 */
+export function attachmentText(issue: JiraIssue): string {
+  const names = (issue.fields.attachment ?? []).flatMap((a) => (a.filename ? [`- ${a.filename}`] : []));
+  return names.length ? `参照資料（参照URLの Jira に添付してあります。開けなければ、始める前に知らせてください）：\n${names.join('\n')}` : '';
 }
 
 /** 説明文 → 文字（Claude への指示に入れる） */

@@ -8,6 +8,8 @@ import type { JiraIssue, JiraTransition, TicketConnection, TicketConnectionInput
  */
 const GATEWAY = 'https://api.atlassian.com/ex/jira';
 const TIMEOUT_MS = 20_000;
+/** ファイルを送るとき */
+const UPLOAD_TIMEOUT_MS = 180_000;
 
 /** 画面にそのまま出せるエラー（errorHandler が status と message を返す） */
 export class JiraError extends Error {
@@ -27,7 +29,7 @@ type Auth = Pick<TicketConnection, 'cloudId' | 'accountEmail'>;
 
 async function send(url: string, init: RequestInit, what: string): Promise<Response> {
   try {
-    return await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(init.body instanceof FormData ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS) });
   } catch {
     // 送ったあとに切れたときは、Jira では変わっているかもしれない
     const unsure = init.method && init.method !== 'GET' ? '。変更が届いているかもしれないので、Jira を確かめてください' : '';
@@ -42,6 +44,7 @@ function errorOf(status: number, body: { errorMessages?: string[]; errors?: Reco
   if (status === 401) return new JiraError('Jira にログインできませんでした。メールアドレスと、.env の JIRA_API_TOKEN（期限切れ・権限）を確かめてください', 502, status);
   if (status === 403) return new JiraError(`Jira の権限がありません（${what}）${more}`, 502, status);
   if (status === 404) return new JiraError(`Jira で見つかりませんでした（${what}）`, 404, status);
+  if (status === 413) return new JiraError(`Jira に添付できる大きさか数を超えています（${what}）${more}`, 409, status);
   if (status === 429) return new JiraError('Jira への問い合わせが多すぎます。しばらく待ってからやり直してください', 502, status);
   if (status === 400 || status === 409 || status === 422) return new JiraError(`Jira が受け付けませんでした（${what}）${more}`, 409, status, fields);
   return new JiraError(`Jira がエラーを返しました（${what}、${status}）`, 502, status);
@@ -50,6 +53,7 @@ function errorOf(status: number, body: { errorMessages?: string[]; errors?: Reco
 async function call<T>(auth: Auth, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, what: string, body?: unknown): Promise<T> {
   const token = await jiraToken();
   if (!token) throw new JiraError('.env に JIRA_API_TOKEN がありません', 409, 0);
+  const form = body instanceof FormData;
   const res = await send(
     `${GATEWAY}/${encodeURIComponent(auth.cloudId)}/rest/api/3${path}`,
     {
@@ -57,9 +61,10 @@ async function call<T>(auth: Auth, method: 'GET' | 'POST' | 'PUT' | 'DELETE', pa
       headers: {
         authorization: `Basic ${Buffer.from(`${auth.accountEmail}:${token}`).toString('base64')}`,
         accept: 'application/json',
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        // ファイルのときの content-type は fetch が付ける。X-Atlassian-Token が無いと Jira が断る
+        ...(form ? { 'x-atlassian-token': 'no-check' } : body === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
     },
     what,
   );
@@ -107,6 +112,12 @@ export const createIssue = (c: TicketConnection, fields: Record<string, unknown>
 
 export const editIssue = (c: TicketConnection, id: string, fields: Record<string, unknown>) =>
   call<null>(c, 'PUT', issuePath(id), 'チケットの変更', { fields });
+
+export function addAttachment(c: TicketConnection, id: string, name: string, data: Blob): Promise<unknown> {
+  const form = new FormData();
+  form.append('file', data, name);
+  return call(c, 'POST', `${issuePath(id)}/attachments`, `「${name}」の添付`, form);
+}
 
 /** 消すと元に戻せない。サブタスクがあれば Jira が断る（一緒には消さない） */
 export const deleteIssue = (c: TicketConnection, id: string) => call<null>(c, 'DELETE', issuePath(id), 'チケットの削除');

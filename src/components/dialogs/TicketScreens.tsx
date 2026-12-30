@@ -188,7 +188,7 @@ export function TaskToTicket({ nav, task, titleId }: Props) {
     <>
       <DialogHeader title="Jira に移す" onClose={nav.close} titleId={titleId} />
       <p className="dlead">「{task.title}」を、自分が担当の Jira のチケットにします。スペースのほかの人にも見えるようになります。</p>
-      <p className="dnote">手順・参照URL・会議・目安時間・期間は、チケットの説明文に入ります。このアプリのタスクは消え、紐付けと担当の Claude だけが残ります。</p>
+      <p className="dnote">手順・参照URL・会議・目安時間・期間は、チケットの説明文に入ります。{task.files.length ? `参照資料${task.files.length}件は、チケットに添付します（この Mac の写しは消えます）。` : ''}このアプリのタスクは消え、紐付けと担当の Claude だけが残ります。</p>
       <ErrorLine error={error} />
       <div className="dfoot">
         <button ref={backRef} type="button" className="dbtn" disabled={busy} onClick={() => nav.go({ kind: 'taskForm', taskId: task.id })}>
