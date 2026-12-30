@@ -79,10 +79,11 @@ export function AppProvider(props: {
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-/** 部署の並びから決まる部屋の配置（部署が変わったときだけ計算し直す） */
+/** 部署の並びと未紐づけの人数から決まる部屋の配置（それが変わったときだけ計算し直す） */
 export function useWorld(): WorldLayout {
-  const { departments } = useApp().state;
-  return useMemo(() => computeWorld(departments), [departments]);
+  const { departments, sessions } = useApp().state;
+  const waiting = sessions.filter((s) => s.departmentId === null).length;
+  return useMemo(() => computeWorld(departments, waiting), [departments, waiting]);
 }
 
 export function useApp(): AppValue {

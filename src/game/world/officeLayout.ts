@@ -5,8 +5,11 @@ export const M = 8;
 export const RW = 184;
 export const RH = 188;
 export const GAP = 16;
-/** 部屋の並びの上にある広場（未紐づけの Claude が歩く）の高さ */
-export const LOBBY_H = 64;
+/** 部屋の並びの上にある広場（未紐づけの Claude が歩く）の高さ。人数が増えると LOBBY_ROW ずつ高くなる */
+const LOBBY_H = 64;
+const LOBBY_ROW = 36;
+/** 広場で1人が歩くのに最低限ほしい幅（名札が隣と重ならないように） */
+const LOBBY_CELL = 58;
 /** 広場にいる Claude の zoneId（部署の ID とは重ならない） */
 export const LOBBY_ID = '__lobby__';
 
@@ -54,27 +57,50 @@ export interface Box {
 export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 14, y: z.oy + 56, width: RW - 28, height: RH - 56 - 28 });
 
 /** 広場の中で Claude の足元（胴体の下端）が動ける範囲。上は名札と吹き出しが切れないように空ける */
-export const lobbyWalk = (l: Box): Box => ({ x: l.x + 10, y: l.y + 36, width: l.width - 20, height: l.height - 44 });
+const lobbyWalk = (l: Box): Box => ({ x: l.x + 10, y: l.y + 36, width: l.width - 20, height: l.height - 44 });
+
+const lobbyCols = (width: number) => Math.max(1, Math.floor((width - 20) / LOBBY_CELL));
+
+/** 広場にいる count 人それぞれの歩く範囲。少なければ広く、多ければ段に分けて、名札が重ならないようにする */
+export function lobbyCells(lobby: Box, count: number): Box[] {
+  const area = lobbyWalk(lobby);
+  const rows = Math.ceil(count / lobbyCols(lobby.width));
+  return Array.from({ length: count }, (_, i) => {
+    const row = i % rows;
+    const inRow = Math.ceil((count - row) / rows);
+    const width = area.width / inRow;
+    // 名札の幅の分だけ、隣との境から離れて歩く
+    const margin = inRow > 1 ? Math.min(width / 2 - 4, 20) : 0;
+    return {
+      x: area.x + Math.floor(i / rows) * width + margin,
+      y: area.y + row * LOBBY_ROW,
+      width: width - margin * 2,
+      height: rows > 1 ? 10 : area.height,
+    };
+  });
+}
 
 /** 表示枠に一度に入れる部署の数（横・縦） */
 export const VIEW_ZONES = { cols: 2, rows: 2 };
 
-/** 部署の col/row からオフィス全体の大きさと各部屋の位置を計算する */
-export function computeWorld(depts: Department[]): WorldLayout {
+/** 部署の col/row と、広場にいる人数から、オフィス全体の大きさと各部屋の位置を計算する */
+export function computeWorld(depts: Department[], lobbyCount = 0): WorldLayout {
   const cols = Math.max(1, ...depts.map((d) => d.col + 1));
   const rows = Math.max(1, ...depts.map((d) => d.row + 1));
-  const sizeOf = (c: number, r: number) => ({ width: M * 2 + c * RW + (c - 1) * GAP, height: M * 2 + LOBBY_H + r * (RH + GAP) });
+  const lobbyRows = Math.max(1, Math.ceil(lobbyCount / lobbyCols(cols * RW + (cols - 1) * GAP)));
+  const lobbyH = LOBBY_H + (lobbyRows - 1) * LOBBY_ROW;
+  const sizeOf = (c: number, r: number) => ({ width: M * 2 + c * RW + (c - 1) * GAP, height: M * 2 + lobbyH + r * (RH + GAP) });
   const world = sizeOf(cols, rows);
   return {
     ...world,
     view: sizeOf(Math.min(cols, VIEW_ZONES.cols), Math.min(rows, VIEW_ZONES.rows)),
-    lobby: { x: M, y: M, width: world.width - M * 2, height: LOBBY_H - 6 },
+    lobby: { x: M, y: M, width: world.width - M * 2, height: lobbyH - 6 },
     zones: depts.map((dept, index) => ({
       dept,
       index,
       code: String.fromCharCode(65 + dept.col) + (dept.row + 1),
       ox: M + dept.col * (RW + GAP),
-      oy: M + LOBBY_H + dept.row * (RH + GAP),
+      oy: M + lobbyH + dept.row * (RH + GAP),
     })),
   };
 }

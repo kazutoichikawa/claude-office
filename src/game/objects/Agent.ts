@@ -171,6 +171,17 @@ export class Agent {
     this.y = Math.min(Math.max(y, area.y), area.y + area.height);
   }
 
+  /** 歩く範囲だけを変える。もう歩いていれば今いる場所から歩いて移り、登場する前なら範囲の中から始める */
+  roam(area: Box): void {
+    this.walkArea = area;
+    if (this.lastNow === 0) {
+      this.x = area.x + Math.random() * area.width;
+      this.y = area.y + Math.random() * area.height;
+    }
+    this.target = null;
+    this.restUntil = 0;
+  }
+
   private parts() {
     return [this.body, ...this.feet];
   }

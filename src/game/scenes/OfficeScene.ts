@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '../objects/Agent';
 import { Floor, type FlowLink } from '../world/Floor';
-import { LOBBY_ID, lobbyWalk, roomWalk, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
+import { LOBBY_ID, lobbyCells, roomWalk, type WorldLayout, type ZoneLayout } from '../world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '../world/sprites';
 import { SEATS_PER_DEPARTMENT } from '../../domain/rules';
 import type { SessionKind } from '../../domain/sessionState';
@@ -73,14 +73,12 @@ export class OfficeScene extends Phaser.Scene {
     this.world = world;
     this.floor.setWorld(world);
     for (const a of [...this.agents.values()]) {
-      if (a.zoneId === LOBBY_ID) {
-        a.setWalkArea(lobbyWalk(world.lobby));
-        continue;
-      }
+      if (a.zoneId === LOBBY_ID) continue;
       const z = this.zone(a.zoneId);
       if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy });
       else this.removeAgent(a.id);
     }
+    this.spreadLobby();
     this.fitView();
   }
 
@@ -195,7 +193,12 @@ export class OfficeScene extends Phaser.Scene {
 
   /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋ではなく広場を歩かせる */
   addAgent(req: SeatRequest): Agent | null {
-    if (req.zoneId === LOBBY_ID) return this.place({ ...req, seat: this.agentsIn(LOBBY_ID).length, walkArea: lobbyWalk(this.world.lobby) });
+    if (req.zoneId === LOBBY_ID) {
+      const n = this.agentsIn(LOBBY_ID).length;
+      const agent = this.place({ ...req, seat: n, walkArea: lobbyCells(this.world.lobby, n + 1)[n] });
+      this.spreadLobby();
+      return agent;
+    }
     const z = this.zone(req.zoneId);
     if (!z) return null;
     // 席番号は、一覧での並び順と部署の定員のために持つ
@@ -203,6 +206,13 @@ export class OfficeScene extends Phaser.Scene {
     const seat = [...Array(SEATS_PER_DEPARTMENT).keys()].find((s) => !taken.has(s));
     if (seat === undefined) return null;
     return this.place({ ...req, seat, walkArea: roomWalk(z), room: { x: z.ox, y: z.oy } });
+  }
+
+  /** 広場にいる人数が変わったら、歩く範囲を分け直す */
+  private spreadLobby(): void {
+    const list = this.agentsIn(LOBBY_ID);
+    const cells = lobbyCells(this.world.lobby, list.length);
+    for (const [i, a] of list.entries()) a.roam(cells[i]);
   }
 
   private place(req: Omit<AgentOptions, 'x' | 'y'>): Agent {
@@ -240,6 +250,7 @@ export class OfficeScene extends Phaser.Scene {
     if (!a) return;
     a.destroy();
     this.agents.delete(id);
+    if (a.zoneId === LOBBY_ID) this.spreadLobby();
     bus.emit('agent:removed', { agentId: id, zoneId: a.zoneId });
   }
 }

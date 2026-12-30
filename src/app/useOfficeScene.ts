@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
-import { computeWorld, LOBBY_ID } from '../game/world/officeLayout';
+import { LOBBY_ID, type WorldLayout } from '../game/world/officeLayout';
 import { Director, type DirectorView } from '../services/Director';
 import { agentStateOf, sessionKindOf } from '../domain/sessionState';
 import type { Department, Scenario, Session } from '../domain/types';
 import { bus } from '../core/EventBus';
-import { useApp } from './AppContext';
+import { useApp, useWorld } from './AppContext';
 import { agentIdOf } from './ids';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
@@ -22,9 +22,11 @@ export type EmoteTarget = Pick<DirectorView, 'emote'>;
 export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[], emoteTarget: RefObject<EmoteTarget | null>): void {
   const { state, dispatch } = useApp();
   const { departments, sessions, flowEdges, runningSessions } = state;
+  const world = useWorld();
 
   // フロアは最初の描画のときの部署で作られる（Area）。そこからの差分を送る
   const initialDepartments = useRef(departments).current;
+  const sentWorld = useRef<WorldLayout | null>(null);
   const prev = useRef<{ departments: Department[]; sessions: Map<string, Session> }>({
     departments: initialDepartments,
     sessions: new Map(),
@@ -37,6 +39,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (!scene) return;
     // 新しい scene には誰も座っていない：全セッションを着席させ直す
     prev.current = { departments: initialDepartments, sessions: new Map() };
+    sentWorld.current = null;
     const d = new Director(scene, new Map(scenarios.map((s) => [s.id, s])), {
       emote: (a, e, variant) => emoteTarget.current?.emote(a, e, variant),
       request: (zoneId, text) => dispatch({ type: 'request/set', zoneId, text }),
@@ -56,9 +59,12 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (!scene || !director) return;
     const p = prev.current;
 
+    if (sentWorld.current !== world) {
+      sentWorld.current = world;
+      scene.setWorld(world); // 無くなった部署の Claude はここで外れる
+    }
     if (p.departments !== departments) {
       const known = new Set(p.departments.map((d) => d.id));
-      scene.setWorld(computeWorld(departments)); // 無くなった部署の Claude はここで退席する
       const added = departments.find((d) => !known.has(d.id));
       if (added) scene.scrollToZone(added.id);
     }
@@ -90,7 +96,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (moved?.departmentId) scene.scrollToZone(moved.departmentId);
 
     prev.current = { departments, sessions: next };
-  }, [scene, director, departments, sessions, dispatch]);
+  }, [scene, director, departments, sessions, world, dispatch]);
 
   // フローの矢印（実行中の工程の矢印は光らせる）
   useEffect(() => {
