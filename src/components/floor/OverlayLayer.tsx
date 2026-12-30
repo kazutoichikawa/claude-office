@@ -30,7 +30,7 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
  */
 export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: Ref<EmoteTarget> }) {
   const { state, dispatch, actions } = useApp();
-  const { sessions, toast, selectedAgentId } = state;
+  const { sessions, unread, toast, selectedAgentId } = state;
   const version = useAgentsVersion(scene);
 
   const uiRef = useRef<HTMLDivElement>(null);
@@ -287,6 +287,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
               onClick={() => onBubble(a.id)}
               onKeyDown={onBubbleKey(a.id)}
             />
+            {a.sessionId && unread[a.sessionId] ? (
+              <button type="button" className="upd" title="未読の返答を開く" aria-label={`${name}の未読の返答を開く`} onClick={() => onBubble(a.id)}>
+                更新
+              </button>
+            ) : null}
             <div className="tag">
               <i className="dot" />
               <span>{name}</span>

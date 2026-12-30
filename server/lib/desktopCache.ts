@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import v8 from 'node:v8';
+import type { CachedQuery } from '../../src/domain/desktopSync';
 
 /**
  * Claude Desktop の画面（claude.ai）が IndexedDB に残しているキャッシュを読む。チャットや Cowork の一覧が入っている。
@@ -12,11 +13,6 @@ import v8 from 'node:v8';
 const ROOT =
   process.env.CLAUDE_DESKTOP_CACHE_DIR ??
   path.join(homedir(), 'Library/Application Support/Claude/IndexedDB/https_claude.ai_0.indexeddb.blob');
-
-export interface CachedQuery {
-  queryKey?: unknown;
-  state?: { data?: unknown };
-}
 
 function unsnappy(b: Buffer): Buffer {
   let p = 0;

@@ -15,7 +15,7 @@ const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャッ
  */
 export function SessionList() {
   const { state, dispatch, actions } = useApp();
-  const { sessions, selectedAgentId: selected } = state;
+  const { sessions, unread, selectedAgentId: selected } = state;
   const { zones } = useWorld();
   const { byZone } = useSeatOrder();
   const listRef = useRef<HTMLUListElement>(null);
@@ -97,6 +97,7 @@ export function SessionList() {
               >
                 <i className="slcolor" style={{ background: session.color }} />
                 <span className="slname">{session.title}</span>
+                {unread[session.id] ? <i className="slnew" role="img" aria-label="未読の返答があります" title="未読の返答があります" /> : null}
                 <span className="slsub">
                   {dept.name}・{sub(session)}
                 </span>

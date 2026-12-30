@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { Session, SessionStatus } from '../../src/domain/types';
 import type { FlowRun } from '../../src/domain/flow';
+import type { UnreadMap } from '../../src/domain/unread';
 
 /** 画面へのお知らせ（Server-Sent Events で配る） */
 export type LiveEvent =
@@ -13,6 +14,8 @@ export type LiveEvent =
   | { type: 'session-updated'; session: Session }
   /** 未紐づけのセッションが、部署の Claude に連携されて外れた */
   | { type: 'session-removed'; sessionId: string }
+  /** まだ読んでいない返答が変わった（全部を送る） */
+  | { type: 'unread'; unread: UnreadMap }
   /** フローの工程の実行が始まった・終わった */
   | { type: 'flow-run'; run: FlowRun };
 

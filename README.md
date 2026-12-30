@@ -42,6 +42,21 @@ Claude Desktop で開けるセッション（Claude Code と連携済み、ま�
 - 部署の Claude の「Claude Code と連携」で、未紐づけのセッションを選んでもよい（未紐づけの Claude は消え、その Claude に連携する）。
 - 足さないもの：ターミナルで始めたセッション、スケジュールのタスクが動かした1回ごとのセッション、アーカイブ済み・一時チャット、このアプリから削除したことのあるセッション（`dismissed_sessions`）。
 
+## 未読の返答
+
+頼んだ作業に返答があり、まだ見ていないセッションに印を出す。作業中のあいだは出さない。
+
+| 場所 | 印 | 押したとき |
+| --- | --- | --- |
+| 右の連携セッションの一覧 | 青い点 | そのセッションを開く |
+| オフィスの Claude | 「更新」 | そのセッションを開く |
+| 画面の下を歩く Claude くん（Mac アプリ） | 青い丸に件数 | いちばん新しい返答のセッションを開く。全部読むまで印は消えない。未読が無ければ、いつもどおりオフィスを開く |
+
+- 未読かどうかは Claude Desktop の記録（チャットの見た時刻、Cowork・クラウドの Code の未読フラグ、この Mac の Code を表示した時刻）から、3秒ごとに決める。Desktop で直接読んでも消える。スケジュールのタスクは、未読の回を開く。
+- この Mac の Code は表示した瞬間しか記録されないので、最後に表示したセッションに返答が来て、Claude Desktop がいちばん手前にあれば、見ているものとして既読にする。
+- このアプリから開いた時刻は `~/Library/Application Support/claude-company/reads.json` に持つ（`UNREAD_FILE` で変えられる）。
+- ターミナルで動かしている Claude Code は、見たかどうかの記録が無いので対象外。
+
 ## 枠の大きさ
 
 フロアの下と、フロアと右の一覧のあいだにあるつまみをドラッグすると、フロアの高さと一覧の幅を変えられる（矢印キーでも可）。ダブルクリックで元に戻る。大きさはブラウザ・アプリごとに覚える（localStorage）。
@@ -95,7 +110,8 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未紐づけとして足す。`{ added, listRead }` を返す |
-| GET | `/api/attention` | 利用者の対応を待っている Claude のうち、いちばん急ぐ状態と人数（Claude くんの吹き出し用） |
+| GET | `/api/attention` | 利用者の対応を待っている Claude のうち、いちばん急ぐ状態と人数。未読の返答の件数と、いちばん新しいもの（Claude くんの印用） |
+| POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
 | PUT | `/api/sessions/:id/department` | 未紐づけのセッションを部署に入れる `{ departmentId }`。満席・すでに部署にいるなら 409 |
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |

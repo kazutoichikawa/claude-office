@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { DesktopItem } from '../../src/domain/desktopSync';
+import type { DesktopUpdate } from '../../src/domain/unread';
 import { claudeCodeOpenUrl, isDesktopSessionId } from '../../src/domain/sessionState';
 
 /**
@@ -10,28 +11,47 @@ import { claudeCodeOpenUrl, isDesktopSessionId } from '../../src/domain/sessionS
  */
 const ROOT = process.env.CLAUDE_DESKTOP_SESSIONS_DIR ?? path.join(homedir(), 'Library/Application Support/Claude/claude-code-sessions');
 
-/** この Mac にある Code のセッションの一覧（アーカイブ済みとスケジュールの実行分は外す） */
-export async function listDesktopSessions(): Promise<DesktopItem[]> {
-  const out: DesktopItem[] = [];
+type Row = Record<string, unknown>;
+
+/** 記録を1つずつ読む（アーカイブ済みとスケジュールの実行分は外す） */
+async function readRecords(): Promise<Row[]> {
+  const out: Row[] = [];
   const entries = await readdir(ROOT, { recursive: true, withFileTypes: true }).catch(() => []);
   for (const e of entries) {
     if (!e.isFile() || !/^local_.+\.json$/.test(e.name)) continue;
     try {
-      const j = JSON.parse(await readFile(path.join(e.parentPath, e.name), 'utf8')) as Record<string, unknown>;
-      const { sessionId: id, cliSessionId: cc } = j;
-      if (!isDesktopSessionId(id) || typeof cc !== 'string' || j.isArchived || j.scheduledTaskId) continue;
-      const cwd = typeof j.cwd === 'string' ? j.cwd : null;
-      out.push({
-        id,
-        title: typeof j.title === 'string' ? j.title : '',
-        url: claudeCodeOpenUrl({ claudeCodeSessionId: cc, claudeDesktopSessionId: id }) ?? '',
-        kind: 'code',
-        activeAt: Math.max(Number(j.createdAt) || 0, Number(j.lastActivityAt) || 0),
-        code: { claudeCodeSessionId: cc, cwd },
-      });
+      const j = JSON.parse(await readFile(path.join(e.parentPath, e.name), 'utf8')) as Row;
+      if (isDesktopSessionId(j.sessionId) && !j.isArchived && !j.scheduledTaskId) out.push(j);
     } catch {
       // 書き換え中・形が違うものは飛ばす
     }
   }
   return out;
+}
+
+const at = (...vs: unknown[]) => Math.max(...vs.map((v) => Number(v) || 0));
+
+/** この Mac にある Code のセッションの一覧 */
+export async function listDesktopSessions(): Promise<DesktopItem[]> {
+  return (await readRecords()).flatMap((j) => {
+    const { sessionId: id, cliSessionId: cc } = j;
+    if (!isDesktopSessionId(id) || typeof cc !== 'string') return [];
+    return [{
+      id,
+      title: typeof j.title === 'string' ? j.title : '',
+      url: claudeCodeOpenUrl({ claudeCodeSessionId: cc, claudeDesktopSessionId: id }) ?? '',
+      kind: 'code' as const,
+      activeAt: at(j.createdAt, j.lastActivityAt),
+      code: { claudeCodeSessionId: cc, cwd: typeof j.cwd === 'string' ? j.cwd : null },
+    }];
+  });
+}
+
+/** この Mac の Code のセッションに、最後に返答があった時刻と見た時刻。作業中（turnOpenAt がある）は、まだ返答が無いものとして at を 0 にする */
+export async function listCodeUpdates(): Promise<DesktopUpdate[]> {
+  return (await readRecords()).map((j) => ({
+    id: String(j.sessionId),
+    at: j.turnOpenAt ? 0 : at(j.lastTurnEdgeAt),
+    readAt: at(j.lastFocusedAt, j.latestUserFrameAt),
+  }));
 }

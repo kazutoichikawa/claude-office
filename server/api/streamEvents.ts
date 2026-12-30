@@ -1,5 +1,6 @@
 import type { RouterContext } from '@koa/router';
 import { subscribe, type LiveEvent } from '../lib/liveEvents';
+import { getUnread } from '../lib/unread';
 
 const PING_INTERVAL_MS = 25_000;
 
@@ -20,8 +21,9 @@ export async function streamEvents(ctx: RouterContext): Promise<void> {
   const write = (event: string, data: string) => {
     if (!res.writableEnded && !res.destroyed) res.write(`event: ${event}\ndata: ${data}\n\n`);
   };
-  const unsubscribe = subscribe((e: LiveEvent) => write(e.type, JSON.stringify(e)));
-  write('ping', '');
+  const send = (e: LiveEvent) => write(e.type, JSON.stringify(e));
+  const unsubscribe = subscribe(send);
+  send({ type: 'unread', unread: getUnread() }); // つないだ時点の未読
   const timer = setInterval(() => write('ping', ''), PING_INTERVAL_MS);
 
   const close = () => {

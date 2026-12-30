@@ -3,6 +3,7 @@ import type { CompanyDataSource } from '../services/dataSource';
 import type { OfficeScene } from '../game/scenes/OfficeScene';
 import type { Department, Product, Session } from '../domain/types';
 import type { FlowRun } from '../domain/flow';
+import type { UnreadMap } from '../domain/unread';
 import { reducer, initialState, type Action, type AppState } from './store';
 import { computeWorld, type WorldLayout } from '../game/world/officeLayout';
 import { makeActions, makeEventHandlers, type Actions } from './actions';
@@ -51,6 +52,7 @@ export function AppProvider(props: {
     events.addEventListener('session-updated', (ev) => h.sessionUpdated(parse<{ session: Session }>(ev).session));
     events.addEventListener('session-removed', (ev) => h.sessionRemoved(parse<{ sessionId: string }>(ev).sessionId));
     events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
+    events.addEventListener('unread', (ev) => h.unread(parse<{ unread: UnreadMap }>(ev).unread));
     events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
     return () => events.close();
   }, [fallback]);

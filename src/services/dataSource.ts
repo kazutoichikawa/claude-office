@@ -53,6 +53,8 @@ export interface CompanyDataSource {
   deleteSession(sessionId: string): Promise<void>;
   /** Claude Desktop の一覧と見比べて、いないセッションを足す。listRead は一覧を読めたか */
   syncSessions(): Promise<{ added: Session[]; listRead: boolean }>;
+  /** このアプリから開いたセッションを、読んだことにする */
+  markRead(sessionId: string): Promise<void>;
   /** 未紐づけのセッションを部署に入れる */
   assignDepartment(sessionId: string, departmentId: string): Promise<Session>;
   /** 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） */
@@ -139,6 +141,7 @@ export class MockDataSource implements CompanyDataSource {
   async deleteSession(): Promise<void> {}
 
   async syncSessions() { return { added: [], listRead: true }; }
+  async markRead(): Promise<void> {}
   async assignDepartment(): Promise<Session> { throw new Error('API に接続できないため、部署に入れられません'); }
   async getClaudeCodeCandidates(): Promise<HookCandidate[]> { return []; }
   async linkClaudeCode(): Promise<Session> { throw new Error('API に接続できないため、Claude Code と連携できません'); }
@@ -308,6 +311,10 @@ export class HttpDataSource implements CompanyDataSource {
 
   syncSessions() {
     return this.request<{ added: Session[]; listRead: boolean }>('/sessions/sync', { method: 'POST' });
+  }
+
+  markRead(sessionId: string) {
+    return this.request<void>(`/sessions/${encodeURIComponent(sessionId)}/read`, { method: 'POST' });
   }
 
   assignDepartment(sessionId: string, departmentId: string) {

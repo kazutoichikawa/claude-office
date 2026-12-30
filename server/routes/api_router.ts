@@ -13,6 +13,7 @@ import { linkDepartmentClaudeProject } from '../api/departments/linkDepartmentCl
 import { listSessions } from '../api/sessions/listSessions';
 import { assignSessionDepartment } from '../api/sessions/assignSessionDepartment';
 import { createSession } from '../api/sessions/createSession';
+import { markSessionRead } from '../api/sessions/markSessionRead';
 import { syncSessions } from '../api/sessions/syncSessions';
 import { renameSession } from '../api/sessions/renameSession';
 import { linkSessionClaudeSession } from '../api/sessions/linkSessionClaudeSession';
@@ -67,6 +68,7 @@ apiRouter
   .get('/sessions', listSessions)
   .post('/sessions', createSession)
   .post('/sessions/sync', syncSessions)
+  .post('/sessions/:id/read', markSessionRead)
   .patch('/sessions/:id', renameSession)
   .delete('/sessions/:id', deleteSession)
   .put('/sessions/:id/claude-session', linkSessionClaudeSession)

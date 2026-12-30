@@ -20,12 +20,18 @@ export const SYNC_DAYS = 7;
 /** cse_01… と session_01… は同じセッションを指すので、頭を外して比べる */
 export const bareId = (id: string): string => id.replace(/^(cse|session)_/, '');
 
+/** Claude Desktop の画面キャッシュ（React Query）の1項目 */
+export interface CachedQuery {
+  queryKey?: unknown;
+  state?: { data?: unknown };
+}
+
 type Row = Record<string, unknown>;
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => typeof x === 'object' && x !== null) : []);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
-const time = (...vs: unknown[]): number => Math.max(0, ...vs.map((v) => (typeof v === 'string' || typeof v === 'number' ? new Date(v).getTime() || 0 : 0)));
+export const time = (...vs: unknown[]): number => Math.max(0, ...vs.map((v) => (typeof v === 'string' || typeof v === 'number' ? new Date(v).getTime() || 0 : 0)));
 /** 無限スクロールの一覧（pages）と、1回分の一覧（data）のどちらでも行を取り出す */
-const listOf = (d: unknown): Row[] => {
+export const listOf = (d: unknown): Row[] => {
   if (Array.isArray(d)) return rows(d);
   const o = (d ?? {}) as { pages?: unknown; data?: unknown };
   return o.pages ? rows(o.pages).flatMap((p) => rows(p.data)) : rows(o.data);
@@ -33,11 +39,18 @@ const listOf = (d: unknown): Row[] => {
 /** URL に入れてよい形の ID だけを通す */
 const idOf = (v: unknown, re: RegExp): string | null => (typeof v === 'string' && re.test(v) ? v : null);
 
+/** スケジュールのタスクが動かした Cowork なら、そのタスクと、動かした回の URL */
+export function taskRunOf(x: Row): { taskId: string; url: string } | null {
+  const id = idOf(x.sessionId, /^(cse|session)_[A-Za-z0-9]+$/);
+  const taskId = idOf(x.scheduledTaskId, /^trig_[A-Za-z0-9]+$/);
+  return id && taskId ? { taskId, url: `https://claude.ai/cowork/${id}` } : null;
+}
+
 /**
  * Claude Desktop の画面キャッシュ（React Query の queries）から、チャット・Cowork・スケジュールのタスク・クラウドの Code を取り出す。
  * アーカイブ済み・一時チャット・終了したタスクは外す。スケジュールのタスクが動かした Cowork も、タスクのほうで表すので外す。
  */
-export function itemsFromCache(queries: { queryKey?: unknown; state?: { data?: unknown } }[]): DesktopItem[] {
+export function itemsFromCache(queries: CachedQuery[]): DesktopItem[] {
   const out = new Map<string, DesktopItem>();
   const add = (i: DesktopItem) => out.set(i.id, i);
   for (const q of queries) {

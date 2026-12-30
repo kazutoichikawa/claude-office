@@ -16,6 +16,14 @@ struct Attention: Decodable, Equatable {
     let count: Int
 }
 
+/// まだ読んでいない返答（GET /api/attention）。count は件数、ほかはいちばん新しいもの
+struct Unread: Decodable, Equatable {
+    let sessionId: String
+    let title: String
+    let url: String
+    let count: Int
+}
+
 @MainActor
 private final class PetView: NSView {
     struct Look: Equatable {
@@ -27,6 +35,7 @@ private final class PetView: NSView {
         var facingLeft = false
         var lift: CGFloat = 0
         var attention: Attention?
+        var unread: Unread?
         /// 吹き出しが上下に揺れる量
         var bubbleLift: CGFloat = 0
     }
@@ -58,6 +67,22 @@ private final class PetView: NSView {
             paint(Sprite.heart, left: left, top: (bubbleRoom + (hopRoom + 3 * dot) * (1 - t)).rounded(), dot: 3, alpha: min(1, (1 - t) * 2.5))
         }
         if let a = look.attention { drawBubble(a) }
+        if let u = look.unread { drawBadge(u.count) }
+    }
+
+    /// 顔の横の、まだ読んでいない返答の件数（青い丸）
+    private func drawBadge(_ count: Int) {
+        let text = NSAttributedString(string: count > 9 ? "9+" : "\(count)", attributes: [
+            .font: NSFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: NSColor.white,
+        ])
+        let size: CGFloat = 20
+        let box = NSRect(x: bounds.width - sideRoom - size / 2 - 4, y: (topRoom - 6 - look.lift).rounded(), width: size, height: size)
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn: box.insetBy(dx: -1.5, dy: -1.5)).fill()
+        NSColor(red: 0x2f / 255, green: 0x7f / 255, blue: 0xe0 / 255, alpha: 1).setFill()
+        NSBezierPath(ovalIn: box).fill()
+        let t = text.size()
+        text.draw(at: NSPoint(x: box.midX - t.width / 2, y: box.midY - t.height / 2))
     }
 
     /// 頭の上の吹き出し。オフィスの Claude と同じ絵文字を出す
@@ -80,6 +105,7 @@ private final class PetView: NSView {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func accessibilityLabel() -> String? {
+        if let u = look.unread { return "Claudeくん（未読の返答が\(u.count)件。「\(u.title)」を開く）" }
         guard let a = look.attention else { return "Claudeくん（オフィスを開く）" }
         return "Claudeくん（\(a.label)など、対応待ちが\(a.count)件。オフィスを開く）"
     }
@@ -109,6 +135,13 @@ final class Pet {
     var attention: Attention? {
         didSet {
             if let attention, attention.state != oldValue?.state, panel.isVisible { hop() }
+        }
+    }
+
+    /// まだ読んでいない返答。残っているあいだは印を出し続け、新しく届いたときは跳ねて知らせる
+    var unread: Unread? {
+        didSet {
+            if let unread, unread.count > (oldValue?.count ?? 0), panel.isVisible { hop() }
         }
     }
 
@@ -211,6 +244,7 @@ final class Pet {
 
         look.facingLeft = direction < 0
         look.attention = attention
+        look.unread = unread
         if attention != nil { look.bubbleLift = Int(clock / 0.5) % 2 == 0 ? 0 : 2 }
         look.blinking = clock.truncatingRemainder(dividingBy: 3.4) < 0.14
         if let start = hoverStart {

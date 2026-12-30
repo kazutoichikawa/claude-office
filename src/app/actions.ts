@@ -3,6 +3,7 @@ import { isNotFound } from '../services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session } from '../domain/types';
 import type { DepartmentFlow, FlowRun } from '../domain/flow';
 import type { HookCandidate } from '../domain/sessionState';
+import type { UnreadMap } from '../domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '../domain/sessionState';
 import { toClaudeDesktopUrl } from '../domain/rules';
 import type { Action, AppState } from './store';
@@ -63,8 +64,11 @@ export function makeActions(
     window.location.href = url; // claude:// → Claude Desktop が開く
   };
   const openSession = (session: Session) => {
-    const url = sessionOpenUrl(session);
+    const { [session.id]: unread, ...rest } = getState().unread;
+    const url = sessionOpenUrl(session, unread?.url);
     if (!url) return false;
+    dispatch({ type: 'unread/set', unread: rest });
+    void source.markRead(session.id).catch(() => {}); // 届かなくても、Desktop で読めば消える
     toast(`「${session.title}」のセッションを開きます`);
     openUrl(url);
     return true;
@@ -364,6 +368,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     /** 部署の Claude に連携されて、未紐づけから外れた */
     sessionRemoved(sessionId: string): void {
       dispatch({ type: 'sessions/remove', id: sessionId });
+    },
+    /** まだ読んでいない返答が変わった */
+    unread(unread: UnreadMap): void {
+      dispatch({ type: 'unread/set', unread });
     },
     /** フックで変わったセッションの状態 */
     sessionStatus(d: { sessionId: string; status: Session['status']; claudeDesktopSessionId?: string }): void {

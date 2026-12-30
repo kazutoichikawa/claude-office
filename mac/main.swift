@@ -11,7 +11,8 @@ let webPort = 5273
 let pageURL = URL(string: "http://localhost:\(webPort)/")!
 let healthURL = URL(string: "http://localhost:\(webPort)/api/health")!
 let apiURL = URL(string: "http://localhost:8787/api/health")!
-let attentionURL = URL(string: "http://localhost:8787/api/attention")!
+let apiBase = "http://localhost:8787/api"
+let attentionURL = URL(string: "\(apiBase)/attention")!
 let pinnedKey = "alwaysOnTop"
 
 /// 手前に出したまま別のアプリを使うので、アプリが裏にあるときの最初のクリックもそのまま画面に届ける
@@ -130,22 +131,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         open.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Claudeのオフィスを終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        pet = Pet(menu: menu) { [weak self] in self?.openOffice(nil) }
+        pet = Pet(menu: menu) { [weak self] in self?.petClicked() }
         pet.show()
         HotKey.register { [weak self] in self?.toggleOffice() }
         connect()
         watchAttention()
     }
 
-    /// 対応待ちの Claude がいるかを数秒ごとに確かめ、Claude くんの吹き出しに出す（オフィスが閉じているあいだだけ見える）
+    /// 対応待ちの Claude と、まだ読んでいない返答があるかを数秒ごとに確かめ、Claude くんに出す（オフィスが閉じているあいだだけ見える）
     private func watchAttention() {
-        struct Reply: Decodable { let attention: Attention? }
         Task {
             while !Task.isCancelled {
-                let res = await DevServers.get(attentionURL)
-                pet.attention = res?.status == 200 ? (try? JSONDecoder().decode(Reply.self, from: Data(res!.body.utf8)))?.attention : nil
+                await refreshPet()
                 try? await Task.sleep(for: .seconds(3))
             }
+        }
+    }
+
+    private func refreshPet() async {
+        struct Reply: Decodable { let attention: Attention?, unread: Unread? }
+        let res = await DevServers.get(attentionURL)
+        let reply = res?.status == 200 ? try? JSONDecoder().decode(Reply.self, from: Data(res!.body.utf8)) : nil
+        pet.attention = reply?.attention
+        pet.unread = reply?.unread
+    }
+
+    /// Claude くんを押した：まだ読んでいない返答があれば、いちばん新しいセッションを開く（全部読むまで印は残る）。無ければオフィスを開く
+    private func petClicked() {
+        guard let unread = pet.unread, let url = URL(string: unread.url), url.scheme == "claude", NSWorkspace.shared.open(url) else {
+            return openOffice(nil)
+        }
+        pet.hop()
+        Task {
+            if let id = unread.sessionId.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+               let readURL = URL(string: "\(apiBase)/sessions/\(id)/read") {
+                var req = URLRequest(url: readURL)
+                req.httpMethod = "POST"
+                _ = try? await URLSession.shared.data(for: req)
+            }
+            await refreshPet()
         }
     }
 

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../../../app/AppContext';
 import type { ZoneLayout } from '../../../game/world/officeLayout';
 import { CLAUDE_NAME_MAX, SEATS_PER_DEPARTMENT, validateClaudeName } from '../../../domain/rules';
-import { claudeCodeOpenUrl, desktopOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
+import { claudeCodeOpenUrl, STATE_LOOK, type HookCandidate } from '../../../domain/sessionState';
 import { useUntilClosed } from '../Modal';
 import type { Result } from '../../../app/actions';
 import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '../parts';
@@ -31,14 +31,7 @@ export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
   const codeUrl = agent.session?.claudeCodeConnected ? claudeCodeOpenUrl(agent.session) : null;
 
   const check = () => {
-    if (codeUrl) {
-      actions.openUrl(codeUrl);
-      return nav.close();
-    }
-    if (sessionUrl) {
-      actions.openUrl(desktopOpenUrl(sessionUrl));
-      return nav.close();
-    }
+    if (agent.session && actions.openSession(agent.session)) return nav.close();
     if (!zone) return; // 未紐づけは必ず開くセッションがある（上で開いている）
     if (projectUrl) return nav.go({ kind: 'sessionUrl', agentId });
     // 部署のプロジェクトがまだ無い → 先にプロジェクトを紐づけ、続けてセッションへ
