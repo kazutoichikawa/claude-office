@@ -145,7 +145,7 @@ export class FactoryFloor {
   /** 期日が近い Claude は汗を飛ばす。過ぎた Claude は、汗に加えて両耳から湯気を噴く */
   private drawHaste(a: Agent, now: number): void {
     const due = a.job?.due;
-    if (!due || a.leaving || a.held) return;
+    if (!due || a.leaving || a.held || a.greeting) return;
     const x = Math.round(a.x);
     const top = Math.round(a.y) - a.height;
     const late = due === 'late';

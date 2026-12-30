@@ -88,11 +88,24 @@ export class OfficeScene extends Phaser.Scene {
     const now = performance.now();
     this.floor.draw((id) => this.agentsIn(id), now, { flow: this.flowLinks, family: this.familyLinks }, (id) => this.agents.get(id));
     this.chats.update(now, this.agents, this.world);
+    this.pointAgent();
     for (const a of [...this.agents.values()]) {
       a.update(now);
       if (a.gone) this.removeAgent(a.id);
     }
     for (const fn of this.frameListeners) fn(this);
+  }
+
+  /** カーソルの下の Claude（重なっていれば手前）を笑わせる。カーソルが止まっていても、歩いてきた Claude が気づくよう毎フレーム調べる */
+  private pointAgent(): void {
+    const { activePointer: p, isOver } = this.input;
+    const agents = [...this.agents.values()];
+    // ドラッグ中は、つまんでいる Claude の下にいる人を止めない
+    const active = isOver && !p.wasTouch && !agents.some((a) => a.held);
+    const at = this.toWorld(p.x / this.view.width, p.y / this.view.height);
+    const hit = active ? agents.filter((a) => a.covers(at.x, at.y)).sort((a, b) => b.y - a.y)[0] : undefined;
+    if (hit) this.ensureBotTextures(hit.color, hit.outfit, true);
+    for (const a of agents) a.point(a === hit);
   }
 
   /**

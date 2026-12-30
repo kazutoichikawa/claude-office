@@ -107,6 +107,10 @@ export class Agent {
   private lastNow = 0;
   /** つまみ上げられている */
   held = false;
+  /** カーソルが乗っている（シーンが毎フレーム決める） */
+  private pointed = false;
+  /** 離されて戻るところ。カーソルから一度離れるまでは、立ち止まらない */
+  private returning = false;
   /** 離されて、元の場所へ急いで戻っている */
   private hurrying = false;
 
@@ -164,10 +168,26 @@ export class Agent {
     this.body.setTexture(botTexKey(this.color, outfit));
   }
 
-  /** いまの顔にする：お金を受け取ったら笑顔、期日を過ぎていれば赤くなる（点滅） */
+  /** (x, y) が体の上か。跳ねて絵が上下しても変わらないよう、足元を基準にする */
+  covers(x: number, y: number): boolean {
+    return Math.abs(x - this.x) <= 6 && y >= this.y - this.height && y <= this.y + 2;
+  }
+
+  /** カーソルが乗った・外れた。笑顔のテクスチャはシーンが用意しておく */
+  point(on: boolean): void {
+    this.pointed = on;
+    if (!on) this.returning = false;
+  }
+
+  /** カーソルを乗せられて、立ち止まってこちらに笑っている */
+  get greeting(): boolean {
+    return this.pointed && !this.returning && !this.held && !this.leaving;
+  }
+
+  /** いまの顔にする：カーソルが乗っているか、お金を受け取ったら笑顔（正面を向いた顔）、期日を過ぎていれば赤くなる（点滅） */
   private dress(now: number): void {
-    const red = !this.leaving && this.job?.due === 'late' && now % 700 < 450;
-    const key = botTexKey(red ? flushed(this.color) : this.color, this.outfit, this.paidAt !== null);
+    const red = !this.leaving && !this.greeting && this.job?.due === 'late' && now % 700 < 450;
+    const key = botTexKey(red ? flushed(this.color) : this.color, this.outfit, this.paidAt !== null || this.greeting);
     if (this.body.texture.key !== key) this.body.setTexture(key);
   }
 
@@ -226,6 +246,7 @@ export class Agent {
   release(): void {
     if (!this.held) return;
     this.held = false;
+    this.returning = true;
     if (this.job) {
       this.restUntil = 0;
       this.hurrying = this.isFar(this.job);
@@ -254,12 +275,12 @@ export class Agent {
 
   /** 工場の持ち場に着いて、仕事をしている */
   get working(): boolean {
-    return !!this.job && !this.target && !this.held && this.pose === 'still';
+    return !!this.job && !this.target && !this.held && !this.greeting && this.pose === 'still';
   }
 
   /** 休憩スペースの席に着いて、見守っている（❗ が出ていても、くつろいだまま） */
   get watching(): boolean {
-    return this.job?.kind === 'lounge' && !this.target && !this.held && !this.leaving && (this.pose === 'still' || this.pose === 'hop');
+    return this.job?.kind === 'lounge' && !this.target && !this.held && !this.leaving && !this.greeting && (this.pose === 'still' || this.pose === 'hop');
   }
 
   /** 工場の持ち場を決める（期日を過ぎた仕事なら、赤いテクスチャはシーンが用意しておく）。離れていれば急いで行く。at があれば、そこから始める */
@@ -350,7 +371,7 @@ export class Agent {
     const shown = Math.floor(now / 220) % 4;
     const dir = this.meet?.faceLeft ? -1 : 1;
     for (const [i, m] of this.marks.entries()) {
-      m.setVisible(talking && i < shown);
+      m.setVisible(talking && !this.greeting && i < shown);
       m.setPosition(x0 + dir * (8 + i * 3) - 1, y0 - this.height + 5 - i);
       m.setDepth(101 + this.y);
     }
@@ -375,6 +396,11 @@ export class Agent {
     this.lastNow = now;
     if (this.held) {
       this.dangle(now);
+      return;
+    }
+    // カーソルが乗っているあいだは、その場で止まる。外れたら、続きから動く
+    if (this.greeting) {
+      this.draw(now, 0, -1);
       return;
     }
     const spot = this.furnitureSpot();
@@ -447,6 +473,11 @@ export class Agent {
       lift = t < HOP_DUR ? Math.round(Math.sin((t / HOP_DUR) * Math.PI) * HOP_HEIGHT) : 0;
     } else if (this.pose === 'ponder') lift = Math.floor(now / 600) % 2;
 
+    this.draw(now, lift, step);
+  }
+
+  /** いまの位置に描く。lift は跳ねている高さ、step は上げている足（0・1、立っていれば -1） */
+  private draw(now: number, lift: number, step: number): void {
     this.dress(now);
 
     const x0 = Math.round(this.x);
