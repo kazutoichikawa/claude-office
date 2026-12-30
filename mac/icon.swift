@@ -1,4 +1,4 @@
-// アプリのアイコン（紫の角丸に Claude くん）を PNG で書き出す：icon <出力先> <px>
+// アプリのアイコン（生成りの角丸に Claude くん）を PNG で書き出す：icon <出力先> <px>
 import AppKit
 
 @main
@@ -10,7 +10,7 @@ enum Icon {
             bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        NSColor(red: 0x7c / 255, green: 0x6c / 255, blue: 1, alpha: 1).setFill()
+        NSColor(red: 0xfa / 255, green: 0xf6 / 255, blue: 0xf1 / 255, alpha: 1).setFill()
         let box = NSRect(x: 0, y: 0, width: s, height: s).insetBy(dx: s * 0.1, dy: s * 0.1)
         NSBezierPath(roundedRect: box, xRadius: s * 0.18, yRadius: s * 0.18).fill()
 
