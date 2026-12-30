@@ -5,7 +5,7 @@ import { crewSpots, entranceOf, tierCounts, exitOf, FACTORY_ID, loungeSpots, sta
 import { Floor, type FamilyLink, type FlowLink } from '@/game/world/Floor';
 import { doorOf, LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Hat, type Outfit } from '@/game/world/sprites';
-import { hallCells, hallRoute, nearestHall, type Point } from '@/domain/hallWalk';
+import { hallCells, hallRoute, nearestHall, nearestIn, type Point } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import type { Due } from '@/domain/taskPlan';
 import type { SessionKind } from '@/domain/sessionState';
@@ -242,14 +242,41 @@ export class OfficeScene extends Phaser.Scene {
     this.floor.dropZone = zoneId;
   }
 
-  /** ドラッグで落とした場所（保存を待つあいだ）。部署から外した Claude を、そこから歩かせる */
-  dropped: { agentId: string; x: number; y: number } | null = null;
+  /** ドラッグで落とした場所（保存を待つあいだ）。移った先で、そこに現れる。inRoom は、落とした部屋の歩ける範囲の中での位置（0〜1）。人数で部屋の大きさが変わっても、同じあたりに出す */
+  dropped: { agentId: string; x: number; y: number; inRoom: Point | null } | null = null;
+
+  /** 別の部署か通路（target）に落とした。移り終えるまで、場所を覚えておく */
+  drop(a: Agent, target: string): void {
+    const z = this.zone(target);
+    const area = z && roomWalk(z);
+    const at = area && nearestIn(area, a);
+    this.dropped = { agentId: a.id, x: a.x, y: a.y, inRoom: at ? { x: (at.x - area.x) / area.width, y: (at.y - area.y) / area.height } : null };
+  }
+
+  /** いまいる部屋か通路の中に落とした。その場所に現れる（工場では、持ち場の決まった位置に戻る） */
+  land(a: Agent): void {
+    if (a.job) {
+      a.release();
+      return;
+    }
+    const z = this.zone(a.zoneId);
+    if (z) {
+      a.land(nearestIn(roomWalk(z), a));
+      return;
+    }
+    const at = nearestHall(this.world.halls, a);
+    if (this.hallOf.get(a.id) !== at.row) {
+      this.hallOf.set(a.id, at.row);
+      this.spreadHalls();
+    }
+    a.land(at);
+  }
 
   agentsIn(zoneId: string): Agent[] {
     return [...this.agents.values()].filter((a) => a.zoneId === zoneId);
   }
 
-  /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋の外の通路を歩かせる。enter なら、部屋の入口から歩いて入ってくる */
+  /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋の外の通路を歩かせる。enter なら、部屋の入口から歩いて入ってくる。ドラッグで落としたなら、落とした場所に現れる */
   addAgent(req: SeatRequest, enter = false): Agent | null {
     const station = this.world.stations?.[0];
     if (req.zoneId === FACTORY_ID) return station ? this.place({ ...req, seat: this.agentsIn(FACTORY_ID).length, walkArea: station }) : null; // 持ち場は setCrew で決める
@@ -258,6 +285,7 @@ export class OfficeScene extends Phaser.Scene {
       const agent = this.place({ ...req, seat: this.agentsIn(LOBBY_ID).length, walkArea: this.world.halls[0] }, at);
       if (at) this.hallOf.set(agent.id, at.row);
       this.spreadHalls();
+      if (at) agent.land(at);
       return agent;
     }
     const z = this.zone(req.zoneId);
@@ -266,8 +294,12 @@ export class OfficeScene extends Phaser.Scene {
     const taken = new Set(this.agentsIn(req.zoneId).map((a) => a.seat));
     const seat = [...Array(SEATS_PER_DEPARTMENT).keys()].find((s) => !taken.has(s));
     if (seat === undefined) return null;
-    const agent = this.place({ ...req, seat, walkArea: roomWalk(z), room: { x: z.ox, y: z.oy, width: z.width } });
-    if (enter) agent.enter(doorOf(z));
+    const area = roomWalk(z);
+    const spot = this.dropped?.agentId === req.id ? this.dropped.inRoom : null;
+    const at = spot && { x: area.x + spot.x * area.width, y: area.y + spot.y * area.height };
+    const agent = this.place({ ...req, seat, walkArea: area, room: { x: z.ox, y: z.oy, width: z.width } }, at);
+    if (at) agent.land(at);
+    else if (enter) agent.enter(doorOf(z));
     return agent;
   }
 

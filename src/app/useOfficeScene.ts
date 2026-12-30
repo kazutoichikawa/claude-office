@@ -126,7 +126,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const name = session?.title ?? task?.title ?? parent?.title ?? '';
       if (placed) {
         if (before) scene.removeAgent(id); // 通路や別の部署から移る
-        const added = scene.addAgent({ id, name, color: session?.color ?? (parent ? NOT_MINE : JIRA_BLUE), zoneId, sessionId: session?.id }, !first); // 部署には、入口から歩いて入る
+        const added = scene.addAgent({ id, name, color: session?.color ?? (parent ? NOT_MINE : JIRA_BLUE), zoneId, sessionId: session?.id }, !first); // 部署には、入口から歩いて入る（ドラッグなら、落とした場所に現れる）
         if (!added) dispatch({ type: 'toast/show', text: `「${name}」は満席のため部署に入れませんでした` });
         const from = added && task && handover.get(task.id);
         if (from) Object.assign(added, from);

@@ -46,13 +46,18 @@ export function hallCells(hall: Area, count: number): Area[] {
   });
 }
 
-/** p にいちばん近い通路の段と、その通路の中でいちばん近いところ */
-export function nearestHall(halls: Area[], p: Point): Point & { row: number } {
-  const spots = halls.map((h, row) => ({
-    row,
-    x: Math.min(Math.max(p.x, h.x), h.x + h.width),
-    y: Math.min(Math.max(p.y, h.y), h.y + h.height),
-  }));
+/** 範囲の中で、p にいちばん近いところ */
+export const nearestIn = (a: Area, p: Point): Point => ({
+  x: Math.min(Math.max(p.x, a.x), a.x + a.width),
+  y: Math.min(Math.max(p.y, a.y), a.y + a.height),
+});
+
+/** p にいちばん近い、通路かすきまの中のところと、その段 */
+export function nearestHall(halls: Hall[], p: Point): Point & { row: number } {
+  const spots = halls.flatMap((h, row) => [
+    { row, ...nearestIn(h, p) },
+    ...h.gaps.map((g) => ({ row, x: g.x, y: Math.min(Math.max(p.y, g.from), g.to) })),
+  ]);
   const far = (s: Point) => Math.hypot(s.x - p.x, s.y - p.y);
   return spots.reduce((a, b) => (far(b) < far(a) ? b : a));
 }

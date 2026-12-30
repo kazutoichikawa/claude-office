@@ -52,6 +52,11 @@ const PANIC_EVERY = 6_000;
 const PANIC_RUN = 17;
 /** これより遠い持ち場へは急いで行く */
 const FAR = 30;
+/** ドロップした場所に「ぽんっ」と現れる長さ（ミリ秒）と、いちばん大きくなるときの倍率 */
+const POP_MS = 280;
+const POP_SCALE = 1.35;
+/** 現れるときに散る、煙の点の数 */
+const PUFFS = 8;
 /** 部屋に入るとき、入口からこれだけ外の通路から歩き始める */
 const OUTSIDE = 18;
 
@@ -104,6 +109,9 @@ export class Agent {
   held = false;
   /** 離されて、元の場所へ急いで戻っている */
   private hurrying = false;
+
+  /** ドロップした場所に現れ始めた時刻（現れ終わっていれば null） */
+  private poppedAt: number | null = null;
 
   /** 部屋の入口を通って、中へ歩いている（着くまで、承認待ちでも立ち止まらない） */
   private entering = false;
@@ -177,13 +185,45 @@ export class Agent {
     this.endMeeting();
     this.held = true;
     this.entering = false;
+    if (this.poppedAt !== null) for (const o of this.parts()) o.setScale(1); // 現れる途中でまたつまんだ
+    this.poppedAt = null;
     this.stopWalking();
     this.x = x;
     this.y = y + this.height - 3;
   }
 
-  /** 離す。元の場所へ急いで戻る（工場なら持ち場へ）。stay なら、歩く範囲の中でいまの位置にいちばん近い所に立つ */
-  release(stay = false): void {
+  /** ドロップされた場所に、ぽんっと現れる */
+  land({ x, y }: Point): void {
+    this.held = false;
+    this.entering = false;
+    this.hurrying = false;
+    this.stopWalking();
+    this.x = x;
+    this.y = y;
+    const now = performance.now();
+    this.restUntil = now + REST_MIN;
+    this.poppedAt = now;
+    for (let i = 0; i < PUFFS; i++) {
+      const angle = (i / PUFFS) * Math.PI * 2;
+      const puff = this.scene.add.rectangle(x, y - 6, 2, 2, 0xffffff).setDepth(99 + y);
+      this.scene.tweens.add({
+        targets: puff, x: x + Math.cos(angle) * 15, y: y - 6 + Math.sin(angle) * 11, alpha: 0,
+        duration: POP_MS * 1.4, ease: 'Quad.easeOut', onComplete: () => puff.destroy(),
+      });
+    }
+  }
+
+  /** 現れるあいだの大きさ：足元を中心に、何も無いところから少し大きくなって、元の大きさに落ち着く */
+  private pop(now: number, x0: number, y0: number): void {
+    if (this.poppedAt === null) return;
+    const t = Math.min(1, Math.max(0, (now - this.poppedAt) / POP_MS));
+    if (t === 1) this.poppedAt = null;
+    const scale = t < 0.5 ? (t / 0.5) * POP_SCALE : POP_SCALE - ((t - 0.5) / 0.5) * (POP_SCALE - 1);
+    for (const o of this.parts()) o.setScale(scale).setPosition(x0 + (o.x - x0) * scale, y0 + (o.y - y0) * scale);
+  }
+
+  /** 離す。元の場所へ急いで戻る（工場なら持ち場へ） */
+  release(): void {
     if (!this.held) return;
     this.held = false;
     if (this.job) {
@@ -192,9 +232,7 @@ export class Agent {
       return;
     }
     const area = this.walkArea;
-    this.target = stay
-      ? { x: Phaser.Math.Clamp(this.x, area.x, area.x + area.width), y: Phaser.Math.Clamp(this.y, area.y, area.y + area.height) }
-      : { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
+    this.target = { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
     this.hurrying = true;
   }
 
@@ -419,6 +457,7 @@ export class Agent {
     // 歩いているあいだは片足ずつ上げる
     footL.setSize(2, 1).setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
     footR.setSize(2, 1).setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
+    this.pop(now, x0, y0);
     for (const o of this.parts()) o.setDepth(100 + this.y);
     if (this.meet) this.drawSpeech(now, x0, y0);
   }
