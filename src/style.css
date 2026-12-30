@@ -43,7 +43,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .av{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center}
 .tag{display:inline-flex;align-items:center;gap:4px;background:rgba(18,21,46,.9);color:#fff;font-size:max(9px,calc(5.4px*var(--u,2)));line-height:1;padding:3px 7px 3px 5px;border-radius:999px;white-space:nowrap}
 .tag .dot{width:6px;height:6px}
-.av.lob:not(.sel) .tag span{max-width:calc(36px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
+.av.lob:not(.sel,.greet) .tag span{max-width:calc(36px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
+.av.kid .tag{padding:2px 4px}
+.av.kid:not(.sel,.greet) .tag span{max-width:calc(24px*var(--u,2))}
+.av.greet{z-index:1}
 .av.nar:not(.sel) .tag span{max-width:calc(46px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
 .av.chat:not(.sel) .tag span{max-width:calc(17px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
 /* 吹き出し（ドット絵）。--p=枠と点の1マス、--g=中の印の1マス。枠は上下左右へ1マスずつずらした影で、角が1マス欠ける */
@@ -96,10 +99,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zagent:hover{background:#39407a}
 .zagent:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .zagent .dot{width:7px;height:7px}
+.av.kid .dot{display:none}
 .zstate{color:var(--sub);font-size:11px}
 .zagent[data-state=unlinked]{border-color:#e0705a}
 .zagent[data-state=unlinked] .zstate{color:#ff9a8a}
 .em.alert{--fill:#e0705a;color:#fff}
+.av.kid .em{zoom:.7}
 @media(prefers-reduced-motion:no-preference){.em.alert{animation:pop .25s ease-out,nudge 1.2s ease-in-out .25s infinite}}
 @keyframes nudge{0%,80%,100%{transform:translateY(0)}88%{transform:translateY(-3px)}}
 .zr{color:var(--sub);font-size:12px;line-height:1.4;margin-top:2px}

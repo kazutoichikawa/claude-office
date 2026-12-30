@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parentStation, placeOf, shownFamily, ticketFamily } from '@/domain/ticketFamily';
+import { crewPlace, parentStation, placeOf, shownFamily, ticketFamily } from '@/domain/ticketFamily';
 import type { Task, TicketLevel, TicketParent } from '@/domain/types';
 
 const up = (key: string, level: TicketLevel, status: TicketParent['status'] = 'doing'): TicketParent => ({ key, title: key, url: '', level, status });
@@ -39,4 +39,14 @@ test('shownFamily は、隠したチケットの線と、子のいなくなっ�
   assert.deepEqual([f.links.map((l) => l.child), f.parents.map((p) => p.key)], [['A-5'], ['A-4']]);
   assert.deepEqual(f.colors, ticketFamily(all).colors);
   assert.deepEqual(show().parents, []);
+});
+
+test('crewPlace は、いちばん近いエピックの班に入れる。隠した親をまたいでも、班は変わらない', () => {
+  const all = [ticket('A-2', up('A-1', 'epic')), { ...ticket('A-3', up('A-2', 'task'), 'doing') }, ticket('A-9', null), { id: 'local', status: 'todo' } as Task];
+  const f = ticketFamily(all);
+  assert.deepEqual(all.map((task) => crewPlace({ task }, f).lane), ['A-1', 'A-1', '', '']);
+  assert.deepEqual(crewPlace({ parent: f.parents[0] }, f), { kind: 'lounge', tier: 0, lane: 'A-1', key: 'A-1', above: null });
+  assert.deepEqual([crewPlace({ task: all[1] }, f).kind, crewPlace({ task: all[1] }, f).above], ['doing', 'A-2']);
+  const hidden = shownFamily(all, [all[1]]);
+  assert.deepEqual([crewPlace({ task: all[1] }, hidden).lane, crewPlace({ task: all[1] }, hidden).above], ['A-1', null]);
 });

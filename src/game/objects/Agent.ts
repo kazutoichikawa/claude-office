@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { botTexKey, flushed, type Outfit } from '@/game/world/sprites';
+import { botTexKey, flushed, isMini, type Outfit } from '@/game/world/sprites';
 import type { Point } from '@/domain/hallWalk';
 import type { Due } from '@/domain/taskPlan';
 import { pastime, stamp, type Place } from '@/game/world/factoryLayout';
@@ -162,6 +162,11 @@ export class Agent {
     return this.body.height;
   }
 
+  /** 体の小さい Claude（サブタスク） */
+  get mini(): boolean {
+    return isMini(this.outfit);
+  }
+
   /** 服装を変える（服装のテクスチャはシーンが用意しておく） */
   setLook(outfit: Outfit): void {
     this.outfit = outfit;
@@ -320,8 +325,9 @@ export class Agent {
   /** 次に行くところ。行ったり来たりする持ち場では、反対の端。着いていれば null */
   private nextStep({ kind, x, y }: Job, now: number): Point | null {
     if (this.panicking(now)) return { x: x + (this.x > x ? -PANIC_RUN : PANIC_RUN), y };
-    const pace = this.pose === 'still' ? PACE[kind] : undefined;
-    const to = pace ? { x: x + (this.x > x ? -pace : pace), y: kind === 'review' ? y + 3 : y } : { x: kind === 'review' ? x - 14 : x, y };
+    const wide = this.pose === 'still' ? PACE[kind] : undefined;
+    const pace = wide && this.mini ? wide / 2 : wide; // 小さい Claude は、道具も動く幅も小さい
+    const to = pace ? { x: x + (this.x > x ? -pace : pace), y: kind === 'review' ? y + 3 : y } : { x: kind === 'review' ? x - (PACE.review ?? 0) / (this.mini ? 2 : 1) : x, y };
     return to.x === this.x && to.y === this.y ? null : to;
   }
 

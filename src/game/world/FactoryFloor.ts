@@ -1,6 +1,6 @@
 import type { Agent } from '@/game/objects/Agent';
-import { BELT, exitArea, exitOf, pastime, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
-import type { Box } from '@/game/world/officeLayout';
+import { BELT, exitArea, exitOf, laneFloor, pastime, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
+import type { Box, WorldLayout } from '@/game/world/officeLayout';
 import { fillRect, glow, type G } from '@/game/world/paint';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 
@@ -22,7 +22,7 @@ const SHADE = '#000000';
 
 /** タスクの工場。持ち場ごとの壁の設備・床・ベルトコンベアと、Claude それぞれの道具を描く（毎フレーム描き直す） */
 export class FactoryFloor {
-  constructor(private readonly g: G, private readonly stations: Station[], private readonly lounge?: Box) {}
+  constructor(private readonly g: G, private readonly stations: Station[], private readonly world: WorldLayout) {}
 
   /** drop は、ドラッグ中の Claude を落とす先のステータス（光らせる） */
   draw(agents: Agent[], now: number, drop: string | null, family: FamilyLink[], agent: (id: string) => Agent | undefined): void {
@@ -34,8 +34,10 @@ export class FactoryFloor {
       MACHINES[s.kind](r, s.width, now, busy);
       if (i === last) this.drawShutter(drop === 'done' || agents.some((a) => a.leaving));
     }
-    if (this.lounge) this.drawLounge(this.lounge, now);
-    for (const l of family) this.drawFamily(l, agent);
+    if (this.world.lounge) this.drawLounge(this.world.lounge, now);
+    this.drawLanes();
+    const parents = [...new Set(family.map((l) => l.parent))];
+    for (const l of family) this.drawFamily(l, agent, parents.indexOf(l.parent) % 3);
     for (const a of agents) {
       this.drawTool(a, now);
       this.drawHaste(a, now);
@@ -88,6 +90,7 @@ export class FactoryFloor {
     r(6, 17, 11, 11, DARK); r(7, 18, 9, 3, STEEL); r(9, 23, 5, 5, '#bfe6ff'); r(9, 25, 5, 3, '#6b3f20'); r(15, 19, 1, 1, Math.floor(now / 600) % 2 ? '#ff5d5d' : '#7a2e2e');
     r(20, 25, 3, 3, '#ffffff');
     r(31, 27, 8, 8, '#b5653a'); r(34, 18, 2, 9, '#3f7d4e'); r(29, 19, 5, 4, '#4fae6a'); r(36, 17, 5, 4, '#4fae6a'); r(31, 14, 5, 4, '#6cc985'); r(36, 22, 4, 3, '#6cc985');
+    if (this.world.cols !== 3) return;
     // 工場が見えるガラスの仕切り
     r(w - 3, WALL - 5, 3, h - WALL + 5, '#bfe6ff', 0.3);
     r(w - 1, WALL - 5, 1, h - WALL + 5, STEEL_LIGHT);
@@ -116,19 +119,38 @@ export class FactoryFloor {
     r(cx + 1 + (puff % 2), cy - 2 - puff, 1, 1, '#ffffff', 0.8 - puff * 0.18);
   }
 
-  /** 親子の線。足元どうしを細い点線で結ぶ（頭の上は名札と吹き出しが重なる） */
-  private drawFamily({ parent, child, color }: FamilyLink, agent: (id: string) => Agent | undefined): void {
+  /** エピックごとの班の帯。床に色を敷き、端に濃い線を入れる。エピックの無い班は、ほかの班があるときだけ灰色にする */
+  private drawLanes(): void {
+    const { lanes = [], lounge, cols } = this.world;
+    if (!lanes.some((l) => l.color)) return;
+    const rooms: Box[] = [...(lounge ? [lounge] : []), ...this.stations];
+    for (const [i, lane] of lanes.entries()) {
+      for (const [k, room] of rooms.entries()) {
+        const { x, y, width, height } = laneFloor(this.world, lane, room);
+        fillRect(this.g, x, y, width, height, lane.color ?? DARK, lane.color ? 0.2 : 0.16);
+        if (lane.color && (k === 0 || cols !== 3)) fillRect(this.g, x, y, 3, height, lane.color);
+        if (i > 0) fillRect(this.g, x, y, cols === 3 ? width : 1, cols === 3 ? 1 : height, DARK, 0.7);
+      }
+    }
+  }
+
+  /** 親子の線。親の足元から、子の頭の上へ折れ線で結ぶ。別の持ち場にいる子へは点線。エピックとのつながりは班の帯でわかるので、線にしない。step は、隣の親の線と重ならないようずらす段 */
+  private drawFamily({ parent, child, color }: FamilyLink, agent: (id: string) => Agent | undefined, step: number): void {
     const a = agent(parent);
     const b = agent(child);
-    if (!a || !b || a === b || a.leaving || b.leaving || (a.x === b.x && a.y === b.y)) return;
-    const [x1, y1, x2, y2] = [a.x, a.y + 1, b.x, b.y + 1];
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    for (let d = 0; d <= len; d += 4) {
-      const x = x1 + ((x2 - x1) * d) / len;
-      const y = y1 + ((y2 - y1) * d) / len;
-      fillRect(this.g, x, y + 1, 1, 1, DARK, 0.5); // 床の色に紛れないよう、影を付ける
-      fillRect(this.g, x, y, 1, 1, color);
-    }
+    if (!a || !b || a === b || a.leaving || b.leaving || a.held || b.held || a.job?.kind === 'lounge') return;
+    const [x1, x2, y1, y2] = [a.x, b.x, a.y + 2, b.y - b.height / 2].map(Math.round);
+    const turn = y1 + 2 + step * 2;
+    const parts: [number, number, number, number][] = [
+      [x1, y1, 1, turn - y1 + 1],
+      [Math.min(x1, x2), turn, Math.abs(x2 - x1) + 1, 1],
+      [x2, Math.min(turn, y2), 1, Math.abs(y2 - turn) + 1],
+    ];
+    const far = a.job?.kind !== b.job?.kind;
+    // 点線は、2ドットずつ間を空ける
+    const dots = far ? parts.flatMap(([x, y, w, h]) => Array.from({ length: Math.ceil(Math.max(w, h) / 4) }, (_, i): [number, number, number, number] => (w > h ? [x + i * 4, y, Math.min(2, w - i * 4), 1] : [x, y + i * 4, 1, Math.min(2, h - i * 4)]))) : parts;
+    for (const [x, y, w, h] of dots) fillRect(this.g, x + 1, y + 1, w, h, DARK, 0.45); // 床の色に紛れないよう、影を付ける
+    for (const [x, y, w, h] of dots) fillRect(this.g, x, y, w, h, color);
   }
 
   /** 出荷口。退場する Claude がいるあいだは開く */
@@ -193,6 +215,21 @@ export class FactoryFloor {
     const y = Math.round(a.y);
     if (job.kind === 'lounge') {
       this.drawSeat(a, job, now);
+      return;
+    }
+    if (a.mini) {
+      // 小さい Claude の道具：抱えた箱・小さなプレス機・小さな検査台
+      const [dir, tx] = job.kind === 'todo' ? [a.facesLeft ? -1 : 1, x] : [1, job.x];
+      const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, dir > 0 ? tx + dx : tx - dx - w, (job.kind === 'todo' ? y : job.y) + dy, w, h, col, al);
+      if (job.kind === 'todo') {
+        r(4, -5, 6, 5, BOX); r(6, -5, 2, 5, BOX_TAPE);
+      } else if (job.kind === 'doing') {
+        const on = stamp(now, a.seat, a.rushing).down && a.working;
+        r(6, 0, 9, 2, DARK); r(6, -11, 1, 11, STEEL); r(14, -11, 1, 11, STEEL); r(6, -12, 9, 2, STEEL_LIGHT);
+        r(8, on ? -5 : -9, 5, 3, '#d9763c'); r(9, -2, 3, 2, on ? '#ffd84d' : '#c3cad6');
+      } else {
+        r(-1, -2, 7, 2, STEEL_LIGHT); r(0, 0, 5, 1, DARK); r(0, -6, 5, 4, '#4fbf8f'); r(1, -5, 2, 1, '#dff1ff');
+      }
       return;
     }
     if (job.kind === 'todo') {

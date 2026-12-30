@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { LOBBY_ID, type WorldLayout } from '@/game/world/officeLayout';
-import { FACTORY_ID, type JobKind } from '@/game/world/factoryLayout';
+import { FACTORY_ID } from '@/game/world/factoryLayout';
 import { factoryCrew, targetKind, taskOnlyIds, type CrewTask } from '@/domain/taskWork';
 import { Director, type DirectorView } from '@/services/Director';
 import { agentStateOf, sessionKindOf } from '@/domain/sessionState';
@@ -10,10 +10,10 @@ import type { Department, Scenario, TicketLevel, TicketParent } from '@/domain/t
 import { bus } from '@/core/EventBus';
 import { useApp, useFactoryTasks, useFloorWorld } from '@/app/AppContext';
 import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
-import { parentStation, placeOf, tierOf } from '@/domain/ticketFamily';
-import { JIRA_BLUE, type Hat } from '@/game/world/sprites';
+import { crewPlace } from '@/domain/ticketFamily';
+import { JIRA_BLUE, type Mark } from '@/game/world/sprites';
 import { useToday } from '@/app/useToday';
-import { boardRows, dueOf } from '@/domain/taskPlan';
+import { boardOrder, dueOf } from '@/domain/taskPlan';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
 export type EmoteTarget = Pick<DirectorView, 'emote'>;
@@ -21,8 +21,8 @@ export type EmoteTarget = Pick<DirectorView, 'emote'>;
 /** フロアにいる Claude の受け持ちと居場所。オフィスでは session だけ、工場では task も付く。parent は、一覧に無い（自分の担当でない）親のチケット */
 type Placed = Partial<CrewTask> & { parent?: TicketParent; zoneId: string };
 
-/** Jira の階層のかぶりもの：エピック=王冠、タスク=帽子、サブタスク=なし */
-const HAT: Record<TicketLevel, Hat | undefined> = { epic: 'crown', task: 'hat', subtask: undefined };
+/** Jira の階層のしるし：エピック=王冠、タスク=帽子、サブタスク=小さい体 */
+const MARK: Record<TicketLevel, Mark> = { epic: 'crown', task: 'hat', subtask: 'mini' };
 /** 自分の担当でない親の体の色 */
 const NOT_MINE = '#9aa3b8';
 
@@ -135,8 +135,9 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const a = scene.agents.get(id);
       if (!a) continue;
       a.name = name;
+      const ticket = task?.ticket ?? parent;
       // Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュール=ロボット。セッションがまだ無ければ、種別で始まるはずの種類
-      scene.setAgentKind(a, session ? sessionKindOf(session) : task ? targetKind(task, undefined) : 'none', !!(task?.ticket ?? parent), HAT[(task?.ticket ?? parent)?.level ?? 'subtask']);
+      scene.setAgentKind(a, session ? sessionKindOf(session) : task ? targetKind(task, undefined) : 'none', !!ticket, ticket && MARK[ticket.level]);
       // 自分の担当でない親は始められず、エピックはセッションが無くてもよいので、❗ で呼ばない
       const agentState = agentStateOf(session);
       const calm = !!parent || (task?.ticket?.level === 'epic' && agentState === 'unlinked');
@@ -144,15 +145,14 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     }
     if (inFactory) {
       // 親子が近くに並ぶよう、一覧と同じ順にする
-      const order = new Map(boardRows(shown ?? []).map((r, i) => [r.task?.id ?? r.parent?.key, i]));
-      const at = ({ task, parent }: Placed) => order.get(task?.id ?? parent?.key) ?? 0;
+      const at = boardOrder(shown ?? []);
       scene.setCrew(
         [...here].sort(([, a], [, b]) => at(a) - at(b)).flatMap(([agentId, { task, parent, session }]) => {
-          if (parent) return [{ agentId, kind: placeOf(parent.level, parentStation(parent)), busy: false, due: null, tier: tierOf(parent.level) }];
-          if (!task) return [];
-          const kind = placeOf(task.ticket?.level, task.status as JobKind);
+          if (!task && !parent) return [];
+          const place = crewPlace({ task, parent }, family);
           // 見守るエピックは、期日が近くても慌てない（期日は一覧で見る）
-          return [{ agentId, kind, busy: agentStateOf(session) === 'processing', due: kind === 'lounge' ? null : dueOf(task, today), tier: tierOf(task.ticket?.level) }];
+          const due = task && place.kind !== 'lounge' ? dueOf(task, today) : null;
+          return [{ agentId, ...place, busy: !!task && agentStateOf(session) === 'processing', due }];
         }),
         !first,
       );

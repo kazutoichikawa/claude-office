@@ -184,6 +184,12 @@ export function boardRows(shown: Task[], all: Task[] = shown): BoardRow[] {
   return [...rows, ...local.map((task) => ({ task, depth: 0 }))];
 }
 
+/** 一覧と同じ順に並べるための番号（タスクか、一覧に無い親） */
+export function boardOrder(shown: Task[]): (item: { task?: Task; parent?: TicketParent }) => number {
+  const order = new Map(boardRows(shown).map((r, i) => [r.task?.id ?? r.parent?.key, i]));
+  return ({ task, parent }) => order.get(task?.id ?? parent?.key) ?? 0;
+}
+
 /** 一覧のまとまり。epic は左の欄に出すエピック、none はエピックの無いチケット、local はこのアプリのタスク */
 export interface BoardGroup {
   key: string;

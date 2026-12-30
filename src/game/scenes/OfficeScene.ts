@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
-import { crewSpots, entranceOf, tierCounts, exitOf, FACTORY_ID, loungeSpots, statusAt, type Place, type Station } from '@/game/world/factoryLayout';
+import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type CrewPlace } from '@/game/world/factoryLayout';
 import { Floor, type FamilyLink, type FlowLink } from '@/game/world/Floor';
 import { doorOf, LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
-import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Hat, type Outfit } from '@/game/world/sprites';
+import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Mark, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute, nearestHall, nearestIn, type Point } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import type { Due } from '@/domain/taskPlan';
@@ -26,15 +26,12 @@ export interface SeatRequest {
 }
 
 /** 工場にいる Claude と、その持ち場 */
-export interface CrewMember {
+export interface CrewMember extends CrewPlace {
   agentId: string;
-  kind: Place;
   /** いま処理中か */
   busy: boolean;
   /** 期日の迫り具合 */
   due: Due | null;
-  /** 並ぶ段（小さいほど奥） */
-  tier: number;
 }
 
 /**
@@ -345,16 +342,15 @@ export class OfficeScene extends Phaser.Scene {
   private placeCrew(jump: boolean, enter = false): void {
     const { stations, lounge } = this.world;
     if (!stations) return;
-    for (const s of [...stations, ...(lounge ? [{ ...lounge, kind: 'lounge' as const }] : [])]) {
-      const members = this.crew.filter((c) => c.kind === s.kind).sort((a, b) => a.tier - b.tier);
-      const spots = s.kind === 'lounge' ? loungeSpots(s, members.length) : crewSpots(s as Station, tierCounts(members.map((m) => m.tier)));
-      for (const [i, { agentId, tier: _tier, ...job }] of members.entries()) {
-        const a = this.agents.get(agentId);
-        if (!a || a.leaving) continue;
-        const at = jump ? spots[i] : a.job ? undefined : enter && s.kind !== 'lounge' ? entranceOf(stations) : spots[i];
-        if (job.due === 'late') this.ensureBotTextures(flushed(a.color), a.outfit);
-        a.assign({ ...job, ...spots[i] }, s, at);
-      }
+    const spots = crewSpots(this.world, this.crew);
+    for (const [i, { agentId, kind, busy, due }] of this.crew.entries()) {
+      const a = this.agents.get(agentId);
+      const spot = spots[i];
+      const area = kind === 'lounge' ? lounge : stations.find((s) => s.kind === kind);
+      if (!a || a.leaving || !spot || !area) continue;
+      const at = jump ? spot : a.job ? undefined : enter && kind !== 'lounge' ? entranceOf(stations) : spot;
+      if (due === 'late') this.ensureBotTextures(flushed(a.color), a.outfit);
+      a.assign({ kind, busy, due, ...spot }, area, at);
     }
   }
 
@@ -396,11 +392,11 @@ export class OfficeScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット。jira なら、その上に Jira の青い服と、階層のかぶりもの（hat） */
-  setAgentKind(agent: Agent, kind: SessionKind, jira = false, hat?: Hat): void {
+  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット。jira なら、その上に Jira の青い服と、階層のしるし（mark：かぶりものか、小さい体） */
+  setAgentKind(agent: Agent, kind: SessionKind, jira = false, mark?: Mark): void {
     const base = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
     const clothes = jira ? (`jira-${base}` as const) : base;
-    const outfit: Outfit = hat ? `${clothes}+${hat}` : clothes;
+    const outfit: Outfit = mark ? `${clothes}+${mark}` : clothes;
     this.ensureBotTextures(agent.color, outfit);
     agent.setLook(outfit);
   }

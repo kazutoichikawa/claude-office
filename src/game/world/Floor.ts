@@ -32,7 +32,7 @@ export class Floor {
   /** 部署の増減でオフィスの形が変わったときに、部屋を並べ直す */
   setWorld(world: WorldLayout): void {
     this.world = world;
-    this.factory = world.stations ? new FactoryFloor(this.g, world.stations, world.lounge) : null;
+    this.factory = world.stations ? new FactoryFloor(this.g, world.stations, world) : null;
     this.rooms = world.zones.map((z) => new DepartmentRoom(this.g, z));
   }
 

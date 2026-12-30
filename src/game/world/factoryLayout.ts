@@ -19,56 +19,163 @@ const W = 104;
 const H = 128;
 export const WALL = 40;
 export const BELT = 26;
-/** 1人ぶんの幅（道具の分も入る）と、列の間隔 */
+/** 1人ぶんの幅（道具の分も入る）。子（サブタスク）は小さい */
 const CELL = 46;
-const LINE = 28;
-/** 横にずらす列の、ずらす幅 */
-const ASIDE = 18;
-/** 休憩スペースの1列の幅、1席ぶんの高さの下限、1列に並べる席の数 */
-const LOUNGE_W = 46;
-const SEAT_H = 46;
-const LOUNGE_ROWS = 4;
-const loungeCols = (count: number) => Math.ceil(count / LOUNGE_ROWS);
+const KID = 34;
+/** 足元から上に要る高さ（体・かぶりもの・名札）と、最後の足元から下に空ける高さ */
+const HEAD_UP = 28;
+const KID_UP = 20;
+const FOOT = 8;
+/** 親の足元から子の足元、子どうしの列の間隔（子の名札と吹き出しが、親の体にかからない高さ） */
+const KID_LINE = 29;
+/** 休憩スペースの幅と、エピック1人の席の高さ */
+const LOUNGE_W = 56;
+const SEAT_H = 48;
+/** 持ち場を縦に積むときの、1つの班の幅の下限 */
+const LANE_W = 80;
 /** 枠の高さが自動のときに見込む縦横比 */
 const AUTO_RATIO = 0.45;
 
-/** 持ち場の人数を、段ごとに分けたもの（Jira の階層：エピック → タスク → サブタスク → そのほか） */
-export type Tiers = number[];
-/** 親子の線が無い、このアプリのタスクの段 */
+/** 階層の段：エピック → タスク → サブタスク → このアプリのタスク */
+export const KID_TIER = 2;
 export const LOCAL_TIER = 3;
-const perLine = (width: number) => Math.max(1, Math.floor((width - 12) / CELL));
-/** 列ごとの人数。段の変わり目では列を変える。aside は、同じ段の前の列と横にずらす列（親子の線が、関係の無い Claude の上を通らないように） */
-const linesOf = (width: number, tiers: Tiers): { n: number; aside: boolean }[] => {
-  const per = perLine(width);
-  return tiers.flatMap((count, tier) =>
-    Array.from({ length: Math.ceil(count / per) }, (_, i) => {
-      const n = Math.min(per, count - i * per);
-      return { n, aside: tier < LOCAL_TIER && i % 2 === 1 && n === per };
-    }),
-  );
+
+/** 工場にいる1人の、立つところを決めるもと。lane はエピックのキー（無ければ空）、key は自分のチケット、above は親のチケット */
+export interface CrewPlace {
+  kind: Place;
+  tier: number;
+  lane: string;
+  key: string;
+  above: string | null;
+}
+/** 近くに固まる親子。head がいなければ、親が別の持ち場にいるサブタスクだけ */
+interface Cluster<Head, Kids> {
+  head: Head;
+  kids: Kids;
+}
+/** 班（エピックごと）の人数。cells は、持ち場ごとの固まり */
+export interface LaneShape {
+  key: string;
+  color: string | null;
+  epic: boolean;
+  cells: Cluster<boolean, number>[][];
+}
+/** 工場の床に敷く班の帯。持ち場が横に並ぶなら横の帯、縦に積まれるなら縦の帯 */
+export interface Lane extends Box {
+  key: string;
+  color: string | null;
+}
+
+/** 班ごと・持ち場ごとに、親子を固める（値は crew の番号）。班は出てきた順で、エピックの無い人の班は最後 */
+function gather(crew: CrewPlace[]): Map<string, { epic: number | null; cells: Cluster<number | null, number[]>[][] }> {
+  const lanes = new Map([...new Set(crew.map((c) => c.lane))].sort((a, b) => Number(!a) - Number(!b)).map((key) => {
+    const epic = crew.findIndex((c) => c.lane === key && c.kind === 'lounge');
+    return [key, { epic: epic < 0 ? null : epic, cells: KINDS.map((): Cluster<number | null, number[]>[] => []) }];
+  }));
+  const parents = new Map<string, Cluster<number | null, number[]>>();
+  const at = (c: CrewPlace, key: string | null) => `${c.lane}|${c.kind}|${key}`;
+  const add = (c: CrewPlace, head: number | null, key: string | null) => {
+    const cluster = { head, kids: [] };
+    if (c.kind !== 'lounge') lanes.get(c.lane)?.cells[KINDS.indexOf(c.kind)].push(cluster);
+    if (key) parents.set(at(c, key), cluster);
+    return cluster;
+  };
+  for (const [i, c] of crew.entries()) if (c.kind !== 'lounge' && c.tier !== KID_TIER) add(c, i, c.key);
+  for (const [i, c] of crew.entries()) if (c.kind !== 'lounge' && c.tier === KID_TIER) (parents.get(at(c, c.above)) ?? add(c, null, c.above)).kids.push(i);
+  return lanes;
+}
+
+export function laneShapes(crew: CrewPlace[], colors: Map<string, string>): LaneShape[] {
+  return [...gather(crew)].map(([key, { epic, cells }]) => ({
+    key,
+    color: colors.get(key) ?? null,
+    epic: epic !== null,
+    cells: cells.map((cell) => cell.map((c) => ({ head: c.head !== null, kids: c.kids.length }))),
+  }));
+}
+
+/** 幅 width の中に固まりを並べる。親が奥、子がすぐ手前。入りきらなければ手前の列へ。y は上端からの足元 */
+function layoutCell(width: number, clusters: Cluster<boolean, number>[]): { height: number; spots: { head: Point; kids: Point[] }[] } {
+  const room = width - 12;
+  const per = Math.max(1, Math.floor(room / KID));
+  const wide = (c: Cluster<boolean, number>) => Math.max(c.head ? CELL : 0, Math.min(c.kids, per) * KID);
+  const bands: Cluster<boolean, number>[][] = [];
+  let used = 0;
+  for (const c of clusters) {
+    if (!bands.length || used + wide(c) > room) {
+      bands.push([]);
+      used = 0;
+    }
+    bands[bands.length - 1].push(c);
+    used += wide(c);
+  }
+  let top = 0;
+  const spots = bands.flatMap((band) => {
+    const head = band.some((c) => c.head);
+    const first = top + (head ? HEAD_UP + KID_LINE : KID_UP);
+    const lines = Math.max(...band.map((c) => Math.ceil(c.kids / per)));
+    const y = top + HEAD_UP;
+    top = first + (lines - 1) * KID_LINE + FOOT;
+    const gap = (width - band.reduce((sum, c) => sum + wide(c), 0)) / band.length;
+    let left = 0;
+    return band.map((c) => {
+      const x = left + (gap + wide(c)) / 2;
+      left += gap + wide(c);
+      const kids = Array.from({ length: c.kids }, (_, i) => {
+        const line = Math.floor(i / per);
+        const n = Math.min(per, c.kids - line * per);
+        return { x: x + ((i % per) - (n - 1) / 2) * KID, y: first + line * KID_LINE };
+      });
+      return { head: { x, y }, kids };
+    });
+  });
+  return { height: top, spots };
+}
+const cellHeight = (width: number, cell: Cluster<boolean, number>[]) => layoutCell(width, cell).height;
+/** 横の帯の中で、人の並びに要る高さ。いちばん人の多い持ち場に合わせる。親と離れたサブタスクがいれば、親より手前に置く分も入れる */
+const contentHeight = (width: number, cells: Cluster<boolean, number>[][]) => {
+  const all = cells.flat();
+  const apart = all.some((c) => c.head) && all.some((c) => !c.head);
+  return Math.max(apart ? HEAD_UP + KID_LINE + FOOT : 0, ...cells.map((c) => cellHeight(width, c)));
 };
+const laneHeight = (width: number, l: LaneShape) => Math.max(l.epic ? SEAT_H : 0, contentHeight(width, l.cells));
+const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 
 /**
  * タスクの工場の配置。持ち場を進む順に並べる（横に3つか、縦に3つ。枠に大きく映るほう）。
- * crews は持ち場ごとの人数、watchers は横で見守るエピックの数（いれば左に休憩スペースを足す）。ratio と fixed は computeWorld と同じ
+ * エピックごとの班（lanes）は、持ち場をまたぐ帯になる。エピックがいれば、帯の端に休憩スペースを足す。ratio と fixed は computeWorld と同じ
  */
-export function computeFactory(ratio: number, fixed: boolean, crews: Tiers[] = [], watchers = 0): WorldLayout {
-  const side = loungeCols(watchers) * LOUNGE_W;
-  const seats = watchers ? M * 2 + WALL + Math.min(watchers, LOUNGE_ROWS) * SEAT_H + 10 : 0;
-  const lines = Math.max(0, ...crews.map((c) => linesOf(W, c).length));
-  const plan = [KINDS.length, 1]
-    .map((cols) => ({ cols, rows: KINDS.length / cols, width: M * 2 + side + cols * W, height: Math.max(seats, M * 2 + (KINDS.length / cols) * (H + Math.max(0, lines - 2) * LINE)) }))
-    .reduce((a, b) => {
-      const r = Math.max(ratio, fixed ? 0 : AUTO_RATIO);
-      const scale = (p: { width: number; height: number }) => Math.min(1 / p.width, r / p.height);
-      return scale(b) > scale(a) ? b : a;
-    });
+export function computeFactory(ratio: number, fixed: boolean, lanes: LaneShape[] = []): WorldLayout {
+  const lounge = lanes.some((l) => l.epic);
+  const side = lounge ? LOUNGE_W : 0;
+  const strip = lounge ? WALL + SEAT_H : 0;
+  const tall = (width: number) => Math.max(0, ...lanes.flatMap((l) => l.cells.map((c) => cellHeight(width, c))));
+  const narrow = Math.max(W, lanes.length * LANE_W);
+  const plan = [
+    { cols: 3, rows: 1, side, top: 0, width: M * 2 + side + 3 * W, height: M * 2 + Math.max(H, WALL + BELT + sum(lanes.map((l) => laneHeight(W, l)))) },
+    { cols: 1, rows: 3, side: 0, top: strip, width: M * 2 + narrow, height: M * 2 + strip + 3 * Math.max(H, WALL + BELT + tall(narrow / Math.max(1, lanes.length))) },
+  ].reduce((a, b) => {
+    const r = Math.max(ratio, fixed ? 0 : AUTO_RATIO);
+    const scale = (p: { width: number; height: number }) => Math.min(1 / p.width, r / p.height);
+    return scale(b) > scale(a) ? b : a;
+  });
   // 余る分は、持ち場を横か縦に広げて埋める
   const wide = fixed && ratio > 0 ? Math.max(plan.width, Math.floor(plan.height / ratio)) : plan.width;
-  const w = Math.floor((wide - M * 2 - side) / plan.cols);
-  const width = M * 2 + side + w * plan.cols;
+  const w = Math.floor((wide - M * 2 - plan.side) / plan.cols);
+  const width = M * 2 + plan.side + w * plan.cols;
   const height = Math.max(plan.height, Math.floor(width * ratio));
-  const h = Math.floor((height - M * 2) / plan.rows);
+  const h = Math.floor((height - M * 2 - plan.top) / plan.rows);
+  const across = plan.cols === 3;
+  // 帯の太さ。余りは等しく分ける
+  const base = lanes.map((l) => (across ? laneHeight(w, l) : 0));
+  const spare = ((across ? h - WALL - BELT : w) - sum(base)) / Math.max(1, lanes.length);
+  let edge = across ? M + WALL : M;
+  const boxes = lanes.map(({ key, color }, i): Lane => {
+    const from = Math.round(edge);
+    edge += base[i] + spare;
+    const size = Math.round(edge) - from;
+    return { key, color, ...(across ? { x: M, y: from, width: width - M * 2, height: size } : { x: from, y: M, width: size, height: plan.top + h * 3 }) };
+  });
   return {
     width,
     height,
@@ -76,30 +183,47 @@ export function computeFactory(ratio: number, fixed: boolean, crews: Tiers[] = [
     roomHeight: h,
     zones: [],
     halls: [],
-    stations: KINDS.map((kind, i) => ({ kind, x: M + side + (i % plan.cols) * w, y: M + Math.floor(i / plan.cols) * h, width: w, height: h })),
-    ...(watchers ? { lounge: { x: M, y: M, width: side, height: h * plan.rows } } : {}),
+    stations: KINDS.map((kind, i) => ({ kind, x: M + plan.side + (i % plan.cols) * w, y: M + plan.top + Math.floor(i / plan.cols) * h, width: w, height: h })),
+    lanes: boxes,
+    ...(lounge ? { lounge: across ? { x: M, y: M, width: side, height: h } : { x: M, y: M, width: w, height: strip } } : {}),
   };
 }
 
-/** 持ち場にいるそれぞれの立ち位置（足元）。上の段から順に並べる */
-export function crewSpots(s: Station, tiers: Tiers): Point[] {
-  const lines = linesOf(s.width, tiers);
-  const top = s.y + WALL + 24;
-  const room = s.height - WALL - 24 - BELT - 8;
-  const step = lines.length > 1 ? Math.min(LINE + 8, room / (lines.length - 1)) : 0;
-  const first = top + (room - step * (lines.length - 1)) / 2;
-  return lines.flatMap(({ n, aside }, line) => {
-    const shift = aside ? Math.min(ASIDE, s.width / n / 2 - 10) : 0;
-    return Array.from({ length: n }, (_, i) => ({ x: Math.round(s.x + (s.width * (i + 0.5)) / n + shift), y: Math.round(first + line * step) }));
-  });
+/** 班の帯のうち、部屋（持ち場か休憩スペース）の床にかかるところ */
+export function laneFloor(world: WorldLayout, lane: Box, room: Box): Box {
+  if (world.cols === 3) return { x: room.x, y: lane.y, width: room.width, height: lane.height };
+  return { x: lane.x, y: room.y + WALL, width: lane.width, height: room.height - WALL - (room === world.lounge ? 0 : BELT) };
 }
 
-/** 休憩スペースの席（足元）。右に小さなテーブルが入る */
-export function loungeSpots(b: Box, count: number): Point[] {
-  const cols = loungeCols(count);
-  const rows = Math.min(count, LOUNGE_ROWS);
-  const cell = (b.height - WALL - 10) / rows;
-  return Array.from({ length: count }, (_, i) => ({ x: Math.round(b.x + (b.width / cols) * Math.floor(i / rows) + 22), y: Math.round(b.y + WALL + cell * ((i % rows) + 0.5) + 16) }));
+/** それぞれの立ち位置（足元。エピックは席）。班がまだ配置に無ければ null */
+export function crewSpots(world: WorldLayout, crew: CrewPlace[]): (Point | null)[] {
+  const out: (Point | null)[] = crew.map(() => null);
+  const { stations = [], lounge } = world;
+  const round = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) });
+  for (const [key, { epic, cells }] of gather(crew)) {
+    const lane = world.lanes?.find((l) => l.key === key);
+    if (!lane) continue;
+    if (epic !== null && lounge) {
+      const b = laneFloor(world, lane, lounge);
+      out[epic] = round({ x: b.x + b.width / 2 - 2, y: b.y + b.height / 2 + 16 });
+    }
+    const shapes = cells.map((cell) => cell.map((c) => ({ head: c.head !== null, kids: c.kids.length })));
+    const { width } = laneFloor(world, lane, stations[0]);
+    const plans = shapes.map((shape) => layoutCell(width, shape));
+    const content = contentHeight(width, shapes);
+    for (const [i, cell] of cells.entries()) {
+      const b = laneFloor(world, lane, stations[i]);
+      const { height, spots } = plans[i];
+      // 横の帯では、親を奥、親と離れたサブタスクを手前にそろえる
+      const space = world.cols === 3 ? content : height;
+      const top = b.y + Math.max(0, b.height - space) / 2 + (cell.some((c) => c.head !== null) ? 0 : space - height);
+      for (const [k, { head, kids }] of cell.entries()) {
+        if (head !== null) out[head] = round({ x: b.x + spots[k].head.x, y: top + spots[k].head.y });
+        for (const [n, kid] of kids.entries()) out[kid] = round({ x: b.x + spots[k].kids[n].x, y: top + spots[k].kids[n].y });
+      }
+    }
+  }
+  return out;
 }
 
 /** 見守りの過ごし方。ゲーム → コーヒー → 工場を眺める、をくり返す（席ごとにずらす） */
@@ -131,11 +255,4 @@ export function stamp(now: number, seat: number, busy: boolean): { lift: number;
   const every = busy ? 620 : 1_500;
   const t = ((now + seat * 190) % every) / Math.min(every, 700);
   return { lift: t < 0.5 ? Math.round(Math.sin(t * 2 * Math.PI) * 5) : 0, down: t >= 0.5 && t < 0.75 };
-}
-
-/** 段の番号の並び → 段ごとの人数 */
-export function tierCounts(tiers: number[]): Tiers {
-  const counts: Tiers = [];
-  for (const t of tiers) counts[t] = (counts[t] ?? 0) + 1;
-  return Array.from(counts, (n) => n ?? 0);
 }

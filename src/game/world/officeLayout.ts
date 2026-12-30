@@ -1,6 +1,6 @@
 import { columnsFor, planRooms } from '@/domain/floorPlan';
 import { hallLines, LINE, type Hall, type Point } from '@/domain/hallWalk';
-import type { Station } from '@/game/world/factoryLayout';
+import type { Lane, Station } from '@/game/world/factoryLayout';
 import type { ActKind, Department, FurnitureKey } from '@/domain/types';
 
 /** 外壁 / 部屋1カラムの幅・部屋の高さの下限 / 廊下の幅 */
@@ -65,6 +65,8 @@ export interface WorldLayout {
   stations?: Station[];
   /** 工場の横の、エピックが見守る休憩スペース（エピックがいるときだけ） */
   lounge?: Box;
+  /** 工場の床に敷く、エピックごとの班の帯 */
+  lanes?: Lane[];
 }
 
 export interface Box {
