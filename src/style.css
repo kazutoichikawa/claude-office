@@ -268,6 +268,7 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkseg button:hover,.tkseg button[aria-pressed=true]{background:var(--panel2);color:var(--ink)}
 .tkseg button:focus-visible{outline-offset:-2px}
 .tkfilter{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 8px}
+.tkfilterl{align-self:center;color:var(--sub);font-size:11px;margin-right:2px}
 .tkpill{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;background:var(--panel2);color:var(--ink);font:inherit;font-size:11px;padding:2px 9px 2px 7px;cursor:pointer}
 .tkcount{color:var(--sub);font-weight:400}
 .tkpill[aria-pressed=false]{opacity:.45;text-decoration:line-through}
@@ -287,7 +288,13 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .today .tkdate{background:var(--acc);color:#fff;border-radius:999px;min-width:20px;text-align:center;font-weight:700}
 .tktoday{position:absolute;top:0;bottom:0;z-index:0;background:rgba(124,108,255,.16);pointer-events:none}
 .tkrow{display:flex;height:52px;border-bottom:1px solid var(--line)}
-.tklabel{scroll-margin-top:46px;position:sticky;left:0;z-index:3;flex:none;width:var(--label);background:var(--panel);border-right:1px solid var(--line);border-left:3px solid var(--c);padding:4px 4px 4px 8px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.tklabel{scroll-margin-top:46px;position:sticky;left:var(--epic);z-index:3;flex:none;width:calc(var(--label) - var(--epic));background:var(--panel);border-right:1px solid var(--line);border-left:3px solid var(--c);padding:4px 4px 4px 8px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.tklabel[style*="--depth"]{padding-left:calc(8px + var(--depth)*14px)}
+.tklabel[style*="--depth"]::before{content:"";position:absolute;left:calc(var(--depth)*14px - 4px);top:0;height:50%;width:7px;border:solid var(--line);border-width:0 0 1.5px 1.5px;border-radius:0 0 0 4px}
+.tkparent{height:28px;--c:var(--line)}
+.tklevel{flex:none;border-radius:4px;font-size:10px;font-weight:600;line-height:1.3;padding:1px 4px}
+.tklevel.epic{background:#6e4fd0;color:#fff}
+.tklevel.task,.tklevel.subtask{background:#24507f;color:#fff}
 .tkrow[data-due=soon]{--due:#ffb347}
 .tkrow[data-due=late]{--due:#ff6b5e}
 .tkrow[data-due]{background:color-mix(in srgb,var(--due) 9%,transparent)}
@@ -358,3 +365,25 @@ a.tkkey:hover{text-decoration:underline}
 .tkmoves .dbtn{display:flex;align-items:center;gap:8px;text-align:left}
 .tkmoves .tkdot{flex:none}
 .tkmoves small{color:var(--sub)}
+.tkgroup{display:flex;border-bottom:2px solid var(--line)}
+.tkrows{flex:1;min-width:0;display:flex;flex-direction:column}
+.tkrows .tkrow:last-child{flex:1 0 auto;border-bottom:0}
+.tkepic{scroll-margin-top:46px;position:sticky;left:0;z-index:3;flex:none;width:var(--epic);background:color-mix(in srgb,var(--ec) 12%,var(--panel));border-left:5px solid var(--ec);border-right:1px solid var(--line)}
+.tkepic[data-due=soon]{--due:#ffb347}
+.tkepic[data-due=late]{--due:#ff6b5e}
+.tkepic.none{color:var(--sub);font-size:11px}
+.tkepicin{position:sticky;top:46px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:7px 6px 7px 8px}
+.tkepicin .tkline{width:100%;height:auto;flex-wrap:wrap;gap:4px 6px}
+.tkepicin .tkline .tkname,.tkepicname{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;font-size:13px;font-weight:600;line-height:1.35}
+.tkepicin .tkline:has(.tkname){flex-wrap:nowrap;align-items:flex-start}
+.tkepicin .tkst{margin-top:3px}
+.tkepicin .tkkind,.tkepicin .tkwhoc{display:none}
+.tkepicin .tkjst{flex:1 0 100%}
+.tkcornere{width:var(--epic)}
+.tkepicrow{height:26px}
+.tkepicrow{color:var(--sub);font-size:10px}
+.tkepicrow .tkbar,.tkepicrow .tkghost{top:4px;height:17px;line-height:13px}
+.tkepicrow .tkspan{font-size:10px}
+/* 工場の ❗ は頭の横に出す（上に出すと、奥の段の Claude が隠れる） */
+.av.fac .em.alert{position:absolute;right:calc(50% + 10px*var(--u,2));top:calc(100% + 1px*var(--u,2));margin:0}
+.av.fac .em.alert::after{left:calc(100% + var(--p));top:calc(50% - var(--p)/2);box-shadow:calc(-1*var(--p)) calc(-1*var(--p)) var(--fill),calc(-1*var(--p)) 0 var(--fill),calc(-1*var(--p)) var(--p) var(--fill),0 calc(-1*var(--p)) var(--edge),0 var(--p) var(--edge),var(--p) 0 var(--edge)}

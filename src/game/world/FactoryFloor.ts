@@ -1,7 +1,15 @@
 import type { Agent } from '@/game/objects/Agent';
-import { BELT, exitArea, exitOf, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
+import { BELT, exitArea, exitOf, pastime, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
+import type { Box } from '@/game/world/officeLayout';
 import { fillRect, glow, type G } from '@/game/world/paint';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
+
+/** Jira のチケットの親と子（Claude の ID）。color は親子ごとの色 */
+export interface FamilyLink {
+  parent: string;
+  child: string;
+  color: string;
+}
 
 type Rect = (x: number, y: number, w: number, h: number, col: string, a?: number) => void;
 
@@ -14,10 +22,10 @@ const SHADE = '#000000';
 
 /** タスクの工場。持ち場ごとの壁の設備・床・ベルトコンベアと、Claude それぞれの道具を描く（毎フレーム描き直す） */
 export class FactoryFloor {
-  constructor(private readonly g: G, private readonly stations: Station[]) {}
+  constructor(private readonly g: G, private readonly stations: Station[], private readonly lounge?: Box) {}
 
   /** drop は、ドラッグ中の Claude を落とす先のステータス（光らせる） */
-  draw(agents: Agent[], now: number, drop: string | null): void {
+  draw(agents: Agent[], now: number, drop: string | null, family: FamilyLink[], agent: (id: string) => Agent | undefined): void {
     const last = this.stations.length - 1;
     for (const [i, s] of this.stations.entries()) {
       const r: Rect = (x, y, w, h, col, a = 1) => fillRect(this.g, s.x + x, s.y + y, w, h, col, a);
@@ -26,6 +34,8 @@ export class FactoryFloor {
       MACHINES[s.kind](r, s.width, now, busy);
       if (i === last) this.drawShutter(drop === 'done' || agents.some((a) => a.leaving));
     }
+    if (this.lounge) this.drawLounge(this.lounge, now);
+    for (const l of family) this.drawFamily(l, agent);
     for (const a of agents) {
       this.drawTool(a, now);
       this.drawHaste(a, now);
@@ -61,6 +71,64 @@ export class FactoryFloor {
     // 荷物は、進むほど形になっていく
     const at = (move + index * 13) % (w + 12) - 12;
     if (at >= 0 && at <= w - 9) PRODUCTS[kind](r, at, y - 7);
+  }
+
+  /** エピックが見守る休憩スペース。木の床と窓のある壁で、工場とはガラスの仕切りで隔てる */
+  private drawLounge(b: Box, now: number): void {
+    const { width: w, height: h } = b;
+    const r: Rect = (x, y, dw, dh, col, a = 1) => fillRect(this.g, b.x + x, b.y + y, dw, dh, col, a);
+    for (let y = WALL, k = 0; y < h; y += 8, k++) {
+      r(0, y, w, Math.min(8, h - y), k % 2 ? '#7d6250' : '#836754');
+      r(0, y, w, 1, '#6d5444');
+      for (let x = k % 2 ? 14 : 34; x < w; x += 40) r(x, y, 1, Math.min(8, h - y), '#6d5444');
+    }
+    r(0, 0, w, WALL, '#5a4a63'); r(0, WALL - 5, w, 2, '#ffd84d'); r(0, WALL - 3, w, 3, '#3f3448');
+    // コーヒーメーカーの棚と、観葉植物
+    r(4, 28, 22, 7, '#8b5a2b'); r(4, 28, 22, 1, '#b57a42');
+    r(6, 17, 11, 11, DARK); r(7, 18, 9, 3, STEEL); r(9, 23, 5, 5, '#bfe6ff'); r(9, 25, 5, 3, '#6b3f20'); r(15, 19, 1, 1, Math.floor(now / 600) % 2 ? '#ff5d5d' : '#7a2e2e');
+    r(20, 25, 3, 3, '#ffffff');
+    r(31, 27, 8, 8, '#b5653a'); r(34, 18, 2, 9, '#3f7d4e'); r(29, 19, 5, 4, '#4fae6a'); r(36, 17, 5, 4, '#4fae6a'); r(31, 14, 5, 4, '#6cc985'); r(36, 22, 4, 3, '#6cc985');
+    // 工場が見えるガラスの仕切り
+    r(w - 3, WALL - 5, 3, h - WALL + 5, '#bfe6ff', 0.3);
+    r(w - 1, WALL - 5, 1, h - WALL + 5, STEEL_LIGHT);
+    for (let y = WALL + 8; y < h; y += 30) r(w - 3, y, 3, 2, STEEL);
+  }
+
+  /** 見守る席：ソファ・手持ちのゲーム機・コーヒー。手に持つものは体の横に描く（体より奥に描かれるため） */
+  private drawSeat(a: Agent, { x, y }: { x: number; y: number }, now: number): void {
+    const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, x + dx, y + dy, w, h, col, al);
+    const fun = a.watching ? pastime(now, a.seat) : null;
+    r(-14, 0, 35, 6, '#4b5f8f', 0.55);
+    // ソファ
+    r(-10, -13, 20, 13, '#b8505a'); r(-9, -14, 18, 1, '#cf6a72'); r(-12, -7, 4, 9, '#cf6a72'); r(8, -7, 4, 9, '#cf6a72'); r(-10, 0, 20, 2, '#93404a');
+    // カップを置く小さなテーブル
+    r(13, -5, 7, 2, '#b57a42'); r(16, -3, 2, 5, '#8b5a2b'); r(14, 2, 6, 1, '#8b5a2b');
+    if (fun === 'game') {
+      // 手持ちのゲーム機
+      const t = Math.floor(now / 160);
+      r(6, -7, 7, 5, '#e8ecf5'); r(7, -6, 4, 3, '#1d3b6f'); r(7 + (t % 4), -4, 1, 1, '#ffd84d'); r(10 - (t % 3), -6, 1, 1, '#4fbf8f'); r(12, -5, 1, 1, t % 2 ? '#ff5d5d' : '#a33a3a');
+    }
+    // カップ。飲むときは口元へ運ぶ
+    const sip = fun === 'coffee' && now % 2_500 < 1_300;
+    const [cx, cy] = fun === 'coffee' ? [7, sip ? -9 : -6] : [14, -8];
+    r(cx, cy, 4, 3, '#ffffff'); r(cx, cy, 4, 1, '#6b3f20'); r(cx + 4, cy + 1, 1, 1, '#ffffff');
+    const puff = Math.floor(now / 240) % 4;
+    r(cx + 1 + (puff % 2), cy - 2 - puff, 1, 1, '#ffffff', 0.8 - puff * 0.18);
+  }
+
+  /** 親子の線。足元どうしを細い点線で結ぶ（頭の上は名札と吹き出しが重なる） */
+  private drawFamily({ parent, child, color }: FamilyLink, agent: (id: string) => Agent | undefined): void {
+    const a = agent(parent);
+    const b = agent(child);
+    if (!a || !b || a === b || a.leaving || b.leaving || (a.x === b.x && a.y === b.y)) return;
+    const [x1, y1, x2, y2] = [a.x, a.y + 1, b.x, b.y + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    for (let d = 0; d <= len; d += 4) {
+      const x = x1 + ((x2 - x1) * d) / len;
+      const y = y1 + ((y2 - y1) * d) / len;
+      fillRect(this.g, x, y + 1, 1, 1, DARK, 0.5); // 床の色に紛れないよう、影を付ける
+      fillRect(this.g, x, y, 1, 1, color);
+    }
   }
 
   /** 出荷口。退場する Claude がいるあいだは開く */
@@ -123,6 +191,10 @@ export class FactoryFloor {
     if (!job || a.leaving) return;
     const x = Math.round(a.x);
     const y = Math.round(a.y);
+    if (job.kind === 'lounge') {
+      this.drawSeat(a, job, now);
+      return;
+    }
     if (job.kind === 'todo') {
       if (a.pose !== 'still') return;
       const dir = a.facesLeft ? -1 : 1;

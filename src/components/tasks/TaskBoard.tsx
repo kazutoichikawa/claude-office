@@ -1,16 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '@/app/AppContext';
-import { agentIdOf } from '@/app/ids';
+import { crewIdOf } from '@/app/ids';
 import { useToday } from '@/app/useToday';
 import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
 import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch';
 import { useTaskDrag, type Drop, type Grab } from '@/components/tasks/useTaskDrag';
-import { dayInfo, dueLabel, dueOf, monthStart, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, TASK_STATUSES, toIso, type DayInfo, type Span } from '@/domain/taskPlan';
+import { boardGroups, boardRows, dayInfo, dueLabel, dueOf, monthStart, shownTasks, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, ticketStatuses, toIso, type BoardGroup, type DayInfo, type Span } from '@/domain/taskPlan';
 import { taskAction } from '@/domain/taskWork';
-import type { Task, TaskInput, TaskStatus } from '@/domain/types';
+import { ticketFamily } from '@/domain/ticketFamily';
+import type { Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
-const LABEL_W = 232;
+/** 左に貼り付くタスクの欄と、その左のエピックの欄（チケットがあるときだけ） */
+const LABEL_W = 280;
+const EPIC_W = 156;
+/** ふつうのチケットには付けない */
+const LEVEL_LABEL: Record<TicketLevel, string | null> = { epic: 'エピック', task: null, subtask: 'サブ' };
 const HEAD_H = 46;
 /** 1日の幅（px）。月は日付だけ、週は曜日も出す */
 const DAY_W = { week: 64, month: 26 };
@@ -24,7 +29,8 @@ const WEEKDAYS = '日月火水木金土';
 
 /**
  * タスクのタイムライン（Jira の Planyway のような画面）。1行に1タスク。左にタスク名・ステータスごとのボタン・削除、右に期間のバーを置く。
- * バーは運ぶと日程が、端をつまむと期間が変わる。日程の無いタスクは、行を押す・引くと日程が付く。完了したタスクは、はじめは隠しておく
+ * Jira のチケットは、Planyway のサブグループのように、エピックを左の欄に出し、その中にタスクとサブタスクを並べる。
+ * バーは運ぶと日程が、端をつまむと期間が変わる。日程の無いタスクは、行を押す・引くと日程が付く。完了したタスクは出さない
  * control + ] / [ でタスクを選んで、そのセッションを開ける（useSessionSwitch）
  */
 export function TaskBoard() {
@@ -32,7 +38,8 @@ export function TaskBoard() {
   const { sessions, tasks, selectedAgentId: selected } = state;
   const today = useToday();
   const [scale, setScale] = useState<keyof typeof DAY_W>('week');
-  const [hidden, setHidden] = useState<TaskStatus[]>(['done']);
+  /** 隠している Jira のステータスの名前 */
+  const [hiddenNames, setHiddenNames] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -49,6 +56,7 @@ export function TaskBoard() {
 
   // ---------- 並べる日の範囲 ----------
   const all = tasks ?? [];
+  const labelW = LABEL_W + (all.some((t) => t.ticket) ? EPIC_W : 0);
   const inReach = (s: Span | null): s is Span => !!s && s.end >= today - LIMIT && s.start <= today + LIMIT;
   const spans = all.map(spanOf).filter(inReach);
   const origin = monthStart(Math.max(today - LIMIT, Math.min(today - BEFORE, ...spans.map((s) => s.start - 7))));
@@ -70,7 +78,7 @@ export function TaskBoard() {
   }, [origin, dayW]);
   const page = (dir: 1 | -1) => {
     const el = scrollRef.current;
-    if (el) el.scrollBy({ left: dir * Math.max(dayW, Math.floor((el.clientWidth - LABEL_W) / dayW - 1) * dayW), behavior: 'smooth' });
+    if (el) el.scrollBy({ left: dir * Math.max(dayW, Math.floor((el.clientWidth - labelW) / dayW - 1) * dayW), behavior: 'smooth' });
   };
   const goToday = () => scrollRef.current?.scrollTo({ left: (today - 1 - origin) * dayW, behavior: 'smooth' });
 
@@ -93,23 +101,26 @@ export function TaskBoard() {
 
   const { drop, begin } = useTaskDrag({
     scroller: scrollRef,
-    labelWidth: LABEL_W,
-    dayAt: (x) => origin + Math.floor((x - (gridRef.current?.getBoundingClientRect().left ?? 0) - LABEL_W) / dayW),
+    labelWidth: labelW,
+    dayAt: (x) => origin + Math.floor((x - (gridRef.current?.getBoundingClientRect().left ?? 0) - labelW) / dayW),
     onClick: (grab: Grab, day: number) => (grab.kind === 'draw' ? setSpan(grab.taskId, { start: day, end: day }) : openTask(grab.taskId)),
     onDrop: ({ grab, span }: Drop) => setSpan(grab.taskId, span),
   });
 
-  // 始まりの早い順。日程の無いものは下
-  const shown = all
-    .filter((t) => !hidden.includes(t.status))
-    .sort((a, b) => (spanOf(a)?.start ?? Infinity) - (spanOf(b)?.start ?? Infinity) || 0);
+  const rows = boardRows(shownTasks(all, hiddenNames), all);
+  const jiraStatuses = ticketStatuses(all);
+  /** 絞り込みで隠れている数（完了は数えない） */
+  const hiddenCount = all.filter((t) => t.status !== 'done').length;
+  const groups = boardGroups(rows);
+  const { colors } = ticketFamily(all);
 
   // ---------- control + ] / [ ----------
-  // 見えている行は、どれも選べる。まだ始まっていないものは、開く代わりに始め方を知らせる
+  // 見えている行を選べる（エピックは、タスクのまとめなので飛ばす）。まだ始まっていないものは、開く代わりに始め方を知らせる
   const jumps: (SwitchItem & { taskId: string })[] = [];
-  for (const t of shown) {
+  for (const { task: t } of rows) {
+    if (!t || t.ticket?.level === 'epic') continue;
     const session = sessions.find((s) => s.id === t.sessionId);
-    const agentId = session ? agentIdOf(session.id) : `task:${t.id}`;
+    const agentId = crewIdOf({ task: t, session });
     // 同じセッションのタスクがいくつもあれば、上の1つだけ
     if (jumps.some((j) => j.agentId === agentId)) continue;
     const start = taskAction(t, session);
@@ -152,84 +163,170 @@ export function TaskBoard() {
 
   const x = (day: number) => (day - origin) * dayW;
 
-  const row = (t: Task) => {
-    const span = spanOf(t);
-    const seen = inReach(span) ? span : null;
+  /** 階層の深さの分だけ、左の欄の中身を右へずらす */
+  const labelStyle = (depth: number) => (depth ? ({ '--depth': depth } as CSSProperties) : undefined);
+  const levelTag = (level: TicketLevel) => (LEVEL_LABEL[level] ? <span className={`tklevel ${level}`} title={level === 'subtask' ? 'サブタスク' : undefined}>{LEVEL_LABEL[level]}</span> : null);
+
+  /** 一覧に無い親の見出し（ほかの人の担当・完了・隠している）。Jira で開くだけ */
+  const heading = (p: TicketParent, depth: number) => (
+    <div className="tkrow tkparent" key={`parent:${p.key}`}>
+      <div className="tklabel" style={labelStyle(depth)}>
+        <div className="tkline">
+          {levelTag(p.level)}
+          <a className="tkkey" href={p.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
+            {p.key}
+          </a>
+          <span className="tkjst" title={p.title}>{p.title}</span>
+        </div>
+      </div>
+      <div className="tkcells" />
+    </div>
+  );
+
+  /** 1行目の、ステータスの丸・名前・期日・削除 */
+  const nameLine = (t: Task) => {
+    const due = dueOf(t, today);
+    return (
+      <div className="tkline">
+        {t.ticket ? (
+          <button
+            type="button"
+            className="tkst tkstb"
+            data-status={t.status}
+            style={{ '--sc': TASK_STATUS_LOOK[t.status].color } as CSSProperties}
+            aria-label={`「${t.title}」のステータス`}
+            title={`${t.ticket.statusName}（押すと変更）`}
+            disabled={!t.ticket.loaded}
+            onClick={() => dispatch({ type: 'dialog/open', dialog: { kind: 'moveTicket', taskId: t.id } })}
+          />
+        ) : (
+          <StatusPicker status={t.status} title={t.title} onChange={(status) => void patch(t.id, { status })} />
+        )}
+        <button type="button" className="tkname" title={t.title} onClick={() => openTask(t.id)}>
+          {t.title}
+        </button>
+        {due ? <span className="tkdue">{dueLabel(t, today)}</span> : null}
+        <button type="button" className="tkdel" aria-label={`「${t.title}」を削除`} title="削除" onClick={() => void remove(t.id)}>
+          ×
+        </button>
+      </div>
+    );
+  };
+
+  /** 2行目の、番号・種別・ボタンなど */
+  const infoLine = (t: Task, tag: ReactNode = null) => {
     const session = sessions.find((s) => s.id === t.sessionId);
     const action = taskAction(t, session);
+    return (
+      <div className="tkline">
+        {tag}
+        {t.ticket ? (
+          <a className="tkkey" href={t.ticket.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
+            {t.ticket.key}
+          </a>
+        ) : null}
+        <span className="tkkind">{TASK_KIND_LOOK[t.kind].label}</span>
+        {action ? (
+          <button type="button" className="tkact" onClick={() => void act(t)}>
+            {action.label}
+          </button>
+        ) : null}
+        {session ? (
+          // Claude の名前はタスク名と同じなので、色の印だけにする
+          <i className="tkwhoc" style={{ background: session.color }} title="担当の Claude" />
+        ) : null}
+        {t.ticket ? <span className="tkjst" title={`Jira のステータス：${t.ticket.statusName}`}>{t.ticket.statusName}</span> : null}
+        {t.minutes ? <span className="tkmin">{t.minutes}分</span> : null}
+      </div>
+    );
+  };
+
+  /** 期間のバーを置くところ */
+  const cells = (t: Task) => {
+    const span = spanOf(t);
+    const seen = inReach(span) ? span : null;
     const due = dueOf(t, today);
     const dueText = dueLabel(t, today);
     const ghost = drop?.grab.taskId === t.id ? drop.span : null;
     const at = (s: Span) => ({ left: x(s.start) + 2, width: (s.end - s.start + 1) * dayW - 4 });
     return (
-      <div className={picked === t.id ? 'tkrow sel' : 'tkrow'} key={t.id} data-status={t.status} data-due={due ?? undefined} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
-        <div className="tklabel">
-          <div className="tkline">
-            {t.ticket ? (
-              <button
-                type="button"
-                className="tkst tkstb"
-                data-status={t.status}
-                style={{ '--sc': TASK_STATUS_LOOK[t.status].color } as CSSProperties}
-                aria-label={`「${t.title}」のステータス`}
-                title={`${t.ticket.statusName}（押すと変更）`}
-                disabled={!t.ticket.loaded}
-                onClick={() => dispatch({ type: 'dialog/open', dialog: { kind: 'moveTicket', taskId: t.id } })}
-              />
-            ) : (
-              <StatusPicker status={t.status} title={t.title} onChange={(status) => void patch(t.id, { status })} />
-            )}
-            <button type="button" className="tkname" title={t.title} onClick={() => openTask(t.id)}>
-              {t.title}
-            </button>
-            {due ? <span className="tkdue">{dueText}</span> : null}
-            <button type="button" className="tkdel" aria-label={`「${t.title}」を削除`} title="削除" onClick={() => void remove(t.id)}>
-              ×
-            </button>
+      <div className={span ? 'tkcells' : 'tkcells free'} title={span || t.ticket?.loaded === false ? undefined : '押すか引くと、日程が付きます'} onPointerDown={span || t.ticket?.loaded === false ? undefined : (e) => begin(e, { kind: 'draw', taskId: t.id })}>
+        {seen ? (
+          // 運ぶのはマウスだけ。キーボードでは、左のタスク名から開いて日付を変える
+          <div
+            className={`tkbar${due ? ` ${due}` : ''}${ghost ? ' ghosted' : ''}`}
+            style={at(seen)}
+            title={`${t.title}\n${spanLabel(seen.start, seen.end)}・${TASK_STATUS_LOOK[t.status].label}${due ? `・${dueText}` : ''}`}
+            onPointerDown={(e) => begin(e, { kind: 'move', taskId: t.id, span: seen })}
+          >
+            <i className="tkedge l" onPointerDown={(e) => begin(e, { kind: 'start', taskId: t.id, span: seen })} />
+            {at(seen).width >= SPAN_W ? <span className="tkspan">{spanLabel(seen.start, seen.end)}</span> : null}
+            <i className="tkedge r" onPointerDown={(e) => begin(e, { kind: 'end', taskId: t.id, span: seen })} />
           </div>
-          <div className="tkline">
-            {t.ticket ? (
-              <a className="tkkey" href={t.ticket.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
-                {t.ticket.key}
-              </a>
-            ) : null}
-            <span className="tkkind">{TASK_KIND_LOOK[t.kind].label}</span>
-            {action ? (
-              <button type="button" className="tkact" onClick={() => void act(t)}>
-                {action.label}
-              </button>
-            ) : null}
-            {session ? (
-              // Claude の名前はタスク名と同じなので、色の印だけにする
-              <i className="tkwhoc" style={{ background: session.color }} title="担当の Claude" />
-            ) : null}
-            {t.ticket ? <span className="tkjst" title={`Jira のステータス：${t.ticket.statusName}`}>{t.ticket.statusName}</span> : null}
-            {t.minutes ? <span className="tkmin">{t.minutes}分</span> : null}
+        ) : null}
+        {ghost ? (
+          <div className="tkghost" style={at(ghost)}>
+            <span className="tkghostd">{spanLabel(ghost.start, ghost.end)}</span>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const row = (t: Task, depth: number) => (
+    <div className={picked === t.id ? 'tkrow sel' : 'tkrow'} key={t.id} data-status={t.status} data-due={dueOf(t, today) ?? undefined} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
+      <div className="tklabel" style={labelStyle(depth)}>
+        {nameLine(t)}
+        {infoLine(t, t.ticket ? levelTag(t.ticket.level) : null)}
+      </div>
+      {cells(t)}
+    </div>
+  );
+
+  /** 左のエピックの欄。自分の担当なら操作でき、そうでなければ Jira へのリンクだけ */
+  const epicCell = ({ epic, label }: BoardGroup) => {
+    if (!epic) return <div className="tkepic none"><div className="tkepicin">{label}</div></div>;
+    const { task: t, parent: p } = epic;
+    if (t)
+      return (
+        <div className="tkepic" data-status={t.status} data-due={dueOf(t, today) ?? undefined}>
+          <div className="tkepicin">
+            {levelTag('epic')}
+            {nameLine(t)}
+            {infoLine(t)}
           </div>
         </div>
-        <div className={span ? 'tkcells' : 'tkcells free'} title={span || t.ticket?.loaded === false ? undefined : '押すか引くと、日程が付きます'} onPointerDown={span || t.ticket?.loaded === false ? undefined : (e) => begin(e, { kind: 'draw', taskId: t.id })}>
-          {seen ? (
-            // 運ぶのはマウスだけ。キーボードでは、左のタスク名から開いて日付を変える
-            <div
-              className={`tkbar${due ? ` ${due}` : ''}${ghost ? ' ghosted' : ''}`}
-              style={at(seen)}
-              title={`${t.title}\n${spanLabel(seen.start, seen.end)}・${TASK_STATUS_LOOK[t.status].label}${due ? `・${dueText}` : ''}`}
-              onPointerDown={(e) => begin(e, { kind: 'move', taskId: t.id, span: seen })}
-            >
-              <i className="tkedge l" onPointerDown={(e) => begin(e, { kind: 'start', taskId: t.id, span: seen })} />
-              {at(seen).width >= SPAN_W ? <span className="tkspan">{spanLabel(seen.start, seen.end)}</span> : null}
-              <i className="tkedge r" onPointerDown={(e) => begin(e, { kind: 'end', taskId: t.id, span: seen })} />
-            </div>
-          ) : null}
-          {ghost ? (
-            <div className="tkghost" style={at(ghost)}>
-              <span className="tkghostd">{spanLabel(ghost.start, ghost.end)}</span>
-            </div>
-          ) : null}
+      );
+    return (
+      <div className="tkepic">
+        <div className="tkepicin">
+          {levelTag('epic')}
+          <span className="tkepicname" title={`${p.title}（自分の担当ではありません）`}>{p.title}</span>
+          <a className="tkkey" href={p.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
+            {p.key}
+          </a>
         </div>
       </div>
     );
   };
+
+  /** エピックそのものの期間（細い行） */
+  const epicRow = (t: Task) => (
+    <div className="tkrow tkepicrow" key={t.id} data-status={t.status} data-due={dueOf(t, today) ?? undefined} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
+      <div className="tklabel">{t.startDate ? 'エピックの期間' : 'エピックの期間（未設定）'}</div>
+      {cells(t)}
+    </div>
+  );
+
+  const group = (g: BoardGroup) => (
+    <div className="tkgroup" key={g.key} style={{ '--ec': colors.get(g.key) ?? 'var(--line)' } as CSSProperties}>
+      {labelW > LABEL_W ? epicCell(g) : null}
+      <div className="tkrows">
+        {g.epic?.task ? epicRow(g.epic.task) : null}
+        {g.rows.map((r) => (r.task ? row(r.task, r.depth) : heading(r.parent, r.depth)))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="tkboard">
@@ -254,22 +351,28 @@ export function TaskBoard() {
         </fieldset>
         <TicketSyncBar />
       </div>
-      <fieldset className="tkfilter" aria-label="表示するステータス">
-        {TASK_STATUSES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className="tkpill"
-            aria-pressed={!hidden.includes(s)}
-            title={hidden.includes(s) ? '押すと表示' : '押すと隠す'}
-            style={{ '--sc': TASK_STATUS_LOOK[s].color } as CSSProperties}
-            onClick={() => setHidden(hidden.includes(s) ? hidden.filter((h) => h !== s) : [...hidden, s])}
-          >
-            <i className="tkdot" />
-            {TASK_STATUS_LOOK[s].label} <span className="tkcount">{tasks.filter((t) => t.status === s).length}</span>
-          </button>
-        ))}
-      </fieldset>
+      {jiraStatuses.length ? (
+        <fieldset className="tkfilter" aria-label="表示する Jira のステータス">
+          <span className="tkfilterl">Jira</span>
+          {jiraStatuses.map(({ name, status, count }) => {
+            const off = hiddenNames.includes(name);
+            return (
+              <button
+                key={name}
+                type="button"
+                className="tkpill"
+                aria-pressed={!off}
+                title={off ? '押すと表示' : '押すと隠す'}
+                style={{ '--sc': TASK_STATUS_LOOK[status].color } as CSSProperties}
+                onClick={() => setHiddenNames(off ? hiddenNames.filter((n) => n !== name) : [...hiddenNames, name])}
+              >
+                <i className="tkdot" />
+                {name} <span className="tkcount">{count}</span>
+              </button>
+            );
+          })}
+        </fieldset>
+      ) : null}
       <div
         className={drop ? 'tkscroll dragging' : 'tkscroll'}
         ref={scrollRef}
@@ -280,10 +383,13 @@ export function TaskBoard() {
         <div
           className="tkgrid"
           ref={gridRef}
-          style={{ width: LABEL_W + days.length * dayW, '--day': `${dayW}px`, '--label': `${LABEL_W}px`, '--sun': `${((7 - days[0].weekday) % 7) * dayW}px` } as CSSProperties}
+          style={{ width: labelW + days.length * dayW, '--day': `${dayW}px`, '--label': `${labelW}px`, '--epic': `${labelW - LABEL_W}px`, '--sun': `${((7 - days[0].weekday) % 7) * dayW}px` } as CSSProperties}
         >
           <div className="tkhead" style={{ height: HEAD_H }}>
-            <div className="tkcorner">タスク</div>
+            <div className="tkcorner">
+              {labelW > LABEL_W ? <span className="tkcornere">エピック</span> : null}
+              タスク
+            </div>
             <div className="tkmonths">
               {months.map((m) => (
                 <div key={m.first.day} style={{ width: m.count * dayW }}>
@@ -300,18 +406,18 @@ export function TaskBoard() {
               ))}
             </div>
           </div>
-          <i className="tktoday" style={{ left: LABEL_W + x(today), width: dayW }} />
-          {shown.map(row)}
-          {shown.length ? null : (
+          <i className="tktoday" style={{ left: labelW + x(today), width: dayW }} />
+          {groups.map(group)}
+          {rows.length ? null : (
             <div className="tknone">
-              {tasks.length ? (
+              {hiddenCount ? (
                 <>
                   <b>表示するタスクはありません</b>
-                  隠しているタスクが{tasks.length}件あります。上のステータスを押すと表示します。
+                  隠しているチケットが{hiddenCount}件あります。上の Jira のステータスを押すと表示します。
                 </>
               ) : (
                 <>
-                  <b>タスクはまだありません</b>
+                  <b>タスクはありません</b>
                   「＋ タスクを追加」から作れます。
                 </>
               )}

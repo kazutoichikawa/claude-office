@@ -8,8 +8,10 @@ import type { UnreadMap } from '@/domain/unread';
 import { loadOfficeHeight, saveOfficeHeight } from '@/app/officeHeight';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { computeWorld, type WorldLayout } from '@/game/world/officeLayout';
-import { computeFactory } from '@/game/world/factoryLayout';
-import { crewOf, taskOnlyIds } from '@/domain/taskWork';
+import { computeFactory, tierCounts, type JobKind } from '@/game/world/factoryLayout';
+import { factoryCrew, taskOnlyIds } from '@/domain/taskWork';
+import { TASK_STATUSES } from '@/domain/taskPlan';
+import { parentStation, placeOf, ticketFamily, tierOf } from '@/domain/ticketFamily';
 import { makeActions, makeEventHandlers, type Actions } from '@/app/actions';
 
 interface AppValue {
@@ -109,13 +111,17 @@ export function useWorld(): WorldLayout {
 /** いまフロアに見せる配置。セッションのタブでは部署の部屋、タスクのタブでは工場 */
 export function useFloorWorld(): WorldLayout {
   const office = useWorld();
-  const { view, tasks, floorSize, officeHeight } = useApp().state;
-  const counts = new Map<string, number>();
-  for (const t of crewOf(tasks).values()) counts.set(t.status, (counts.get(t.status) ?? 0) + 1);
-  const crowd = Math.max(0, ...counts.values());
+  const { view, tasks, sessions, floorSize, officeHeight } = useApp().state;
+  const crew = [
+    ...factoryCrew(tasks, sessions).map(({ task }) => ({ kind: placeOf(task.ticket?.level, task.status as JobKind), level: task.ticket?.level })),
+    ...ticketFamily(tasks).parents.map((p) => ({ kind: placeOf(p.level, parentStation(p)), level: p.level })),
+  ];
+  const watchers = crew.filter((c) => c.kind === 'lounge').length;
+  // 中身が同じなら配置を計算し直さないよう、文字にして比べる
+  const crowd = JSON.stringify(TASK_STATUSES.map((kind) => tierCounts(crew.filter((c) => c.kind === kind).map((c) => tierOf(c.level)))));
   const fixed = officeHeight !== null;
   const ratio = floorSize.width ? floorSize.height / floorSize.width : 0;
-  const factory = useMemo(() => computeFactory(ratio, fixed, crowd), [ratio, fixed, crowd]);
+  const factory = useMemo(() => computeFactory(ratio, fixed, JSON.parse(crowd), watchers), [ratio, fixed, crowd, watchers]);
   return view === 'tasks' ? factory : office;
 }
 

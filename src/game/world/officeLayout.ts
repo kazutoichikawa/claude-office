@@ -63,6 +63,8 @@ export interface WorldLayout {
   halls: Hall[];
   /** タスクの工場なら、その持ち場（部屋と通路は無い） */
   stations?: Station[];
+  /** 工場の横の、エピックが見守る休憩スペース（エピックがいるときだけ） */
+  lounge?: Box;
 }
 
 export interface Box {

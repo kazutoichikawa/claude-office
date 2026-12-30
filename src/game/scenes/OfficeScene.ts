@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
-import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type JobKind } from '@/game/world/factoryLayout';
-import { Floor, type FlowLink } from '@/game/world/Floor';
+import { crewSpots, entranceOf, tierCounts, exitOf, FACTORY_ID, loungeSpots, statusAt, type Place, type Station } from '@/game/world/factoryLayout';
+import { Floor, type FamilyLink, type FlowLink } from '@/game/world/Floor';
 import { LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
-import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
+import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Hat, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import type { Due } from '@/domain/taskPlan';
@@ -28,11 +28,13 @@ export interface SeatRequest {
 /** 工場にいる Claude と、その持ち場 */
 export interface CrewMember {
   agentId: string;
-  kind: JobKind;
+  kind: Place;
   /** いま処理中か */
   busy: boolean;
   /** 期日の迫り具合 */
   due: Due | null;
+  /** 並ぶ段（小さいほど奥） */
+  tier: number;
 }
 
 /**
@@ -75,9 +77,16 @@ export class OfficeScene extends Phaser.Scene {
     this.flowLinks = links;
   }
 
+  /** 工場で結ぶ、Jira のチケットの親子 */
+  private familyLinks: FamilyLink[] = [];
+
+  setFamilyLinks(links: FamilyLink[]): void {
+    this.familyLinks = links;
+  }
+
   update(): void {
     const now = performance.now();
-    this.floor.draw((id) => this.agentsIn(id), now, this.flowLinks, (id) => this.agents.get(id));
+    this.floor.draw((id) => this.agentsIn(id), now, { flow: this.flowLinks, family: this.familyLinks }, (id) => this.agents.get(id));
     this.chats.update(now, this.agents, this.world);
     for (const a of [...this.agents.values()]) {
       a.update(now);
@@ -281,15 +290,15 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private placeCrew(jump: boolean, enter = false): void {
-    const { stations } = this.world;
+    const { stations, lounge } = this.world;
     if (!stations) return;
-    for (const s of stations) {
-      const members = this.crew.filter((c) => c.kind === s.kind);
-      const spots = crewSpots(s, members.length);
-      for (const [i, { agentId, ...job }] of members.entries()) {
+    for (const s of [...stations, ...(lounge ? [{ ...lounge, kind: 'lounge' as const }] : [])]) {
+      const members = this.crew.filter((c) => c.kind === s.kind).sort((a, b) => a.tier - b.tier);
+      const spots = s.kind === 'lounge' ? loungeSpots(s, members.length) : crewSpots(s as Station, tierCounts(members.map((m) => m.tier)));
+      for (const [i, { agentId, tier: _tier, ...job }] of members.entries()) {
         const a = this.agents.get(agentId);
         if (!a || a.leaving) continue;
-        const at = jump ? spots[i] : a.job ? undefined : enter ? entranceOf(stations) : spots[i];
+        const at = jump ? spots[i] : a.job ? undefined : enter && s.kind !== 'lounge' ? entranceOf(stations) : spots[i];
         if (job.due === 'late') this.ensureBotTextures(flushed(a.color), a.outfit);
         a.assign({ ...job, ...spots[i] }, s, at);
       }
@@ -334,9 +343,11 @@ export class OfficeScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット */
-  setAgentKind(agent: Agent, kind: SessionKind): void {
-    const outfit: Outfit = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
+  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット。jira なら、その上に Jira の青い服と、階層のかぶりもの（hat） */
+  setAgentKind(agent: Agent, kind: SessionKind, jira = false, hat?: Hat): void {
+    const base = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
+    const clothes = jira ? (`jira-${base}` as const) : base;
+    const outfit: Outfit = hat ? `${clothes}+${hat}` : clothes;
     this.ensureBotTextures(agent.color, outfit);
     agent.setLook(outfit);
   }

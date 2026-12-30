@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, attachmentText, inScope, onlyMove, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateTicketPatch, type JiraIssue } from '@/domain/ticket';
+import { adfText, attachmentText, inScope, levelOf, onlyMove, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateTicketPatch, type JiraIssue } from '@/domain/ticket';
 import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
@@ -89,6 +89,13 @@ test('チケットのボタンは、手順を作成を出さずに、作業開�
   assert.deepEqual(taskAction(t, undefined), { label: '作業開始', run: 'start', job: 'work' });
   assert.equal(taskAction({ ...t, status: 'doing' }, undefined)?.job, 'work');
   assert.equal(otherAction(t, undefined), null);
+  // エピックは始められない。始まったセッションがあれば開ける
+  assert.ok(t.ticket);
+  const epic = { ...t, ticket: { ...t.ticket, level: 'epic' as const } };
+  const sent = { id: 's', title: 's', color: '#fff', departmentId: null, status: 'idle', url: 'https://claude.ai/code/s' } as const;
+  for (const status of ['todo', 'doing', 'review'] as const) assert.equal(taskAction({ ...epic, status }, undefined), null);
+  assert.equal(taskAction(epic, { ...sent, url: undefined }), null);
+  assert.equal(taskAction(epic, sent)?.run, 'open');
   assert.equal(taskAction(toTicketTask(link, undefined, conn), undefined), null);
 });
 
@@ -103,4 +110,12 @@ test('onlyMove は、行き先が1つで、入れる項目が無いときだけ�
   assert.equal(onlyMove([move('2', 'indeterminate'), move('3', 'indeterminate')], 'doing'), null);
   assert.equal(onlyMove([move('2', 'indeterminate', true)], 'doing'), null);
   assert.deepEqual(move('2', 'done', true).needs, ['解決状況']);
+});
+
+test('toTicketTask は、階層と親のチケットを付ける', () => {
+  assert.deepEqual([{ hierarchyLevel: 1 }, { hierarchyLevel: 2 }, { hierarchyLevel: 0 }, { hierarchyLevel: -1, subtask: true }, { subtask: true }, undefined].map(levelOf), ['epic', 'epic', 'task', 'subtask', 'subtask', 'task']);
+  const parent = { key: 'ABC-1', fields: { summary: '新しい画面', issuetype: { hierarchyLevel: 1 }, status: { statusCategory: { key: 'indeterminate' } } } };
+  assert.deepEqual(toTicketTask(link, issue({ parent }), conn).ticket?.parent, { key: 'ABC-1', title: '新しい画面', url: 'https://acme.atlassian.net/browse/ABC-1', level: 'epic', status: 'doing' });
+  assert.equal(toTicketTask(link, issue(), conn).ticket?.parent, null);
+  assert.ok(['issuetype', 'parent'].every((f) => ticketFields(conn).includes(f)));
 });

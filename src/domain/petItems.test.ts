@@ -23,3 +23,9 @@ test('petItems は、開くものが無い未紐づけのセッションも url 
   const { url: _url, claudeCodeConnected: _c, ...lone } = code('lone', 'idle');
   assert.deepEqual(petItems([lone], {}).map((i) => [i.emoji, i.url]), [['❗', null]]);
 });
+
+test('petItems は、エピックの担当が未紐づけでも ❗ を出さず、承認待ちなどは出す', () => {
+  const { url: _url, claudeCodeConnected: _c, ...lone } = code('lone', 'idle');
+  const items = petItems([lone, code('ask', 'awaiting_input')], {}, new Set(['lone', 'ask']));
+  assert.deepEqual(items.map((i) => [i.sessionId, i.emoji]), [['ask', '❓']]);
+});

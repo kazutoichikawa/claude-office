@@ -164,7 +164,7 @@ test('createTask は、参照資料を続けて送り、送れなかったもの
 test('チケットは、タスクと混ぜて持ち、変更・削除は Jira の口に送る', async () => {
   const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], stepsState: 'ready', kind: 'build' } satisfies Partial<Task>;
   const task: Task = { ...base, id: 't1', title: 'タスク', status: 'todo', sessionId: null };
-  const ticket: Task = { ...base, id: 'k1', title: 'チケット', status: 'doing', sessionId: 'a', ticket: { key: 'ABC-1', url: 'https://x.atlassian.net/browse/ABC-1', statusName: '進行中', loaded: true, hasStartDate: true } };
+  const ticket: Task = { ...base, id: 'k1', title: 'チケット', status: 'doing', sessionId: 'a', ticket: { key: 'ABC-1', url: 'https://x.atlassian.net/browse/ABC-1', statusName: '進行中', loaded: true, hasStartDate: true, level: 'task', parent: null } };
   const sync = { configured: true, syncedAt: 1, error: null };
   const sent: string[] = [];
   let down = false;

@@ -112,6 +112,25 @@ export function crewOf(tasks: Task[] | null): Map<string, Task> {
   return crew;
 }
 
+/** 工場にいる Claude。session が無いのは、担当のセッションがまだ無い Jira のチケット */
+export interface CrewTask {
+  task: Task;
+  session?: Session;
+}
+
+/** 工場に出す Claude：完了していないタスクの担当と、担当がまだいない Jira のチケット（チケットは、セッションの有無に関わらず出す） */
+export function factoryCrew(tasks: Task[] | null, sessions: Session[]): CrewTask[] {
+  const crew = crewOf(tasks);
+  const known = new Set(sessions.map((s) => s.id));
+  return [
+    ...sessions.flatMap((session) => {
+      const task = crew.get(session.id);
+      return task ? [{ task, session }] : [];
+    }),
+    ...(tasks ?? []).filter((t) => t.ticket && t.status !== 'done' && !(t.sessionId && known.has(t.sessionId))).map((task) => ({ task })),
+  ];
+}
+
 /** タスクのための Claude（タスクに紐づいた、部署の無いもの）。工場にいるので、オフィスには出さない。部署に入れたものは、部署に出す */
 export function taskOnlyIds(tasks: Task[] | null, sessions: Session[]): Set<string> {
   const linked = new Set((tasks ?? []).flatMap((t) => t.sessionId ?? []));
@@ -128,10 +147,10 @@ export interface TaskAction {
 const MAKE_STEPS: TaskAction = { label: '手順を作成', run: 'start', job: 'steps' };
 const START_WORK: TaskAction = { label: '作業開始', run: 'start', job: 'work' };
 
-/** チケット（Jira）のボタン。手順の保存先が無いので「手順を作成」は無く、作業開始 → 作業確認。中身を取得できていなければ始められない */
+/** チケット（Jira）のボタン。手順の保存先が無いので「手順を作成」は無く、作業開始 → 作業確認。中身を取得できていないものと、タスクのまとめのエピックは始められない（始まったセッションがあれば、開ける） */
 function ticketAction(task: Task, session: Session | undefined): TaskAction | null {
   const open: TaskAction = { label: '作業確認', run: 'open', job: 'work' };
-  if (!task.ticket?.loaded) return session && !isUnsent(session) ? open : null;
+  if (!task.ticket?.loaded || task.ticket.level === 'epic') return session && !isUnsent(session) ? open : null;
   if (task.status === 'todo' || !session) return START_WORK;
   return isUnsent(session) ? { ...open, run: 'start' } : open;
 }

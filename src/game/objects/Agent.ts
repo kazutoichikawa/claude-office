@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { botTexKey, flushed, type Outfit } from '@/game/world/sprites';
 import type { Point } from '@/domain/hallWalk';
 import type { Due } from '@/domain/taskPlan';
-import { stamp, type JobKind } from '@/game/world/factoryLayout';
+import { pastime, stamp, type Place } from '@/game/world/factoryLayout';
 import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/world/officeLayout';
 
 /**
@@ -34,7 +34,7 @@ export type Route = (from: Point) => Point[];
 
 /** 工場の持ち場での仕事。(x, y) は立ち位置、busy は Claude がいま処理中か */
 export interface Job {
-  kind: JobKind;
+  kind: Place;
   x: number;
   y: number;
   busy: boolean;
@@ -42,7 +42,7 @@ export interface Job {
   due: Due | null;
 }
 /** 持ち場で行ったり来たりする幅（TODO は台車を押す、レビュー中は製品の両側から見る） */
-const PACE: Partial<Record<JobKind, number>> = { todo: 13, review: 14 };
+const PACE: Partial<Record<Place, number>> = { todo: 13, review: 14 };
 /** 出荷口の手前でお金を受け取っている長さ（ミリ秒）と、立つところの出荷口からの距離 */
 const PAY_MS = 1_900;
 const PAY_AT = 14;
@@ -196,6 +196,11 @@ export class Agent {
   /** 工場の持ち場に着いて、仕事をしている */
   get working(): boolean {
     return !!this.job && !this.target && !this.held && this.pose === 'still';
+  }
+
+  /** 休憩スペースの席に着いて、見守っている（❗ が出ていても、くつろいだまま） */
+  get watching(): boolean {
+    return this.job?.kind === 'lounge' && !this.target && !this.held && !this.leaving && (this.pose === 'still' || this.pose === 'hop');
   }
 
   /** 工場の持ち場を決める（期日を過ぎた仕事なら、赤いテクスチャはシーンが用意しておく）。離れていれば急いで行く。at があれば、そこから始める */
@@ -353,6 +358,11 @@ export class Agent {
         step = Math.floor(now / (hurry ? 90 : 170)) % 2;
         lift = step;
       }
+    } else if (this.watching) {
+      this.body.setFlipX(false); // テーブルも工場も右にある
+      const fun = pastime(now, this.seat);
+      if (fun === 'game') lift = now % 1_300 < 420 ? Math.floor(now / 105) % 2 : 0; // 夢中で体が動く
+      else if (fun === 'watch') lift = now % 1_600 < 180 ? -1 : 0; // 工場を見てうなずく
     } else if (this.leaving) lift = Math.round(Math.abs(Math.sin(now / 130)) * 4); // うれしくて跳ねる
     else if (this.job && this.pose === 'still') {
       const { kind, x } = this.job;

@@ -1,9 +1,11 @@
 import { M, type WorldLayout } from '@/game/world/officeLayout';
 import { FACTORY_ID } from '@/game/world/factoryLayout';
-import { FactoryFloor } from '@/game/world/FactoryFloor';
+import { FactoryFloor, type FamilyLink } from '@/game/world/FactoryFloor';
 import { DepartmentRoom } from '@/game/world/DepartmentRoom';
 import { fillRect, glow, hex, type G } from '@/game/world/paint';
 import type { Agent } from '@/game/objects/Agent';
+
+export type { FamilyLink };
 
 /** フローの矢印（Claude から Claude へ）。active=矢印の先が実行中 */
 export interface FlowLink {
@@ -30,20 +32,20 @@ export class Floor {
   /** 部署の増減でオフィスの形が変わったときに、部屋を並べ直す */
   setWorld(world: WorldLayout): void {
     this.world = world;
-    this.factory = world.stations ? new FactoryFloor(this.g, world.stations) : null;
+    this.factory = world.stations ? new FactoryFloor(this.g, world.stations, world.lounge) : null;
     this.rooms = world.zones.map((z) => new DepartmentRoom(this.g, z));
   }
 
-  draw(agentsOf: (zoneId: string) => Agent[], now: number, links: FlowLink[] = [], agent?: (id: string) => Agent | undefined): void {
+  draw(agentsOf: (zoneId: string) => Agent[], now: number, links: { flow: FlowLink[]; family: FamilyLink[] }, agent: (id: string) => Agent | undefined): void {
     this.g.clear();
     this.drawGround();
-    this.factory?.draw(agentsOf(FACTORY_ID), now, this.dropZone);
+    this.factory?.draw(agentsOf(FACTORY_ID), now, this.dropZone, links.family, agent);
     if (this.factory) return;
     for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
     for (const room of this.rooms) room.drawHighlights(agentsOf(room.zoneId), now);
     this.drawDropZone();
-    if (agent) for (const l of links) this.drawLink(l, agent, now);
+    for (const l of links.flow) this.drawLink(l, agent, now);
   }
 
   private drawDropZone(): void {

@@ -159,4 +159,18 @@ export interface TicketInfo {
   loaded: boolean;
   /** 開始日の項目があるか（無ければ、変えられるのは期限だけ） */
   hasStartDate: boolean;
+  level: TicketLevel;
+  /** 親のチケット（サブタスクなら親のタスク、タスクならエピック）。無ければ null */
+  parent: TicketParent | null;
+}
+
+/** チケットの階層：epic の下に task、その下に subtask */
+export type TicketLevel = 'epic' | 'task' | 'subtask';
+
+export interface TicketParent {
+  key: string;
+  status: TaskStatus;
+  title: string;
+  url: string;
+  level: TicketLevel;
 }

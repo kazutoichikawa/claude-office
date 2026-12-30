@@ -1,5 +1,5 @@
 import type { Check } from '@/domain/rules';
-import type { NewSessionKind, Task, TaskInput, TaskKind, TaskStatus } from '@/domain/types';
+import type { NewSessionKind, Task, TaskInput, TaskKind, TaskStatus, TicketParent } from '@/domain/types';
 
 /** タスクのステータス（進む順）。画面・API・DB で共通 */
 export const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done'];
@@ -136,4 +136,110 @@ export function validateTaskInput(raw: unknown, partial: boolean): Check<Partial
     out.sessionId = id;
   }
   return { ok: true, value: out };
+}
+
+/** 一覧の1行。parent は、並べる中に無い親（ほかの人の担当・完了・隠している）の見出し */
+export type BoardRow = { depth: number } & ({ task: Task; parent?: undefined } | { parent: TicketParent; task?: undefined });
+
+/**
+ * 一覧に並べる順。チケット（Jira）を上に、このアプリのタスクは下に、それぞれ始まりの早い順（日程なしは最後）。
+ * チケットは親子にする：エピック → タスク → サブタスク。親が shown に無ければ、見出しだけを出す（all は、隠している親のさらに親を知るため）。
+ * 日程の無い親は、子のいちばん早い始まりで並べる
+ */
+export function boardRows(shown: Task[], all: Task[] = shown): BoardRow[] {
+  type Node = { row: { task: Task } | { parent: TicketParent }; up: TicketParent | null; children: Node[] };
+  const nodes = new Map<string, Node>();
+  for (const t of shown) if (t.ticket) nodes.set(t.ticket.key, { row: { task: t }, up: t.ticket.parent, children: [] });
+  const hidden = new Map(all.flatMap((t) => (t.ticket ? [[t.ticket.key, t.ticket] as const] : [])));
+  // 足した見出しの親も、同じ繰り返しの中でたどる（Map は、回っている途中に足したものも回る）
+  const roots: Node[] = [];
+  for (const node of nodes.values()) {
+    if (!node.up) {
+      roots.push(node);
+      continue;
+    }
+    let above = nodes.get(node.up.key);
+    if (!above) {
+      above = { row: { parent: node.up }, up: hidden.get(node.up.key)?.parent ?? null, children: [] };
+      nodes.set(node.up.key, above);
+    }
+    above.children.push(node);
+  }
+
+  const NEVER = Number.MAX_SAFE_INTEGER;
+  const startOf = (t: Task) => spanOf(t)?.start ?? NEVER;
+  const rows: BoardRow[] = [];
+  const seen = new Set<Node>();
+  /** 枝を、始まりと行の並びにする。親子が輪になっていても、同じものは2度出さない */
+  const branch = (node: Node, depth: number): { start: number; rows: BoardRow[] } => {
+    seen.add(node);
+    const under = node.children.filter((n) => !seen.has(n)).map((n) => branch(n, depth + 1)).sort((a, b) => a.start - b.start);
+    const own = 'task' in node.row ? startOf(node.row.task) : NEVER;
+    return { start: own === NEVER ? (under[0]?.start ?? NEVER) : own, rows: [{ ...node.row, depth }, ...under.flatMap((b) => b.rows)] };
+  };
+  const branches = roots.map((n) => branch(n, 0));
+  for (const n of nodes.values()) if (!seen.has(n)) branches.push(branch(n, 0));
+  for (const b of branches.sort((a, b) => a.start - b.start)) rows.push(...b.rows);
+  const local = shown.filter((t) => !t.ticket).sort((a, b) => startOf(a) - startOf(b));
+  return [...rows, ...local.map((task) => ({ task, depth: 0 }))];
+}
+
+/** 一覧のまとまり。epic は左の欄に出すエピック、none はエピックの無いチケット、local はこのアプリのタスク */
+export interface BoardGroup {
+  key: string;
+  epic: BoardRow | null;
+  label: string;
+  /** 中に並べる行。depth は、エピックの直下が 0 */
+  rows: BoardRow[];
+}
+
+/** 一覧を、エピックごと → エピックの無いチケット → このアプリのタスク、の順にまとめる。中の並びは boardRows のまま */
+export function boardGroups(rows: BoardRow[]): BoardGroup[] {
+  const epics: BoardGroup[] = [];
+  const none: BoardGroup = { key: 'none', epic: null, label: 'エピックなし', rows: [] };
+  const local: BoardGroup = { key: 'local', epic: null, label: 'このアプリのタスク', rows: [] };
+  let now = none;
+  for (const r of rows) {
+    const ticket = r.task ? r.task.ticket : r.parent;
+    if (r.depth === 0) {
+      now = !ticket ? local : ticket.level === 'epic' ? { key: ticket.key, epic: r, label: '', rows: [] } : none;
+      if (now.epic) {
+        epics.push(now);
+        continue;
+      }
+    }
+    now.rows.push(now.epic ? { ...r, depth: r.depth - 1 } : r);
+  }
+  return [...epics, ...[none, local].filter((g) => g.rows.length)];
+}
+
+/** 一覧の絞り込みに出す、Jira のステータス。進む順（同じ段なら名前の順）に並べる */
+export interface TicketStatus {
+  name: string;
+  status: TaskStatus;
+  count: number;
+}
+export function ticketStatuses(tasks: Task[]): TicketStatus[] {
+  const found = new Map<string, TicketStatus>();
+  for (const { ticket, status } of tasks) {
+    if (!ticket?.statusName) continue; // まだ Jira から取得できていない
+    const s = found.get(ticket.statusName) ?? { name: ticket.statusName, status, count: 0 };
+    s.count++;
+    found.set(s.name, s);
+  }
+  return [...found.values()].sort((a, b) => TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status) || a.name.localeCompare(b.name, 'ja'));
+}
+
+/** 一覧に出すタスク（完了は出さない）。names は、隠す Jira のステータスの名前。エピックは、中に出すものがあれば、隠すステータスでも見出しとして残す */
+export function shownTasks(tasks: Task[], names: string[]): Task[] {
+  const shown = new Set(tasks.filter((t) => t.status !== 'done' && !(t.ticket && names.includes(t.ticket.statusName))));
+  const byKey = new Map(tasks.flatMap((t) => (t.ticket ? [[t.ticket.key, t] as const] : [])));
+  for (const t of [...shown]) {
+    const seen = new Set<Task>();
+    for (let up = byKey.get(t.ticket?.parent?.key ?? ''); up && !seen.has(up); up = byKey.get(up.ticket?.parent?.key ?? '')) {
+      seen.add(up);
+      if (up.ticket?.level === 'epic') shown.add(up);
+    }
+  }
+  return tasks.filter((t) => shown.has(t));
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findLinkToken } from '@/domain/sessionState';
-import { crewOf, otherAction, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
+import { crewOf, factoryCrew, otherAction, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
 import type { Session, Task } from '@/domain/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
@@ -32,6 +32,17 @@ test('crewOf は、いちばん進んでいる未完了のタスクで持ち場�
   const crew = crewOf([task({ sessionId: 'a', status: 'doing' }), task({ sessionId: 'a' }), task({ sessionId: 'b', status: 'done' }), task()]);
   assert.deepEqual([...crew].map(([id, t]) => [id, t.status]), [['a', 'doing']]);
   assert.equal(crewOf(null).size, 0);
+});
+
+test('factoryCrew は、担当のいるタスクと、担当がまだいないチケットを出す', () => {
+  const ticket = { key: 'ABC-1' } as Task['ticket'];
+  const tasks = [
+    task({ id: 'local' }), task({ id: 'mine', sessionId: 'a' }), task({ id: 'j-new', ticket }), task({ id: 'j-on', ticket, sessionId: 'b' }),
+    task({ id: 'j-lost', ticket, sessionId: 'gone' }), task({ id: 'j-done', ticket, status: 'done' }),
+  ];
+  const crew = factoryCrew(tasks, [session('b', null), session('a', null), session('x', null)]);
+  assert.deepEqual(crew.map((c) => [c.task.id, c.session?.id]), [['j-on', 'b'], ['mine', 'a'], ['j-new', undefined], ['j-lost', undefined]]);
+  assert.deepEqual(factoryCrew(null, []), []);
 });
 
 test('taskOnlyIds は、タスクに紐づいた、部署の無い Claude だけ（完了していてもいなくても）', () => {

@@ -1,6 +1,6 @@
 import { dayInfo, isDate, spanLabel, spanOf, TASK_KINDS } from '@/domain/taskPlan';
 import type { Check } from '@/domain/rules';
-import type { Task, TaskKind, TaskStatus } from '@/domain/types';
+import type { Task, TaskKind, TaskStatus, TicketLevel } from '@/domain/types';
 
 /**
  * 外部のチケット（Jira Cloud）。中身は DB に持たず、取得したものをタスクと同じ形（Task の ticket 付き）にして画面に出す。
@@ -51,6 +51,9 @@ export interface TicketList { tickets: Task[]; sync: TicketSync }
 /** ステータスの選択肢。needs は、Jira の画面で入れないといけない項目（あれば、このアプリからは選べない） */
 export interface TicketMove { id: string; name: string; to: TaskStatus; toName: string; needs: string[] }
 
+/** チケットの種類。hierarchyLevel は、エピックが 1（その上もありうる）、ふつうのチケットが 0、サブタスクが -1 */
+interface JiraIssueType { hierarchyLevel?: number; subtask?: boolean }
+
 /** Jira のチケット（使う項目だけ） */
 export interface JiraIssue {
   id: string;
@@ -61,6 +64,8 @@ export interface JiraIssue {
     assignee?: { accountId?: string } | null;
     project?: { id?: string };
     duedate?: string | null;
+    issuetype?: JiraIssueType;
+    parent?: { key?: string; fields?: { summary?: string; issuetype?: JiraIssueType; status?: { statusCategory?: { key?: string } } } } | null;
     description?: unknown;
     attachment?: { filename?: string }[];
     [field: string]: unknown;
@@ -81,7 +86,7 @@ export function ticketJql(c: Pick<TicketConnection, 'spaceId' | 'accountId'>): s
 
 /** 取得する項目 */
 export const ticketFields = (c: Pick<TicketConnection, 'startDateFieldId'>): string[] => [
-  'summary', 'status', 'assignee', 'project', 'duedate', ...(c.startDateFieldId ? [c.startDateFieldId] : []),
+  'summary', 'status', 'assignee', 'project', 'duedate', 'issuetype', 'parent', ...(c.startDateFieldId ? [c.startDateFieldId] : []),
 ];
 
 /** いまも画面に出すチケットか（完了・担当の変更・別のスペースへの移動で false） */
@@ -89,6 +94,11 @@ export const inScope = (i: JiraIssue, c: Pick<TicketConnection, 'spaceId' | 'acc
   i.fields.project?.id === c.spaceId && i.fields.assignee?.accountId === c.accountId && i.fields.status?.statusCategory?.key !== 'done';
 
 export const ticketUrl = (siteUrl: string, key: string): string => `${siteUrl}/browse/${encodeURIComponent(key)}`;
+
+export function levelOf(type: JiraIssueType | undefined): TicketLevel {
+  const level = type?.hierarchyLevel ?? 0;
+  return level > 0 ? 'epic' : level < 0 || type?.subtask ? 'subtask' : 'task';
+}
 
 /** チケット → 画面のタスク。issue が無い（まだ取得できていない）ときは、キーだけを出す */
 export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: Pick<TicketConnection, 'siteUrl' | 'startDateFieldId'>): Task {
@@ -98,6 +108,7 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
   // 期限だけなら1日のバー。期限が無ければ、開始日があっても日程なし（開始日を期限と取り違えないように）
   const start = due && isDate(from) && from <= due ? from : due;
   const url = ticketUrl(c.siteUrl, key);
+  const parent = issue?.fields.parent;
   return {
     id: link.id,
     title: issue?.fields.summary?.trim() || key,
@@ -112,7 +123,17 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
     files: [],
     stepsState: 'ready',
     sessionId: link.sessionId,
-    ticket: { key, url, statusName: issue?.fields.status?.name ?? '未取得', loaded: !!issue, hasStartDate: !!c.startDateFieldId },
+    ticket: {
+      key,
+      url,
+      statusName: issue?.fields.status?.name ?? '未取得',
+      loaded: !!issue,
+      hasStartDate: !!c.startDateFieldId,
+      level: levelOf(issue?.fields.issuetype),
+      parent: parent?.key
+        ? { key: parent.key, title: parent.fields?.summary?.trim() || parent.key, url: ticketUrl(c.siteUrl, parent.key), level: levelOf(parent.fields?.issuetype), status: statusOfCategory(parent.fields?.status?.statusCategory?.key) }
+        : null,
+    },
   };
 }
 

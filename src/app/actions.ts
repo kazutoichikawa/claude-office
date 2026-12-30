@@ -7,10 +7,11 @@ import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { checkTaskFile } from '@/domain/taskFiles';
-import { crewOf, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
+import { crewOf, factoryCrew, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
-import { agentIdOf } from '@/app/ids';
+import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
+import { ticketFamily } from '@/domain/ticketFamily';
 
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -474,8 +475,9 @@ export function makeActions(
       }
     },
     moveOnFactory: async (agentId, status) => {
-      const session = sessionOfAgent(agentId);
-      const task = session && crewOf(getState().tasks).get(session.id);
+      const { tasks, sessions } = getState();
+      const task = factoryCrew(tasks, sessions).find((c) => crewIdOf(c) === agentId)?.task;
+      if (!task && ticketFamily(tasks).parents.some((p) => parentIdOf(p) === agentId)) return { ok: false, error: '自分の担当ではないチケットなので、Jira で変えてください' };
       if (!task) return { ok: false, error: 'この Claude のタスクが見つかりません' };
       if (task.ticket) {
         // Jira のステータスはスペースごとに違うので、選んでもらう

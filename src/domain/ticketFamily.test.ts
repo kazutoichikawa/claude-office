@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parentStation, placeOf, ticketFamily } from '@/domain/ticketFamily';
+import type { Task, TicketLevel, TicketParent } from '@/domain/types';
+
+const up = (key: string, level: TicketLevel, status: TicketParent['status'] = 'doing'): TicketParent => ({ key, title: key, url: '', level, status });
+const ticket = (key: string, parent: TicketParent | null, status: Task['status'] = 'todo') => ({ id: key, status, ticket: { key, level: 'task', parent } }) as Task;
+
+test('ticketFamily は、親子を線でつなぎ、いちばん上のチケットごとに色を分ける', () => {
+  const f = ticketFamily([ticket('A-10', null), ticket('A-2', up('A-10', 'epic')), ticket('A-3', up('A-2', 'task')), ticket('A-4', up('A-9', 'epic')), { id: 'local', status: 'todo' } as Task]);
+  assert.deepEqual(f.links, [{ parent: 'A-10', child: 'A-2', root: 'A-10' }, { parent: 'A-2', child: 'A-3', root: 'A-10' }, { parent: 'A-9', child: 'A-4', root: 'A-9' }]);
+  // 一覧に無い親だけを、姿として足す
+  assert.deepEqual(f.parents.map((p) => p.key), ['A-9']);
+  assert.deepEqual([...f.colors.keys()], ['A-9', 'A-10']);
+  assert.notEqual(f.colors.get('A-9'), f.colors.get('A-10'));
+});
+
+test('ticketFamily は、完了したものを除き、親子が輪になっていても止まる', () => {
+  assert.deepEqual(ticketFamily([ticket('A-1', up('A-2', 'epic'), 'done')]).links, []);
+  assert.equal(ticketFamily([ticket('A-1', up('A-2', 'task')), ticket('A-2', up('A-1', 'task'))]).links.length, 2);
+  assert.deepEqual(ticketFamily([ticket('A-1', up('A-1', 'task'))]).links, []);
+  assert.equal(ticketFamily(null).parents.length, 0);
+});
+
+test('parentStation は、完了した親も、子が残っているあいだは持ち場に置く', () => {
+  assert.deepEqual([parentStation(up('A', 'epic', 'todo')), parentStation(up('A', 'epic', 'done'))], ['todo', 'review']);
+});
+
+test('placeOf は、エピックだけを持ち場の横の休憩スペースに置く', () => {
+  assert.deepEqual([placeOf('epic', 'doing'), placeOf('task', 'doing'), placeOf('subtask', 'todo'), placeOf(undefined, 'review')], ['lounge', 'doing', 'todo', 'review']);
+});

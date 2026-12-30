@@ -1,26 +1,37 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { LOBBY_ID, type WorldLayout } from '@/game/world/officeLayout';
 import { FACTORY_ID, type JobKind } from '@/game/world/factoryLayout';
-import { crewOf, taskOnlyIds } from '@/domain/taskWork';
+import { factoryCrew, targetKind, taskOnlyIds, type CrewTask } from '@/domain/taskWork';
 import { Director, type DirectorView } from '@/services/Director';
 import { agentStateOf, sessionKindOf } from '@/domain/sessionState';
-import type { Department, Scenario, Session } from '@/domain/types';
+import type { Department, Scenario, TicketLevel, TicketParent } from '@/domain/types';
 import { bus } from '@/core/EventBus';
 import { useApp, useFloorWorld } from '@/app/AppContext';
-import { agentIdOf } from '@/app/ids';
+import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
+import { parentStation, placeOf, ticketFamily, tierOf } from '@/domain/ticketFamily';
+import { JIRA_BLUE, type Hat } from '@/game/world/sprites';
 import { useToday } from '@/app/useToday';
-import { dueOf } from '@/domain/taskPlan';
+import { boardRows, dueOf } from '@/domain/taskPlan';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
 export type EmoteTarget = Pick<DirectorView, 'emote'>;
+
+/** フロアにいる Claude の受け持ちと居場所。オフィスでは session だけ、工場では task も付く。parent は、一覧に無い（自分の担当でない）親のチケット */
+type Placed = Partial<CrewTask> & { parent?: TicketParent; zoneId: string };
+
+/** Jira の階層のかぶりもの：エピック=王冠、タスク=帽子、サブタスク=なし */
+const HAT: Record<TicketLevel, Hat | undefined> = { epic: 'crown', task: 'hat', subtask: undefined };
+/** 自分の担当でない親の体の色 */
+const NOT_MINE = '#9aa3b8';
 
 /**
  * ストアの変化を Phaser のフロアへ送る（差分だけ）。
  * - departments が変わる → scene.setWorld（新しく増えた部署があれば、その部屋へ視点を動かす）
  * - sessions が増える・減る → scene.addAgent / removeAgent
  * - セッションが変わる → 名前・見た目（種類）・状態（Director）
- * - タスクのタブでは、部屋の代わりに工場。完了していないタスクの担当だけが、ステータスの持ち場にいる
+ * - タスクのタブでは、部屋の代わりに工場。完了していないタスクの担当と Jira のチケットが、ステータスの持ち場にいる
  * - flowEdges・runningSessions → フロアの矢印
  * あわせて、Claude のクリック（bus の agent:click）で Claude のメニューを開く。
  */
@@ -29,18 +40,14 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
   const { departments, sessions, tasks, flowEdges, runningSessions } = state;
   const world = useFloorWorld();
   const today = useToday();
-  const latestTasks = useRef(tasks);
-  latestTasks.current = tasks;
+  const latest = useRef({ tasks, sessions });
+  latest.current = { tasks, sessions };
 
   // フロアは最初の描画のときの部署で作られる（Area）。そこからの差分を送る
   const initialDepartments = useRef(departments).current;
   const sentWorld = useRef<WorldLayout | null>(null);
-  /** sessions と zones は、フロアにいるセッションと、その居場所 */
-  const prev = useRef<{ departments: Department[]; sessions: Map<string, Session>; zones: Map<string, string> }>({
-    departments: initialDepartments,
-    sessions: new Map(),
-    zones: new Map(),
-  });
+  /** here は、フロアにいる Claude（アバターの ID → 受け持ちと居場所） */
+  const prev = useRef<{ departments: Department[]; here: Map<string, Placed> }>({ departments: initialDepartments, here: new Map() });
   const [director, setDirector] = useState<Director | null>(null);
 
   // scene ができたら Director を作り、Claude のクリックを受ける
@@ -48,7 +55,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
   useEffect(() => {
     if (!scene) return;
     // 新しい scene には誰も座っていない：全セッションを着席させ直す
-    prev.current = { departments: initialDepartments, sessions: new Map(), zones: new Map() };
+    prev.current = { departments: initialDepartments, here: new Map() };
     sentWorld.current = null;
     const d = new Director(scene, new Map(scenarios.map((s) => [s.id, s])), {
       emote: (a, e, variant) => emoteTarget.current?.emote(a, e, variant),
@@ -56,8 +63,10 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     });
     setDirector(d);
     // Claude をクリック → 部署では Claude のメニュー、工場ではそのタスク
-    const off = bus.on('agent:click', ({ agentId, sessionId }) => {
-      const task = scene.world.stations && sessionId ? crewOf(latestTasks.current).get(sessionId) : undefined;
+    const off = bus.on('agent:click', ({ agentId }) => {
+      const parent = scene.world.stations && ticketFamily(latest.current.tasks).parents.find((p) => parentIdOf(p) === agentId);
+      if (parent) return void window.open(parent.url, '_blank', 'noopener');
+      const task = scene.world.stations ? factoryCrew(latest.current.tasks, latest.current.sessions).find((c) => crewIdOf(c) === agentId)?.task : undefined;
       dispatch({ type: 'dialog/open', dialog: task ? { kind: 'taskForm', taskId: task.id } : { kind: 'agentMenu', agentId } });
     });
     return () => {
@@ -75,7 +84,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (first) {
       // オフィスと工場は別の場所なので、いる人を入れ直す
       for (const id of [...scene.agents.keys()]) scene.removeAgent(id);
-      prev.current = { ...prev.current, sessions: new Map(), zones: new Map() };
+      prev.current = { ...prev.current, here: new Map() };
     }
     const p = prev.current;
 
@@ -90,55 +99,76 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     }
 
     // セッション → 部署の部屋を歩く Claude（名前と体の色はセッションに保存したもの）。部署が無ければ部屋の外の通路を歩く。
-    // 工場には、完了していないタスクの担当だけ。タスクのための（部署の無い）Claude は、オフィスには出さない
-    const crew = crewOf(tasks);
+    // 工場には、完了していないタスクの担当と、Jira のチケット（担当のセッションがまだ無くても出す）。タスクのための（部署の無い）Claude は、オフィスには出さない
     const taskOnly = taskOnlyIds(tasks, sessions);
-    const here = sessions.filter((s) => (inFactory ? crew.has(s.id) : !taskOnly.has(s.id)));
-    const zoneOf = (s: Session) => (inFactory ? FACTORY_ID : (s.departmentId ?? LOBBY_ID));
-    const next = new Map(here.map((s) => [s.id, s]));
-    const zones = new Map(here.map((s) => [s.id, zoneOf(s)]));
-    const finished = new Set(tasks?.flatMap((t) => (t.status === 'done' && t.sessionId ? [t.sessionId] : [])));
-    for (const id of p.sessions.keys()) {
-      if (next.has(id)) continue;
-      if (inFactory && finished.has(id)) scene.dismiss(agentIdOf(id)); // 出荷口から歩いて出ていく
-      else scene.removeAgent(agentIdOf(id));
+    const family = ticketFamily(inFactory ? tasks : null);
+    const here = new Map<string, Placed>(
+      inFactory
+        ? [
+            ...factoryCrew(tasks, sessions).map((c): [string, Placed] => [crewIdOf(c), { ...c, zoneId: FACTORY_ID }]),
+            ...family.parents.map((parent): [string, Placed] => [parentIdOf(parent), { parent, zoneId: FACTORY_ID }]),
+          ]
+        : sessions.filter((s) => !taskOnly.has(s.id)).map((session) => [agentIdOf(session.id), { session, zoneId: session.departmentId ?? LOBBY_ID }]),
+    );
+    const finished = new Set(tasks?.flatMap((t) => (t.status === 'done' && t.sessionId ? [agentIdOf(t.sessionId)] : [])));
+    /** セッションが始まる（消える）と、同じチケットの Claude が入れ替わる。前の人がいたところから続ける */
+    const handover = new Map<string, Pick<Agent, 'x' | 'y' | 'job'>>();
+    for (const [id, was] of p.here) {
+      if (here.has(id)) continue;
+      const a = scene.agents.get(id);
+      if (a && was.task?.ticket) handover.set(was.task.id, { x: a.x, y: a.y, job: a.job });
+      if (inFactory && finished.has(id)) scene.dismiss(id); // 出荷口から歩いて出ていく
+      else scene.removeAgent(id);
     }
-    const placed = new Set<string>();
-    for (const s of here) {
-      const zoneId = zoneOf(s);
-      const before = p.zones.get(s.id);
-      if (before === zoneId) continue;
-      if (before) scene.removeAgent(agentIdOf(s.id)); // 通路や別の部署から移る
-      placed.add(s.id);
-      const a = scene.addAgent({ id: agentIdOf(s.id), name: s.title, color: s.color, zoneId, sessionId: s.id });
-      if (!a) dispatch({ type: 'toast/show', text: `「${s.title}」は満席のため部署に入れませんでした` });
-    }
-    // Claude の名前・見た目・状態をセッションに合わせる（未紐づけ=❗、あとはフックで届いた状態）
-    for (const s of here) {
-      if (p.sessions.get(s.id) === s) continue;
-      const a = scene.agents.get(agentIdOf(s.id));
+    for (const [id, { session, task, parent, zoneId }] of here) {
+      const before = p.here.get(id)?.zoneId;
+      const placed = before !== zoneId;
+      const name = session?.title ?? task?.title ?? parent?.title ?? '';
+      if (placed) {
+        if (before) scene.removeAgent(id); // 通路や別の部署から移る
+        const added = scene.addAgent({ id, name, color: session?.color ?? (parent ? NOT_MINE : JIRA_BLUE), zoneId, sessionId: session?.id });
+        if (!added) dispatch({ type: 'toast/show', text: `「${name}」は満席のため部署に入れませんでした` });
+        const from = added && task && handover.get(task.id);
+        if (from) Object.assign(added, from);
+      }
+      // 名前・見た目・状態を合わせる（未紐づけ=❗、あとはフックで届いた状態）
+      const a = scene.agents.get(id);
       if (!a) continue;
-      a.name = s.title;
-      scene.setAgentKind(a, sessionKindOf(s)); // Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュール=ロボット
-      director.setState(a, agentStateOf(s), placed.has(s.id));
+      a.name = name;
+      // Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュール=ロボット。セッションがまだ無ければ、種別で始まるはずの種類
+      scene.setAgentKind(a, session ? sessionKindOf(session) : task ? targetKind(task, undefined) : 'none', !!(task?.ticket ?? parent), HAT[(task?.ticket ?? parent)?.level ?? 'subtask']);
+      // 自分の担当でない親は始められず、エピックはセッションが無くてもよいので、❗ で呼ばない
+      const agentState = agentStateOf(session);
+      const calm = !!parent || (task?.ticket?.level === 'epic' && agentState === 'unlinked');
+      director.setState(a, calm ? 'idle' : agentState, placed);
     }
-    if (inFactory)
+    if (inFactory) {
+      // 親子が近くに並ぶよう、一覧と同じ順にする
+      const order = new Map(boardRows((tasks ?? []).filter((t) => t.status !== 'done')).map((r, i) => [r.task?.id ?? r.parent?.key, i]));
+      const at = ({ task, parent }: Placed) => order.get(task?.id ?? parent?.key) ?? 0;
       scene.setCrew(
-        here.flatMap((s) => {
-          const task = crew.get(s.id);
-          return task ? [{ agentId: agentIdOf(s.id), kind: task.status as JobKind, busy: agentStateOf(s) === 'processing', due: dueOf(task, today) }] : [];
+        [...here].sort(([, a], [, b]) => at(a) - at(b)).flatMap(([agentId, { task, parent, session }]) => {
+          if (parent) return [{ agentId, kind: placeOf(parent.level, parentStation(parent)), busy: false, due: null, tier: tierOf(parent.level) }];
+          if (!task) return [];
+          const kind = placeOf(task.ticket?.level, task.status as JobKind);
+          // 見守るエピックは、期日が近くても慌てない（期日は一覧で見る）
+          return [{ agentId, kind, busy: agentStateOf(session) === 'processing', due: kind === 'lounge' ? null : dueOf(task, today), tier: tierOf(task.ticket?.level) }];
         }),
         !first,
       );
+      const idOf = new Map(family.parents.map((p) => [p.key, parentIdOf(p)]));
+      for (const t of tasks ?? []) if (t.ticket) idOf.set(t.ticket.key, crewIdOf({ task: t, session: sessions.find((s) => s.id === t.sessionId) }));
+      scene.setFamilyLinks(family.links.map((l) => ({ parent: idOf.get(l.parent) ?? '', child: idOf.get(l.child) ?? '', color: family.colors.get(l.root) ?? '#ffffff' })));
+    }
 
     // 部署に入れた Claude が見えるところへ（ドラッグで入れたときは、もう見えている）
-    const moved = here.find((s) => {
-      const before = p.sessions.get(s.id);
-      return s.departmentId && before && before.departmentId !== s.departmentId;
-    });
+    const moved = [...here].find(([id, { session }]) => {
+      const before = p.here.get(id)?.session;
+      return session?.departmentId && before && before.departmentId !== session.departmentId;
+    })?.[1].session;
     if (moved?.departmentId && !scene.dropped) scene.scrollToZone(moved.departmentId);
 
-    prev.current = { departments, sessions: next, zones };
+    prev.current = { departments, here };
   }, [scene, director, departments, sessions, tasks, world, today, dispatch]);
 
   // フローの矢印（実行中の工程の矢印は光らせる）
@@ -177,7 +207,7 @@ export interface SeatedAgent {
 }
 
 /**
- * 部署ごとの Claude を座席順に並べたもの（部署のモーダルの一覧用）と、稼働中の Claude の人数。
+ * 部署ごとの Claude を座席順に並べたもの（部署のモーダルの一覧用）と、稼働中の Claude の人数（セッションがまだ無いチケットの Claude は数えない）。
  * 座席番号は scene が持つので、着席・退席のたびに読み直す。名前はセッションのものを使う。
  */
 export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeCount: number } {
@@ -188,6 +218,7 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
   return useMemo(() => {
     const byZone: Record<string, SeatedAgent[]> = {};
     if (!scene) return { byZone, activeCount: 0 };
+    const activeCount = [...scene.agents.values()].filter((a) => a.sessionId).length;
     // 工場にいるあいだは、部署の席が無い。一覧（control + ] / [）のために、足した順に並べる
     if (scene.world.stations) {
       const taskOnly = taskOnlyIds(tasks, sessions);
@@ -195,7 +226,7 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
         const zoneId = s.departmentId ?? LOBBY_ID;
         if (!taskOnly.has(s.id)) byZone[zoneId] = [...(byZone[zoneId] ?? []), { id: agentIdOf(s.id), name: s.title, sessionId: s.id }];
       }
-      return { byZone, activeCount: scene.agents.size };
+      return { byZone, activeCount };
     }
     const titles = new Map(sessions.map((s) => [s.id, s.title]));
     const agents = [...scene.agents.values()].sort((a, b) => a.seat - b.seat);
@@ -208,7 +239,7 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
         ...(a.sessionId ? { sessionId: a.sessionId } : {}),
       });
     }
-    return { byZone, activeCount: scene.agents.size };
+    return { byZone, activeCount };
     // version は scene.agents が変わったことの合図
   }, [scene, version, sessions, tasks]);
 }
