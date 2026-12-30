@@ -2,11 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif}
 .app{max-width:1330px;margin:0 auto;padding:12px 12px 20px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
-.space{display:flex;align-items:center;gap:10px}
-.logo{width:34px;height:34px;border-radius:9px;background:var(--acc);display:grid;place-items:center;font-size:18px}
-.space b{display:block;font-size:15px;line-height:1.2}
-.space small{color:var(--sub);font-size:12px}
+.top{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-bottom:10px}
 .online{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .main{display:grid;--slw:198px;grid-template-columns:minmax(0,1fr) 12px clamp(120px,var(--slw),max(120px,100% - 252px));align-items:start}
@@ -82,11 +78,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zcount{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
 .zgrip{flex:none;align-self:center;border:0;background:transparent;color:var(--sub);cursor:grab;font:inherit;font-size:14px;line-height:1;padding:3px 4px;margin-left:-6px;border-radius:5px}
 .zgrip:hover{color:var(--ink);background:var(--panel2)}
-.zc[data-drop]{outline:3px solid #ffe14a;outline-offset:-1px}
 .zgrip:active{cursor:grabbing}
 .zc.dragging{opacity:.45}
 .zc.drop-before{box-shadow:-4px 0 0 -1px var(--acc)}
 .zc.drop-after{box-shadow:4px 0 0 -1px var(--acc)}
+.zc[data-drop]{outline:3px solid #ffe14a;outline-offset:-1px}
 .zones.busy .zgrip{cursor:progress;opacity:.5}
 .zdel{flex:none;align-self:flex-start;border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:16px;line-height:1;padding:2px 6px;margin:-2px -6px 0 0;border-radius:6px}
 .zdel:hover{color:#ff9a8a;background:var(--panel2)}
