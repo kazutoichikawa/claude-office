@@ -11,6 +11,7 @@ let webPort = 5273
 let pageURL = URL(string: "http://localhost:\(webPort)/")!
 let healthURL = URL(string: "http://localhost:\(webPort)/api/health")!
 let apiURL = URL(string: "http://localhost:8787/api/health")!
+let attentionURL = URL(string: "http://localhost:8787/api/attention")!
 let pinnedKey = "alwaysOnTop"
 
 /// 手前に出したまま別のアプリを使うので、アプリが裏にあるときの最初のクリックもそのまま画面に届ける
@@ -133,6 +134,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         pet.show()
         HotKey.register { [weak self] in self?.toggleOffice() }
         connect()
+        watchAttention()
+    }
+
+    /// 対応待ちの Claude がいるかを数秒ごとに確かめ、Claude くんの吹き出しに出す（オフィスが閉じているあいだだけ見える）
+    private func watchAttention() {
+        struct Reply: Decodable { let attention: Attention? }
+        Task {
+            while !Task.isCancelled {
+                let res = await DevServers.get(attentionURL)
+                pet.attention = res?.status == 200 ? (try? JSONDecoder().decode(Reply.self, from: Data(res!.body.utf8)))?.attention : nil
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) { servers.stop() }

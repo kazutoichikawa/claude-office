@@ -95,6 +95,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未紐づけとして足す。`{ added, listRead }` を返す |
+| GET | `/api/attention` | 利用者の対応を待っている Claude のうち、いちばん急ぐ状態と人数（Claude くんの吹き出し用） |
 | PUT | `/api/sessions/:id/department` | 未紐づけのセッションを部署に入れる `{ departmentId }`。満席・すでに部署にいるなら 409 |
 | PUT | `/api/sessions/:id/claude-code` | Claude Code のセッションと連携 `{ claudeCodeSessionId }`。`null` で解除。別の Claude と連携済みなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
@@ -143,6 +144,8 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | --- | --- | --- |
 | 承認待ち・回答待ち | 🙋・❓ | その Code セッションを開く。Desktop のセッションなら `claude://code/continue?session=local_…`、ターミナルのセッションなら `claude://resume?session=<ID>` |
 | セッション未紐づけ | ❗（赤） | Claude のメニュー（紐づけ）を開く |
+
+Mac アプリでオフィスを閉じているあいだは、対応待ちの Claude が1人でもいれば、画面の下を歩く Claude くんが同じ絵文字の吹き出しを出す（急ぐ順に 🙋・❓・❗ の1つ。3秒ごとに確かめる）。
 
 吹き出しが無いときにセッションを開くには、Claude を押して「作業を確認する」か、右の連携セッションの一覧から選ぶ。
 

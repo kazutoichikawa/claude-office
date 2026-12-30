@@ -3,8 +3,18 @@ import AppKit
 
 private let dot: CGFloat = 4 // ドット絵の1マス（pt）
 private let hopRoom: CGFloat = 16 // 跳ねるための頭の上の余白
+private let bubbleRoom: CGFloat = 34 // 頭の上の吹き出しのための余白
+private let topRoom = bubbleRoom + hopRoom
 private let sideRoom: CGFloat = 4 * dot // 横に浮かぶハートのための左右の余白
 private let walkSpeed: CGFloat = 36 // 1秒に進む量（pt）
+
+/// 利用者の対応を待っている Claude（GET /api/attention）
+struct Attention: Decodable, Equatable {
+    let state: String
+    let emoji: String
+    let label: String
+    let count: Int
+}
 
 @MainActor
 private final class PetView: NSView {
@@ -16,6 +26,9 @@ private final class PetView: NSView {
         var heart: CGFloat?
         var facingLeft = false
         var lift: CGFloat = 0
+        var attention: Attention?
+        /// 吹き出しが上下に揺れる量
+        var bubbleLift: CGFloat = 0
     }
 
     var look = Look() { didSet { if look != oldValue { needsDisplay = true } } }
@@ -38,17 +51,38 @@ private final class PetView: NSView {
             }
         }
         let face = look.smiling ? Sprite.smile : look.blinking ? Sprite.blink : Sprite.eyes
-        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: sideRoom, top: (hopRoom - look.lift).rounded(), dot: dot)
+        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: sideRoom, top: (topRoom - look.lift).rounded(), dot: dot)
         if let t = look.heart {
             // 顔の横から頭の上まで浮かび、終わりのほうで消えていく
             let left = sideRoom + CGFloat(Sprite.width) * dot
-            paint(Sprite.heart, left: left, top: ((hopRoom + 3 * dot) * (1 - t)).rounded(), dot: 3, alpha: min(1, (1 - t) * 2.5))
+            paint(Sprite.heart, left: left, top: (bubbleRoom + (hopRoom + 3 * dot) * (1 - t)).rounded(), dot: 3, alpha: min(1, (1 - t) * 2.5))
         }
+        if let a = look.attention { drawBubble(a) }
+    }
+
+    /// 頭の上の吹き出し。オフィスの Claude と同じ絵文字を出す
+    private func drawBubble(_ a: Attention) {
+        let size = NSSize(width: 30, height: 26)
+        let box = NSRect(x: (bounds.width - size.width) / 2, y: (topRoom - size.height - 8 - look.bubbleLift - look.lift).rounded(), width: size.width, height: size.height)
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
+        let tail = NSBezierPath()
+        tail.move(to: NSPoint(x: box.midX - 6, y: box.maxY - 1))
+        tail.line(to: NSPoint(x: box.midX, y: box.maxY + 6))
+        tail.line(to: NSPoint(x: box.midX + 6, y: box.maxY - 1))
+        tail.close()
+        tail.fill()
+        let text = NSAttributedString(string: a.emoji, attributes: [.font: NSFont.systemFont(ofSize: 16)])
+        let t = text.size()
+        text.draw(at: NSPoint(x: box.midX - t.width / 2, y: box.midY - t.height / 2))
     }
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { "Claudeくん（オフィスを開く）" }
+    override func accessibilityLabel() -> String? {
+        guard let a = look.attention else { return "Claudeくん（オフィスを開く）" }
+        return "Claudeくん（\(a.label)など、対応待ちが\(a.count)件。オフィスを開く）"
+    }
     override func accessibilityPerformPress() -> Bool {
         onClick()
         return true
@@ -71,15 +105,22 @@ final class Pet {
     /// マウスが乗り始めた時刻（乗っていなければ nil）
     private var hoverStart: Date?
 
+    /// 対応待ちの Claude がいれば、頭の上に吹き出しを出す。新しく出たときは跳ねて知らせる
+    var attention: Attention? {
+        didSet {
+            if let attention, attention.state != oldValue?.state, panel.isVisible { hop() }
+        }
+    }
+
     /// 体の見えている範囲（オフィスが広がり始める・縮んでいく先）
     var bodyFrame: NSRect {
         var f = panel.frame.insetBy(dx: sideRoom, dy: 0)
-        f.size.height -= hopRoom
+        f.size.height -= topRoom
         return f
     }
 
     init(menu: NSMenu, onClick: @escaping () -> Void) {
-        let size = NSSize(width: CGFloat(Sprite.width) * dot + sideRoom * 2, height: CGFloat(Sprite.rows) * dot + hopRoom)
+        let size = NSSize(width: CGFloat(Sprite.width) * dot + sideRoom * 2, height: CGFloat(Sprite.rows) * dot + topRoom)
         view = PetView(frame: NSRect(origin: .zero, size: size))
         view.onClick = onClick
         view.menu = menu // 右クリック
@@ -169,6 +210,8 @@ final class Pet {
         x = min(max(x, area.minX), max(right, area.minX))
 
         look.facingLeft = direction < 0
+        look.attention = attention
+        if attention != nil { look.bubbleLift = Int(clock / 0.5) % 2 == 0 ? 0 : 2 }
         look.blinking = clock.truncatingRemainder(dividingBy: 3.4) < 0.14
         if let start = hoverStart {
             look.smiling = true

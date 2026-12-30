@@ -56,6 +56,15 @@ export function agentStateOf(
   return session.status in STATE_LOOK ? session.status : 'idle';
 }
 
+/** 利用者の対応を待っている Claude のうち、いちばん急ぐ状態と、待っている人数。無ければ null（画面の下を歩く Claude くんの吹き出し） */
+export function attentionOf(sessions: Parameters<typeof agentStateOf>[0][]): { state: AgentState; emoji: string; label: string; count: number } | null {
+  const states = sessions.map(agentStateOf);
+  const waiting = states.filter((s) => STATE_LOOK[s].emoji !== null);
+  const state = (['awaiting_approval', 'awaiting_input', 'unlinked'] as const).find((s) => waiting.includes(s));
+  if (!state) return null;
+  return { state, emoji: STATE_LOOK[state].emoji ?? '', label: STATE_LOOK[state].label, count: waiting.length };
+}
+
 /** 紐づいているセッションの種類（見た目を変える） */
 export type SessionKind = 'code' | 'chat' | 'cowork' | 'scheduler' | 'none';
 

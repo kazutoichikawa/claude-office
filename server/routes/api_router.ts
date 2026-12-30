@@ -1,4 +1,5 @@
 import { Router } from '@koa/router';
+import { getAttention } from '../api/getAttention';
 import { getHealth } from '../api/getHealth';
 import { listScenarios } from '../api/listScenarios';
 import { listProducts } from '../api/listProducts';
@@ -48,6 +49,7 @@ apiRouter
   .patch('/products/:id/:kind/:rowId', updateLedgerRow)
   .delete('/products/:id/:kind/:rowId', deleteLedgerRow)
   .get('/hooks/recent', listRecentHooks)
+  .get('/attention', getAttention)
   .get('/hooks/candidates', listClaudeCodeCandidates)
 
   .get('/departments', listDepartments)

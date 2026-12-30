@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  attentionOf,
   autoSessionTitle,
   claudeCodeOpenUrl,
   createLinkToken,
@@ -126,4 +127,14 @@ test('autoSessionTitle は Desktop のタイトル、無ければフォルダ名
   const long = autoSessionTitle('あ'.repeat(30), null);
   assert.equal([...long].length, 20);
   assert.ok(long.endsWith('…'));
+});
+
+test('attentionOf は、対応待ちのうちいちばん急ぐ状態と人数を返す', () => {
+  const on = (status: 'idle' | 'processing' | 'awaiting_approval' | 'awaiting_input') => ({ url: 'https://claude.ai/code/x', status, claudeCodeConnected: true });
+  const chat = { url: 'https://claude.ai/chat/x', status: 'idle' as const };
+  assert.equal(attentionOf([]), null);
+  assert.equal(attentionOf([on('idle'), on('processing'), chat]), null);
+  const both = attentionOf([{ status: 'idle' }, on('awaiting_input'), on('awaiting_approval'), chat]);
+  assert.deepEqual([both?.emoji, both?.count], ['🙋', 3]);
+  assert.equal(attentionOf([{ status: 'idle' }])?.emoji, '❗');
 });
