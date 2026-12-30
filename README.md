@@ -4,22 +4,26 @@ Claude の作業をドット絵の「会社」でビジュアライズするア�
 
 ## セットアップ
 
+clone しただけでは動かない。Postgres・`.env`・`npm install` が要る。新しい PC では手順1〜3を済ませれば画面が動き、4〜6 は使う機能に合わせて足す。
+
 ### 1. 必要なもの
 
 | もの | 使いみち |
 | --- | --- |
-| Node.js 22.12 以上 | API と画面（26 で動作確認） |
+| Git・Node.js 22.12 以上 | API と画面（26 で動作確認） |
 | Postgres | データの保存先（`localhost:5432`）。下の例は Docker を使う |
 | Claude Desktop（Mac） | セッションの同期と、セッションを開くとき |
 | Xcode のコマンドラインツール | Mac アプリを作るときだけ（`xcode-select --install`） |
 | Claude Code の CLI | フローを自動で動かすときだけ（ログインしておく） |
+
+Mac を前提にしている。Claude Desktop との同期と Mac アプリは、ほかの OS では使えない。
 
 ### 2. データベースを用意する
 
 Postgres がすでに動いていれば、この手順は飛ばす。`<password>` は好きなものに変える。
 
 ```bash
-docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD='<password>' -v claude-company-db:/var/lib/postgresql postgres:18
+docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD='<password>' -v claude-company-db:/var/lib/postgresql postgres:19
 ```
 
 Mac を再起動したあとなど、止まっているときは `docker start postgres` で動かす。
@@ -27,8 +31,10 @@ Mac を再起動したあとなど、止まっているときは `docker start p
 ### 3. インストールして起動する
 
 ```bash
+git clone https://github.com/kazutoichikawa/claude-company.git
+cd claude-company
 npm install
-cp .env.example .env      # DATABASE_URL の <password> を、手順2のものに書き換える
+cp .env.example .env      # DATABASE_URL の <password> を、手順2のものに書き換える（記号は %40 のように URL 用に置き換える）
 npm run db:setup          # DB claude_company を作成 → マイグレーション適用 → 初期データ投入
 npm run dev               # API (8787) + 画面 (http://localhost:5173)
 ```
@@ -50,10 +56,32 @@ open ~/Applications/Claude\ Office.app
 
 Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない（Postgres は先に動かしておく）。くわしくは「Mac アプリ」。
 
-### 6. スマホで承認する・資料を開く（任意）
+### 6. スマホの承認・Jira・Obsidian（任意）
 
 - フローの承認をスマホで受けるには、`.env` の `NTFY_TOPIC` に推測されにくい名前を書き、スマホの ntfy アプリで同じトピックを購読する。
+- Jira のチケットを出すには、`.env` の `JIRA_API_TOKEN` にトークンを書き、「タスク」タブの ⚙ で設定する。くわしくは「Jira のチケット」。
 - 本棚から資料フォルダを開くには Obsidian を使う。保管庫の名前が「Obsidian Vault」でなければ、`src/domain/rules.ts` の `OBSIDIAN_VAULT` を変える。
+
+### 7. 前の PC のデータを引き継ぐ（任意）
+
+部署・セッション・タスクなどは Postgres にあり、Git には入らない。引き継ぐときは、手順3の `npm run db:setup` の代わりに次を行う。
+
+```bash
+# 前の PC で書き出す
+docker exec postgres pg_dump -U postgres -Fc claude_company > claude_company.dump
+```
+
+```bash
+# 新しい PC で読み込む（claude_company がまだ無い状態で）
+docker exec postgres createdb -U postgres claude_company
+docker exec -i postgres pg_restore -U postgres -d claude_company < claude_company.dump
+npm run db:migrate
+```
+
+- 新しい PC の Postgres は、前の PC と同じか新しい版にする（手順2の `postgres:19` を合わせる。版は `docker exec postgres postgres --version` で分かる）。
+- タスクの参照資料は `~/Library/Application Support/Claude Office/task-files/` にある。フォルダごと同じ場所へ写す。
+- `.env` も Git に入らないので、新しい PC で作り直す。トークンやパスワードはチャットやメールで送らない。
+- この Mac の Claude Code のセッションは、その Mac の中にしか無い。引き継いでも、新しい PC からは続きを開けない。
 
 ## 開発
 
