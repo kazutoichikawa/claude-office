@@ -7,6 +7,12 @@ import type { Task, TaskKind, TaskStatus, TicketLevel } from '@/domain/types';
  * DB にあるのは、チケットの ID・種別・担当の Claude だけ（ticket_links）
  */
 
+/** 持ち場。完了は、Jira の「完了」の分類だけで決まる（完了したチケットは取得しないため） */
+export const TICKET_STAGES = ['todo', 'doing', 'review'] as const satisfies readonly TaskStatus[];
+export type TicketStage = (typeof TICKET_STAGES)[number];
+/** Jira のステータスの ID → 持ち場。自動の対応（分類）から変えたものだけを入れる */
+export type StatusMap = Record<string, TicketStage>;
+
 /** 接続設定（API トークンは含まない） */
 export interface TicketConnection {
   siteUrl: string;
@@ -16,17 +22,28 @@ export interface TicketConnection {
   accountEmail: string;
   accountId: string;
   issueTypeId: string;
+  /** 開始日に使う項目。使わなければ null */
   startDateFieldId: string | null;
+  statusMap: StatusMap;
 }
 
 /** 設定画面で入れる項目。残りは Jira に聞いて決める */
 export type TicketConnectionInput = Pick<TicketConnection, 'siteUrl' | 'spaceKey' | 'accountEmail'>;
 
-/** 接続を確かめた結果 */
-export interface TicketProbe extends Omit<TicketConnection, 'issueTypeId'> {
+/** 設定画面で選ぶ対応 */
+export type TicketMapping = Pick<TicketConnection, 'issueTypeId' | 'startDateFieldId' | 'statusMap'>;
+
+/** スペースで使うステータス。auto は、何も選ばないときの持ち場（完了は変えられない） */
+export interface SpaceStatus { id: string; name: string; auto: TaskStatus }
+
+/** 接続を確かめた結果。startDateFieldId は、名前から見つけた開始日の項目 */
+export interface TicketProbe extends Omit<TicketConnection, 'issueTypeId' | 'statusMap'> {
   accountName: string;
   spaceName: string;
   issueTypes: { id: string; name: string }[];
+  /** 開始日に選べる、日付の項目 */
+  dateFields: { id: string; name: string }[];
+  statuses: SpaceStatus[];
 }
 
 export interface TicketLink {
@@ -54,18 +71,20 @@ export interface TicketMove { id: string; name: string; to: TaskStatus; toName: 
 /** チケットの種類。hierarchyLevel は、エピックが 1（その上もありうる）、ふつうのチケットが 0、サブタスクが -1 */
 interface JiraIssueType { hierarchyLevel?: number; subtask?: boolean }
 
+interface JiraStatus { id?: string; name?: string; statusCategory?: { key?: string } }
+
 /** Jira のチケット（使う項目だけ） */
 export interface JiraIssue {
   id: string;
   key: string;
   fields: {
     summary?: string;
-    status?: { name?: string; statusCategory?: { key?: string } };
+    status?: JiraStatus;
     assignee?: { accountId?: string } | null;
     project?: { id?: string };
     duedate?: string | null;
     issuetype?: JiraIssueType;
-    parent?: { key?: string; fields?: { summary?: string; issuetype?: JiraIssueType; status?: { statusCategory?: { key?: string } } } } | null;
+    parent?: { key?: string; fields?: { summary?: string; issuetype?: JiraIssueType; status?: JiraStatus } } | null;
     description?: unknown;
     attachment?: { filename?: string }[];
     [field: string]: unknown;
@@ -77,6 +96,20 @@ export const TICKET_TITLE_MAX = 255;
 
 /** Jira のステータスの分類（new / indeterminate / done）→ タスクのステータス */
 export const statusOfCategory = (key: string | undefined): TaskStatus => (key === 'done' ? 'done' : key === 'indeterminate' ? 'doing' : 'todo');
+
+/** チケットのステータス → 持ち場。設定で選んだ対応を、分類より優先する */
+export function stageOf(status: JiraStatus | undefined, map: StatusMap): TaskStatus {
+  const auto = statusOfCategory(status?.statusCategory?.key);
+  return auto === 'done' ? auto : (map[status?.id ?? ''] ?? auto);
+}
+
+/** スペースのステータス（チケットの種類ごとに返る）を、重なりを除いて進む順に並べる */
+export function spaceStatuses(types: { statuses?: JiraStatus[] }[]): SpaceStatus[] {
+  const found = new Map<string, SpaceStatus>();
+  for (const s of types.flatMap((t) => t.statuses ?? [])) if (s.id) found.set(s.id, { id: s.id, name: s.name ?? s.id, auto: stageOf(s, {}) });
+  const order: TaskStatus[] = [...TICKET_STAGES, 'done'];
+  return [...found.values()].sort((a, b) => order.indexOf(a.auto) - order.indexOf(b.auto));
+}
 
 /** 自分が担当の、完了していないチケット */
 export function ticketJql(c: Pick<TicketConnection, 'spaceId' | 'accountId'>): string {
@@ -101,7 +134,7 @@ export function levelOf(type: JiraIssueType | undefined): TicketLevel {
 }
 
 /** チケット → 画面のタスク。issue が無い（まだ取得できていない）ときは、キーだけを出す */
-export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: Pick<TicketConnection, 'siteUrl' | 'startDateFieldId'>): Task {
+export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: Pick<TicketConnection, 'siteUrl' | 'startDateFieldId' | 'statusMap'>): Task {
   const key = issue?.key ?? link.issueKey;
   const due = isDate(issue?.fields.duedate) ? issue.fields.duedate : null;
   const from = c.startDateFieldId ? issue?.fields[c.startDateFieldId] : null;
@@ -113,7 +146,7 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
     id: link.id,
     title: issue?.fields.summary?.trim() || key,
     kind: link.kind,
-    status: statusOfCategory(issue?.fields.status?.statusCategory?.key),
+    status: stageOf(issue?.fields.status, c.statusMap),
     startDate: start,
     endDate: due,
     refUrl: url,
@@ -131,7 +164,7 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
       hasStartDate: !!c.startDateFieldId,
       level: levelOf(issue?.fields.issuetype),
       parent: parent?.key
-        ? { key: parent.key, title: parent.fields?.summary?.trim() || parent.key, url: ticketUrl(c.siteUrl, parent.key), level: levelOf(parent.fields?.issuetype), status: statusOfCategory(parent.fields?.status?.statusCategory?.key) }
+        ? { key: parent.key, title: parent.fields?.summary?.trim() || parent.key, url: ticketUrl(c.siteUrl, parent.key), level: levelOf(parent.fields?.issuetype), status: stageOf(parent.fields?.status, c.statusMap) }
         : null,
     },
   };
@@ -181,6 +214,26 @@ export function validateConnectionInput(raw: unknown): Check<TicketConnectionInp
   const accountEmail = text('accountEmail');
   if (!/^[^\s@:]+@[^\s@:]+$/.test(accountEmail)) return bad('Jira にログインするメールアドレスを入れてください');
   return { ok: true, value: { siteUrl: `https://${host}`, spaceKey, accountEmail } };
+}
+
+/** 設定で選んだ対応を、つないだスペースにあるものと照らす。自動の対応と同じものは残さない */
+export function validateMapping(raw: unknown, probe: Pick<TicketProbe, 'issueTypes' | 'dateFields' | 'statuses'>): Check<TicketMapping> {
+  const bad = (error: string) => ({ ok: false as const, error });
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const type = probe.issueTypes.find((t) => t.id === r.issueTypeId);
+  if (!type) return bad('移すときのチケットの種類を選んでください');
+  const start = r.startDateFieldId === null ? null : probe.dateFields.find((f) => f.id === r.startDateFieldId)?.id;
+  if (start === undefined) return bad('開始日の項目を選び直してください');
+  if (typeof r.statusMap !== 'object' || r.statusMap === null || Array.isArray(r.statusMap)) return bad('ステータスの対応を選び直してください');
+  const chosen = new Map(Object.entries(r.statusMap));
+  const statusMap: StatusMap = {};
+  for (const s of probe.statuses) {
+    const stage = chosen.get(s.id);
+    if (stage === undefined || s.auto === 'done') continue;
+    if (!TICKET_STAGES.includes(stage as TicketStage)) return bad(`「${s.name}」の持ち場を選び直してください`);
+    if (stage !== s.auto) statusMap[s.id] = stage as TicketStage;
+  }
+  return { ok: true, value: { issueTypeId: type.id, startDateFieldId: start, statusMap } };
 }
 
 // ---------- 説明文（Atlassian Document Format） ----------
@@ -244,14 +297,14 @@ export function adfText(doc: unknown): string {
 export interface JiraTransition {
   id: string;
   name: string;
-  to?: { name?: string; statusCategory?: { key?: string } };
+  to?: JiraStatus;
   fields?: Record<string, { required?: boolean; hasDefaultValue?: boolean; name?: string }>;
 }
 
-export const toMove = (t: JiraTransition): TicketMove => ({
+export const toMove = (t: JiraTransition, map: StatusMap): TicketMove => ({
   id: t.id,
   name: t.name,
-  to: statusOfCategory(t.to?.statusCategory?.key),
+  to: stageOf(t.to, map),
   toName: t.to?.name ?? t.name,
   needs: Object.entries(t.fields ?? {}).flatMap(([id, f]) => (f.required && !f.hasDefaultValue ? [f.name ?? id] : [])),
 });

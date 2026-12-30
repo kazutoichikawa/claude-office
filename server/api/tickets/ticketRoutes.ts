@@ -4,7 +4,7 @@ import { readJsonBody, sendError } from '@server/lib/http';
 import { deleteIssue, doTransition, editIssue, JiraError, listTransitions } from '@server/lib/jiraClient';
 import { linkOf, ticketOf } from '@server/lib/ticketAccess';
 import { closeLink, forgetIssue, inTurn, refresh, syncTickets, ticketList } from '@server/lib/ticketSync';
-import { toMove, validateTicketPatch } from '@/domain/ticket';
+import { toMove, validateTicketPatch, type TicketConnection } from '@/domain/ticket';
 
 /** GET /api/tickets — 取得済みのチケットと、取得の様子（Jira には問い合わせない） */
 export async function listTickets(ctx: RouterContext): Promise<void> {
@@ -17,7 +17,25 @@ export async function syncNow(ctx: RouterContext): Promise<void> {
   ctx.body = await ticketList();
 }
 
-/** PATCH /api/tickets/:id — 件名・日程（Jira）と種別（紐付け）を、送った項目だけ変える { title?, startDate?, endDate?, kind? } → { ticket } */
+/** Jira のチケットを変える。編集画面に開始日の項目が無いスペースでは、開始日を除いて送り直す（除いたら true） */
+async function editWithoutStart(c: TicketConnection, issueId: string, fields: Record<string, unknown>): Promise<boolean> {
+  try {
+    await editIssue(c, issueId, fields);
+    return false;
+  } catch (e) {
+    const startId = c.startDateFieldId;
+    const onlyStart = startId !== null && e instanceof JiraError && e.jiraStatus === 400 && e.fields.length > 0 && e.fields.every((f) => f === startId);
+    if (!onlyStart || !(startId in fields)) throw e;
+    const { [startId]: _start, ...rest } = fields;
+    await editIssue(c, issueId, rest);
+    return true;
+  }
+}
+
+/**
+ * PATCH /api/tickets/:id — 件名・日程（Jira）と種別（紐付け）を、送った項目だけ変える { title?, startDate?, endDate?, kind? } → { ticket, startSkipped }。
+ * startSkipped=true は、開始日だけ変えられなかった
+ */
 export async function updateTicket(ctx: RouterContext): Promise<void> {
   const check = validateTicketPatch(readJsonBody(ctx));
   if (!check.ok) return sendError(ctx, 400, check.error);
@@ -28,10 +46,11 @@ export async function updateTicket(ctx: RouterContext): Promise<void> {
       ...(title === undefined ? {} : { summary: title }),
       ...(endDate === undefined ? {} : { duedate: endDate, ...(c.startDateFieldId ? { [c.startDateFieldId]: startDate } : {}) }),
     };
-    if (Object.keys(fields).length) await editIssue(c, link.issueId, fields);
+    const skipped = Object.keys(fields).length > 0 && (await editWithoutStart(c, link.issueId, fields));
     if (kind) await repo.updateTicketLink(link.id, { kind });
     if (Object.keys(fields).length) await refresh(link.issueId);
-    ctx.body = { ticket: await ticketOf(link.id) };
+    // 1日だけの日程なら、期限だけでも同じになる
+    ctx.body = { ticket: await ticketOf(link.id), startSkipped: skipped && startDate !== endDate };
   });
 }
 
@@ -58,7 +77,7 @@ export async function deleteTicket(ctx: RouterContext): Promise<void> {
 /** GET /api/tickets/:id/transitions — いま選べるステータス */
 export async function listMoves(ctx: RouterContext): Promise<void> {
   const { c, link } = await linkOf(ctx.params.id);
-  ctx.body = (await listTransitions(c, link.issueId)).map(toMove);
+  ctx.body = (await listTransitions(c, link.issueId)).map((t) => toMove(t, c.statusMap));
 }
 
 /** POST /api/tickets/:id/transitions — ステータスを変える { moveId } → { ticket }。完了すると紐付けが消え、ticket は null */

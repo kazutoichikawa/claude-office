@@ -2,7 +2,7 @@ import type { CompanyDataSource, FlowInfo, TicketConnectionState } from '@/servi
 import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { DepartmentFlow, FlowRun } from '@/domain/flow';
-import type { TicketConnectionInput, TicketList, TicketMove, TicketProbe } from '@/domain/ticket';
+import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe } from '@/domain/ticket';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
@@ -61,7 +61,7 @@ export interface Actions {
   moveTaskToTicket(taskId: string): Promise<Result>;
   getTicketConnection(): Promise<TicketConnectionState>;
   testTicketConnection(input: TicketConnectionInput): Promise<{ ok: true; probe: TicketProbe } | { ok: false; error: string }>;
-  saveTicketConnection(input: TicketConnectionInput & { issueTypeId: string }): Promise<Result>;
+  saveTicketConnection(input: TicketConnectionInput & TicketMapping): Promise<Result>;
   // フロー
   loadFlowEdges(zoneId: string): Promise<void>;
   getFlow(zoneId: string): Promise<FlowInfo>;
@@ -467,7 +467,9 @@ export function makeActions(
       try {
         if (before.ticket) {
           const { title, kind, startDate, endDate } = patch;
-          takeTicket(taskId, (await source.updateTicket(taskId, { title, kind, startDate, endDate })).ticket);
+          const { ticket, startSkipped } = await source.updateTicket(taskId, { title, kind, startDate, endDate });
+          takeTicket(taskId, ticket);
+          if (startSkipped) toast(`${before.ticket.key} は期限だけを変えました。このスペースでは開始日を変えられません（⚙ で項目を選び直せます）`);
         } else await source.updateTask(taskId, patch);
         return { ok: true };
       } catch (e) {

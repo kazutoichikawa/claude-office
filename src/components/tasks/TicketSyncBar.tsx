@@ -29,7 +29,8 @@ export function TicketSyncBar() {
           </button>
         ) : null}
         <button type="button" className="tkset" aria-haspopup="dialog" aria-label="Jira 連携の設定" title="Jira 連携の設定" onClick={() => dispatch({ type: 'dialog/open', dialog: { kind: 'ticketSettings' } })}>
-          ⚙{sync.configured ? '' : ' Jira 連携'}
+          <i>⚙</i>
+          {sync.configured ? null : 'Jira 連携'}
         </button>
       </div>
     </div>

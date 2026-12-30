@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, attachmentText, inScope, levelOf, onlyMove, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateTicketPatch, type JiraIssue } from '@/domain/ticket';
+import { adfText, attachmentText, inScope, levelOf, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
 import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
-const conn = { siteUrl: 'https://acme.atlassian.net', spaceId: '10001', accountId: 'abc:1', startDateFieldId: 'customfield_1' };
+const conn = { siteUrl: 'https://acme.atlassian.net', spaceId: '10001', accountId: 'abc:1', startDateFieldId: 'customfield_1', statusMap: {} };
 const link = { id: 'l1', issueId: '5', issueKey: 'ABC-5', kind: 'work' as const, sessionId: null };
 const issue = (fields: JiraIssue['fields'] = {}): JiraIssue => ({
   id: '5', key: 'ABC-5',
@@ -105,7 +105,8 @@ test('attachmentText は、添付ファイルの名前を並べる', () => {
 });
 
 test('onlyMove は、行き先が1つで、入れる項目が無いときだけ選ぶ', () => {
-  const move = (id: string, key: string, required = false) => toMove({ id, name: id, to: { name: id, statusCategory: { key } }, fields: { r: { required, name: '解決状況' } } });
+  const map: StatusMap = {};
+  const move = (id: string, key: string, required = false) => toMove({ id, name: id, to: { name: id, statusCategory: { key } }, fields: { r: { required, name: '解決状況' } } }, map);
   assert.equal(onlyMove([move('1', 'new'), move('2', 'indeterminate')], 'doing')?.id, '2');
   assert.equal(onlyMove([move('2', 'indeterminate'), move('3', 'indeterminate')], 'doing'), null);
   assert.equal(onlyMove([move('2', 'indeterminate', true)], 'doing'), null);
@@ -118,4 +119,34 @@ test('toTicketTask は、階層と親のチケットを付ける', () => {
   assert.deepEqual(toTicketTask(link, issue({ parent }), conn).ticket?.parent, { key: 'ABC-1', title: '新しい画面', url: 'https://acme.atlassian.net/browse/ABC-1', level: 'epic', status: 'doing' });
   assert.equal(toTicketTask(link, issue(), conn).ticket?.parent, null);
   assert.ok(['issuetype', 'parent'].every((f) => ticketFields(conn).includes(f)));
+});
+
+test('stageOf は、選んだ持ち場を分類より優先し、完了は変えない', () => {
+  const s = (id: string, key: string) => ({ id, statusCategory: { key } });
+  const map: StatusMap = { '3': 'review', '9': 'todo' };
+  assert.equal(stageOf(s('3', 'indeterminate'), map), 'review');
+  assert.equal(stageOf(s('4', 'indeterminate'), map), 'doing');
+  assert.equal(stageOf(s('9', 'done'), map), 'done');
+  assert.equal(stageOf(undefined, map), 'todo');
+  assert.equal(toTicketTask(link, issue({ status: { name: 'IN REVIEW', ...s('3', 'indeterminate') } }), { ...conn, statusMap: map }).status, 'review');
+  // レビュー中を分けると、進行中の行き先が1つに決まる
+  const moves = [s('3', 'indeterminate'), s('4', 'indeterminate')].map((to) => toMove({ id: to.id, name: to.id, to }, map));
+  assert.equal(onlyMove(moves, 'doing')?.id, '4');
+});
+
+test('spaceStatuses は、種類ごとに重なるステータスをまとめ、進む順に並べる', () => {
+  const s = (id: string, key: string) => ({ id, name: `s${id}`, statusCategory: { key } });
+  const list = spaceStatuses([{ statuses: [s('9', 'done'), s('3', 'indeterminate'), s('1', 'new')] }, { statuses: [s('1', 'new'), s('2', 'new')] }, {}]);
+  assert.deepEqual(list.map((x) => [x.id, x.auto]), [['1', 'todo'], ['2', 'todo'], ['3', 'doing'], ['9', 'done']]);
+});
+
+test('validateMapping は、スペースにあるものだけを受け付け、自動と同じ対応は残さない', () => {
+  const probe = {
+    issueTypes: [{ id: '10', name: 'タスク' }],
+    dateFields: [{ id: 'customfield_1', name: 'Start date' }],
+    statuses: [{ id: '1', name: 'To Do', auto: 'todo' as const }, { id: '3', name: 'IN REVIEW', auto: 'doing' as const }, { id: '9', name: '完了', auto: 'done' as const }],
+  };
+  const ok = { issueTypeId: '10', startDateFieldId: null, statusMap: { '1': 'todo', '3': 'review', '9': 'todo', '77': 'doing' } };
+  assert.deepEqual(validateMapping(ok, probe), { ok: true, value: { issueTypeId: '10', startDateFieldId: null, statusMap: { '3': 'review' } } });
+  for (const wrong of [{ issueTypeId: 'x' }, { startDateFieldId: 'summary' }, { startDateFieldId: undefined }, { statusMap: { '3': 'done' } }, { statusMap: null }]) assert.equal(validateMapping({ ...ok, ...wrong }, probe).ok, false);
 });

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import type { NewSessionKind, ScenarioStep, SessionStatus, TaskKind, TaskStatus } from '@/domain/types';
 import type { FlowRunStatus, FlowTrigger } from '@/domain/flow';
+import type { StatusMap } from '@/domain/ticket';
 import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '@/domain/rules';
 import { TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX } from '@/domain/taskPlan';
 
@@ -288,8 +289,10 @@ export const ticketConnections = pgTable(
     accountId: text('account_id').notNull(),
     /** タスクを移すときに作るチケットの種類 */
     issueTypeId: text('issue_type_id').notNull(),
-    /** 開始日の項目（サイトごとに違う）。無ければ null */
+    /** 開始日の項目（サイトごとに違う）。使わなければ null */
     startDateFieldId: text('start_date_field_id'),
+    /** Jira のステータスの ID → 持ち場。自動の対応から変えたものだけ */
+    statusMap: jsonb('status_map').$type<StatusMap>().notNull().default({}),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('ticket_connections_single_check', sql`${t.id} = 'default'`)],

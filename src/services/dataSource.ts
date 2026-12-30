@@ -9,7 +9,7 @@ export type FlowInfo = DepartmentFlow & {
   notify: boolean;
 };
 import type { TaskJob, TaskStart } from '@/domain/taskWork';
-import type { TicketConnection, TicketConnectionInput, TicketList, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
+import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
@@ -82,8 +82,8 @@ export interface CompanyDataSource {
   startTask(taskId: string, job: TaskJob): Promise<TaskStart>;
   /** Jira のチケット。sync=true なら、いま取得し直す */
   getTickets(sync?: boolean): Promise<TicketList>;
-  /** ticket は、対象から外れた（完了したなど）なら null */
-  updateTicket(id: string, patch: TicketPatch): Promise<{ ticket: Task | null }>;
+  /** ticket は、対象から外れた（完了したなど）なら null。startSkipped は、開始日だけ変えられなかった */
+  updateTicket(id: string, patch: TicketPatch): Promise<{ ticket: Task | null; startSkipped: boolean }>;
   deleteTicket(id: string): Promise<void>;
   getTicketMoves(id: string): Promise<TicketMove[]>;
   moveTicket(id: string, moveId: string): Promise<{ ticket: Task | null }>;
@@ -95,7 +95,7 @@ export interface CompanyDataSource {
   moveTaskToTicket(taskId: string): Promise<{ ticket: Task | null; key: string; dated: boolean }>;
   getTicketConnection(): Promise<TicketConnectionState>;
   testTicketConnection(input: TicketConnectionInput): Promise<TicketProbe>;
-  saveTicketConnection(input: TicketConnectionInput & { issueTypeId: string }): Promise<TicketConnectionState>;
+  saveTicketConnection(input: TicketConnectionInput & TicketMapping): Promise<TicketConnectionState>;
 }
 
 /** Jira の接続設定。tokenSet は .env に API トークンがあるか */
@@ -413,7 +413,7 @@ export class HttpDataSource implements CompanyDataSource {
 
   private ticketPath(id: string, rest = ''): string { return `/tickets/${encodeURIComponent(id)}${rest}`; }
   getTickets(sync = false) { return sync ? this.send<TicketList>('POST', '/tickets/sync', {}) : this.get<TicketList>('/tickets'); }
-  updateTicket(id: string, patch: TicketPatch) { return this.send<{ ticket: Task | null }>('PATCH', this.ticketPath(id), patch); }
+  updateTicket(id: string, patch: TicketPatch) { return this.send<{ ticket: Task | null; startSkipped: boolean }>('PATCH', this.ticketPath(id), patch); }
   deleteTicket(id: string) { return this.remove(this.ticketPath(id)); }
   getTicketMoves(id: string) { return this.get<TicketMove[]>(this.ticketPath(id, '/transitions')); }
   moveTicket(id: string, moveId: string) { return this.send<{ ticket: Task | null }>('POST', this.ticketPath(id, '/transitions'), { moveId }); }
@@ -422,7 +422,7 @@ export class HttpDataSource implements CompanyDataSource {
   moveTaskToTicket(taskId: string) { return this.send<{ ticket: Task | null; key: string; dated: boolean }>('POST', `/tasks/${encodeURIComponent(taskId)}/move-to-ticket`, {}); }
   getTicketConnection() { return this.get<TicketConnectionState>('/ticket-connection'); }
   testTicketConnection(input: TicketConnectionInput) { return this.send<TicketProbe>('POST', '/ticket-connection/test', input); }
-  saveTicketConnection(input: TicketConnectionInput & { issueTypeId: string }) { return this.send<TicketConnectionState>('PUT', '/ticket-connection', input); }
+  saveTicketConnection(input: TicketConnectionInput & TicketMapping) { return this.send<TicketConnectionState>('PUT', '/ticket-connection', input); }
 }
 
 export interface LoadedData {

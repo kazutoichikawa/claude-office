@@ -175,7 +175,7 @@ test('チケットは、タスクと混ぜて持ち、変更・削除は Jira �
   const { actions, get } = setup({
     getTasks: async () => [task],
     getTickets: async () => { if (down) throw new Error('x'); return { tickets: [ticket], sync }; },
-    updateTicket: async (id, patch) => { sent.push(`patch ${id} ${JSON.stringify(patch)}`); return { ticket: { ...ticket, title: 'Jira の返事' } }; },
+    updateTicket: async (id, patch) => { sent.push(`patch ${id} ${JSON.stringify(patch)}`); return { ticket: { ...ticket, title: 'Jira の返事' }, startSkipped: false }; },
     moveTicket: async (id, moveId) => { sent.push(`move ${id} ${moveId}`); return { ticket: null }; },
     deleteTicket: async (id) => void sent.push(`delete ${id}`),
   });

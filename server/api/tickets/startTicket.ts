@@ -20,7 +20,7 @@ async function readTicket(c: TicketConnection, link: TicketLink): Promise<Task> 
 /** 行き先が1つに決まるときだけ、ステータスを動かす。動かせなければ false */
 export async function tryMove(c: TicketConnection, issueId: string, to: TaskStatus): Promise<boolean> {
   try {
-    const move = onlyMove((await listTransitions(c, issueId)).map(toMove), to);
+    const move = onlyMove((await listTransitions(c, issueId)).map((t) => toMove(t, c.statusMap)), to);
     if (move) await doTransition(c, issueId, move.id);
     return !!move;
   } catch (e) {

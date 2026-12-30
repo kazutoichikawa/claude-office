@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
-import type { JiraIssue, JiraTransition, TicketConnection, TicketConnectionInput, TicketProbe } from '@/domain/ticket';
+import { spaceStatuses, type JiraIssue, type JiraTransition, type TicketConnection, type TicketConnectionInput, type TicketProbe } from '@/domain/ticket';
 
 /**
  * Jira Cloud の REST API（v3）。スコープ付きの API トークンを使うので、サイトではなく api.atlassian.com に送る。
@@ -130,7 +130,7 @@ export const doTransition = (c: TicketConnection, id: string, transitionId: stri
 
 export const myAccountId = async (auth: Auth): Promise<{ accountId: string; displayName?: string }> => call(auth, 'GET', '/myself', 'アカウントの確認');
 
-/** 設定の入力から、サイトの ID・自分の識別子・スペース・作れるチケットの種類・開始日の項目を調べる */
+/** 設定の入力から、サイトの ID・自分の識別子・スペース・作れるチケットの種類・日付の項目・ステータスを調べる */
 export async function probe(input: TicketConnectionInput): Promise<TicketProbe> {
   const res = await send(`${input.siteUrl}/_edge/tenant_info`, { headers: { accept: 'application/json' } }, 'サイトの確認');
   const { cloudId } = (res.ok ? await res.json().catch(() => ({})) : {}) as { cloudId?: string };
@@ -138,12 +138,14 @@ export async function probe(input: TicketConnectionInput): Promise<TicketProbe> 
   const auth = { cloudId, accountEmail: input.accountEmail };
   const me = await myAccountId(auth);
   const key = encodeURIComponent(input.spaceKey);
-  const [space, types, fields] = await Promise.all([
+  const [space, types, fields, statuses] = await Promise.all([
     call<{ id: string; key: string; name: string }>(auth, 'GET', `/project/${key}`, `スペース ${input.spaceKey}`),
     call<{ issueTypes?: { id: string; name: string; subtask?: boolean }[] }>(auth, 'GET', `/issue/createmeta/${key}/issuetypes?maxResults=200`, 'チケットの種類'),
     call<{ id: string; name: string; untranslatedName?: string; schema?: { type?: string } }[]>(auth, 'GET', '/field', '項目の一覧'),
+    call<Parameters<typeof spaceStatuses>[0]>(auth, 'GET', `/project/${key}/statuses`, 'ステータスの一覧'),
   ]);
-  const start = fields.find((f) => f.schema?.type === 'date' && ['Start date', '開始日'].some((n) => n === f.name || n === f.untranslatedName));
+  const dates = fields.filter((f) => f.schema?.type === 'date' && f.id !== 'duedate');
+  const start = dates.find((f) => ['Start date', '開始日'].some((n) => n === f.name || n === f.untranslatedName));
   return {
     ...input,
     cloudId,
@@ -154,6 +156,8 @@ export async function probe(input: TicketConnectionInput): Promise<TicketProbe> 
     spaceName: space.name,
     issueTypes: (types.issueTypes ?? []).filter((t) => !t.subtask).map(({ id, name }) => ({ id, name })),
     startDateFieldId: start?.id ?? null,
+    dateFields: dates.map(({ id, name }) => ({ id, name })),
+    statuses: spaceStatuses(statuses),
   };
 }
 
