@@ -137,7 +137,7 @@ export interface SeatedAgent {
 }
 
 /**
- * 部署ごとの Claude を座席順に並べたもの（部署カードの一覧用）と、稼働中の Claude の人数。
+ * 部署ごとの Claude を座席順に並べたもの（部署のモーダルの一覧用）と、稼働中の Claude の人数。
  * 座席番号は scene が持つので、着席・退席のたびに読み直す。名前はセッションのものを使う。
  */
 export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeCount: number } {

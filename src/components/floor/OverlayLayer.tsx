@@ -24,7 +24,7 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
 }
 
 /**
- * キャンバスの上に重ねる DOM（部署の看板・本棚のボタン・名札・絵文字吹き出し・スクロールバー・トースト）。
+ * キャンバスの上に重ねる DOM（部署の看板（押すと部署のモーダル）・本棚のボタン・名札・絵文字吹き出し・スクロールバー・トースト）。
  * 文字はドット絵の解像度に縛られないよう DOM で描き、--u（1ドットあたりの px）で拡縮する。
  * 位置は scene.onFrame で毎フレーム ref の style に直接書く（React の再描画は位置では起こさない）。
  * 吹き出しの絵文字は Director が ref（EmoteTarget）を通して直接書く。
@@ -40,7 +40,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   const sbarVThumb = useRef<HTMLElement>(null);
   const sbarH = useRef<HTMLDivElement>(null);
   const sbarHThumb = useRef<HTMLElement>(null);
-  const labelEls = useRef(new Map<string, HTMLDivElement>()).current;
+  const labelEls = useRef(new Map<string, HTMLButtonElement>()).current;
   const shelfEls = useRef(new Map<string, HTMLButtonElement>()).current;
   const agentEls = useRef(new Map<string, HTMLDivElement>()).current;
   const emoteEls = useRef(new Map<string, HTMLDivElement>()).current;
@@ -259,10 +259,20 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
         ))}
       {scene &&
         zones.map((z) => (
-          <div key={z.dept.id} className="zlabel" style={{ '--zc': z.dept.color } as CSSProperties} ref={setIn(labelEls, 'label', z.dept.id)}>
+          <button
+            key={z.dept.id}
+            type="button"
+            className="zlabel"
+            aria-haspopup="dialog"
+            data-zone-id={z.dept.id}
+            title={`${z.dept.name}の詳細`}
+            style={{ '--zc': z.dept.color } as CSSProperties}
+            ref={setIn(labelEls, 'label', z.dept.id)}
+            onClick={() => dispatch({ type: 'department/open', zoneId: z.dept.id })}
+          >
             <i>{z.code}</i>
             {z.dept.name}
-          </div>
+          </button>
         ))}
       <div className="selbox" ref={selRef} hidden />
       {agents.map((a) => {

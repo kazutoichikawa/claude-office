@@ -11,7 +11,7 @@ const EDGE_SPEED = 4;
 /**
  * Claude を押したときの受け付け。
  * - 動かさずに離す＝クリック（Claude のメニュー）
- * - 動かす＝つまみ上げ、フロアの部屋か部署カードの上で離すと、その部署に入れる（部署にいた Claude は移す）。Esc でやめる
+ * - 動かす＝つまみ上げ、フロアの部屋の上で離すと、その部署に入れる（部署にいた Claude は移す）。Esc でやめる
  *
  * assign は部署に入れられたら true。戻り値を呼ぶと受け付けをやめる。
  */
@@ -31,7 +31,6 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
     const ac = new AbortController();
     const at = { x: clientX, y: clientY };
     let dragging = false;
-    let card: HTMLElement | null = null;
 
     /** 画面上の位置 → フロアの中の位置。表示枠の外なら inside=false */
     const locate = () => {
@@ -47,13 +46,6 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
       };
     };
 
-    const setCard = (next: HTMLElement | null) => {
-      if (card === next) return;
-      card?.removeAttribute('data-drop');
-      card = next;
-      card?.setAttribute('data-drop', '');
-    };
-
     /** 毎フレーム：カーソルについていき、落とす先を光らせる */
     const follow = () => {
       if (!dragging) return;
@@ -65,15 +57,12 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
       }
       agent.hold(p.x, p.y);
       scene.setDropZone(p.inside ? (scene.zoneAt(p.x, p.y) ?? null) : null);
-      const el = p.inside ? null : document.elementFromPoint(at.x, at.y);
-      setCard(el?.closest<HTMLElement>('.zc[data-zone-card]') ?? null);
     };
     const offFrame = scene.onFrame(follow);
 
     const finish = () => {
       ac.abort();
       offFrame();
-      setCard(null);
       scene.setDropZone(null);
       document.body.style.cursor = '';
       stop = null;
@@ -106,12 +95,12 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
         at.x = e.clientX;
         at.y = e.clientY;
         follow();
-        const zoneId = card?.dataset.zoneCard ?? scene.dropZone;
+        const zoneId = scene.dropZone;
         finish();
-        if (zoneId === agent.zoneId) return agent.release(!card); // 同じ部屋の中で動かしただけ
+        if (zoneId === agent.zoneId) return agent.release(true); // 同じ部屋の中で動かしただけ
         if (!zoneId) return agent.release();
         // 入れ終わるまでつまんだまま待ち、だめなら元の場所へ帰す
-        if (!card) scene.dropped = { agentId, x: agent.x, y: agent.y };
+        scene.dropped = { agentId, x: agent.x, y: agent.y };
         void assign(agentId, zoneId).then((ok) => {
           scene.dropped = null;
           if (!ok) agent.release();

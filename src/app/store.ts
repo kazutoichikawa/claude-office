@@ -7,7 +7,8 @@ import type { FlowEdge, FlowRun } from '@/domain/flow';
 export type DialogState =
   // 部署・Claude
   | { kind: 'createDepartment' }
-  | { kind: 'departmentDetail'; zoneId: string }
+  /** 部署の Claude プロジェクトを開く（未紐づけなら URL を貼ってもらう） */
+  | { kind: 'departmentProject'; zoneId: string }
   /** agentId あり：Claude のメニューから（戻るでメニュー、紐づけたら続けてセッションの紐づけへ） */
   | { kind: 'projectForm'; zoneId: string; agentId?: string }
   | { kind: 'deleteDepartment'; zoneId: string }
@@ -47,6 +48,8 @@ export interface AppState {
   runningSessions: string[];
   requests: Record<string, string>;
   lastFlowRun: FlowRun | null;
+  /** 開いている部署のモーダル。dialog はこの上に重なる */
+  departmentId: string | null;
   dialog: DialogState | null;
   returnTo: ReturnTarget | null;
   bookshelf: { zoneId: string; anchor: { x: number; y: number } } | null;
@@ -73,6 +76,8 @@ export type Action =
   | { type: 'flowEdges/set'; zoneId: string; edges: FlowEdge[] }
   | { type: 'flowRun/received'; run: FlowRun }
   | { type: 'request/set'; zoneId: string; text: string }
+  | { type: 'department/open'; zoneId: string }
+  | { type: 'department/close' }
   | { type: 'dialog/open'; dialog: DialogState; returnTo?: ReturnTarget }
   | { type: 'dialog/close' }
   | { type: 'bookshelf/open'; zoneId: string; anchor: { x: number; y: number } }
@@ -91,6 +96,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     runningSessions: [],
     requests: {},
     lastFlowRun: null,
+    departmentId: null,
     dialog: null,
     returnTo: null,
     bookshelf: null,
@@ -137,6 +143,7 @@ export function reducer(state: AppState, action: Action): AppState {
         flowEdges: withoutKey(state.flowEdges, action.id),
         requests: withoutKey(state.requests, action.id),
         runningSessions: state.runningSessions.filter((id) => !gone.has(id)),
+        departmentId: state.departmentId === action.id ? null : state.departmentId,
         bookshelf: state.bookshelf?.zoneId === action.id ? null : state.bookshelf,
       };
     }
@@ -178,6 +185,10 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'request/set':
       return { ...state, requests: { ...state.requests, [action.zoneId]: action.text } };
+    case 'department/open':
+      return { ...state, departmentId: action.zoneId };
+    case 'department/close':
+      return { ...state, departmentId: null };
     case 'dialog/open':
       return { ...state, dialog: action.dialog, returnTo: action.returnTo ?? state.returnTo };
     case 'dialog/close':

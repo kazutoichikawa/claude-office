@@ -6,7 +6,8 @@ import { Footer } from '@/components/Footer';
 import { Area } from '@/components/floor/Area';
 import { ResizeHandle, useStoredSize } from '@/components/ResizeHandle';
 import { SessionList } from '@/components/SessionList';
-import { DepartmentCardList } from '@/components/cards/DepartmentCardList';
+import { OfficeBar } from '@/components/OfficeBar';
+import { DepartmentDialog } from '@/components/dialogs/DepartmentDialog';
 import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
 import { ProductDialog } from '@/components/dialogs/ProductDialog';
 import { FlowDialog } from '@/components/dialogs/FlowDialog';
@@ -17,8 +18,8 @@ const LIST_MIN = 120;
 const FLOOR_MIN = 240;
 
 /**
- * 画面全体。ヘッダー、フロアの表示枠（Area）と部署カードの一覧、フッター。
- * モーダル（部署・Claude／プロダクト／フロー）と本棚パネルは最後に置く。
+ * 画面全体。ヘッダー、フロアの表示枠（Area）と部署の追加の行、連携セッションの一覧、フッター。
+ * モーダル（部署／Claude のメニューなど／プロダクト／フロー）と本棚パネルは最後に置く。
  */
 export function App({ scenarios }: { scenarios: Scenario[] }) {
   const { scene, state, actions } = useApp();
@@ -38,7 +39,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
         <div className="main" ref={mainRef} style={listWidth ? ({ '--slw': `${listWidth}px` } as CSSProperties) : undefined}>
           <section>
             <Area scenarios={scenarios} />
-            <DepartmentCardList />
+            <OfficeBar />
           </section>
           <ResizeHandle
             axis="x"
@@ -56,6 +57,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
         </div>
         <Footer />
       </div>
+      <DepartmentDialog />
       <OfficeDialog />
       <ProductDialog />
       <FlowDialog />
