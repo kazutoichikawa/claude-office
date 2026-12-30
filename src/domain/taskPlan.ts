@@ -46,6 +46,12 @@ export function dueLabel(task: Pick<Task, 'status' | 'endDate'>, today: number):
 /** 手元の時計の今日 */
 export const todayOf = (now: Date): number => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS;
 
+/** タスクを追加する画面の、はじめの値：調査・TODO・今日1日 */
+export function newTaskDefaults(now: Date): Omit<TaskInput, 'sessionId'> {
+  const today = toIso(todayOf(now));
+  return { title: '', kind: 'research', status: 'todo', startDate: today, endDate: today, refUrl: '', meeting: '', minutes: null, steps: '' };
+}
+
 export interface DayInfo { day: number; year: number; month: number; date: number; /** 0=日 */ weekday: number }
 export function dayInfo(day: number): DayInfo {
   const d = new Date(day * DAY_MS);

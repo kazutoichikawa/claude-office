@@ -4,9 +4,9 @@ import type { Result } from '@/app/actions';
 import type { DialogState } from '@/app/store';
 import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
 import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
-import { TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
+import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { isUnsent, taskAction } from '@/domain/taskWork';
-import type { Task, TaskInput, TaskKind } from '@/domain/types';
+import type { Task, TaskInput } from '@/domain/types';
 
 const TITLE_ID = 'tkdlg-title';
 type TaskDialogState = Extract<DialogState, { kind: 'taskForm' | 'deleteTask' }>;
@@ -35,16 +35,15 @@ export function TaskDialog() {
   );
 }
 
-/** 入力中の値。種別は、選ぶまで空。担当のセッションは、ボタンを押したときに決まるので扱わない */
-type Draft = Omit<TaskInput, 'kind' | 'sessionId'> & { kind: TaskKind | null };
-const EMPTY: Draft = { title: '', kind: null, status: 'backlog', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '' };
+/** 入力中の値。担当のセッションは、ボタンを押したときに決まるので扱わない */
+type Draft = Omit<TaskInput, 'sessionId'>;
 
 function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
   const { state, actions } = useApp();
   const untilClosed = useUntilClosed();
   const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
   const [v, setV] = useState<Draft>(() => {
-    if (!task) return EMPTY;
+    if (!task) return newTaskDefaults(new Date());
     const { id: _id, sessionId: _sessionId, ...input } = task;
     return input;
   });
@@ -53,7 +52,7 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
     setError('');
   };
   const session = state.sessions.find((s) => s.id === task?.sessionId);
-  const action = task && taskAction({ ...task, ...v, kind: v.kind ?? task.kind }, session);
+  const action = task && taskAction({ ...task, ...v }, session);
   /** セッションが始まったら、種類は変えられない */
   const kindFixed = !!session && !isUnsent(session);
 

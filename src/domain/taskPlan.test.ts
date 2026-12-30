@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dueLabel, dueOf, dayInfo, monthStart, resized, spanLabel, toDay, todayOf, toIso, validateTaskInput } from '@/domain/taskPlan';
+import { dueLabel, dueOf, dayInfo, monthStart, newTaskDefaults, resized, spanLabel, toDay, todayOf, toIso, validateTaskInput } from '@/domain/taskPlan';
 
 test('日付は通し番号と行き来でき、年や月をまたいでもずれない', () => {
   for (const iso of ['2026-12-31', '2027-01-01', '2028-02-29']) assert.equal(toIso(toDay(iso)), iso);
@@ -10,6 +10,11 @@ test('日付は通し番号と行き来でき、年や月をまたいでもず�
   assert.equal(toIso(monthStart(toDay('2026-12-30'))), '2026-12-01');
   assert.equal(dayInfo(toDay('2026-12-30')).weekday, 3);
   assert.equal(spanLabel(toDay('2026-12-30'), toDay('2027-01-03')), '12/30 – 1/3');
+});
+
+test('newTaskDefaults は、調査・TODO・今日で始める', () => {
+  const { kind, status, startDate, endDate } = newTaskDefaults(new Date(2027, 0, 3, 0, 5));
+  assert.deepEqual({ kind, status, startDate, endDate }, { kind: 'research', status: 'todo', startDate: '2027-01-03', endDate: '2027-01-03' });
 });
 
 test('resized は、反対の端を越えない', () => {
