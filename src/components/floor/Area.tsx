@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createGame } from '@/game/createGame';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import type { Scenario } from '@/domain/types';
+import type { Scenario, TaskStatus } from '@/domain/types';
 import { useApp, useFloorWorld } from '@/app/AppContext';
 import { useOfficeScene, type EmoteTarget } from '@/app/useOfficeScene';
 import { OverlayLayer } from '@/components/floor/OverlayLayer';
@@ -51,11 +51,11 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     return attachScrollControls(wrapRef.current, scene);
   }, [scene]);
 
-  // Claude のクリックと、部署へのドラッグ
+  // Claude のクリックと、部署・工場の持ち場へのドラッグ
   useEffect(() => {
     if (!scene || !wrapRef.current) return;
-    return attachAgentDrag(wrapRef.current, scene, async (agentId, zoneId) => {
-      const res = await actions.assignDepartment(agentId, zoneId);
+    return attachAgentDrag(wrapRef.current, scene, async (agentId, target) => {
+      const res = await (scene.world.stations ? actions.moveOnFactory(agentId, target as TaskStatus) : actions.assignDepartment(agentId, target));
       if (!res.ok) actions.toast(res.error);
       return res.ok;
     });

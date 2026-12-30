@@ -63,12 +63,21 @@ const OUTFIT_PAL: Record<string, string> = {
   a: '#ff5d5d',
   m: '#b8c2d6',
   M: '#7d879c',
+  q: '#ff9d9d',
 };
 const HEADS: Record<Outfit, string[]> = { plain: HEAD, code: HEAD_CODE, work: HEAD, robot: HEAD_ROBOT };
 const BODIES: Record<Outfit, string[]> = { plain: BODY, code: BODY, work: BODY_WORK, robot: BODY_ROBOT };
 
 export const botRows = (outfit: Outfit = 'plain'): string[] => HEADS[outfit].concat(BODIES[outfit]);
-export const botTexKey = (color: string, outfit: Outfit = 'plain') => `bot:${color}:${outfit}`;
+/** 笑顔：目を細めて頬を染め（サングラスはそのまま）、口もとを上げる */
+export function smileRows(outfit: Outfit): string[] {
+  const rows = botRows(outfit).map((r) => r.replace('wwppww', 'kkppkk').replace('pwkppwkp', 'qppppppq'));
+  const chin = HEADS[outfit].length - 1;
+  rows[chin - 1] = '.kppkppkppk.';
+  rows[chin] = '..kppkkppk..';
+  return rows;
+}
+export const botTexKey = (color: string, outfit: Outfit = 'plain', smile = false) => `bot:${color}:${outfit}${smile ? ':smile' : ''}`;
 
 export function paintRows(
   g: CanvasRenderingContext2D,

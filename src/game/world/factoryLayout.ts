@@ -74,6 +74,15 @@ export const exitOf = (stations: Station[]): Point => {
   const s = stations[stations.length - 1];
   return { x: s.x + s.width - 20, y: s.y + WALL + 2 };
 };
+/** 出荷口の付近。ここに Claude を落とすと完了（持ち場に並ぶ Claude の足元にはかからない） */
+export const exitArea = (stations: Station[]): Box => {
+  const s = stations[stations.length - 1];
+  return { x: s.x + s.width - 46, y: s.y, width: 46, height: WALL + 18 };
+};
+const within = (b: Box, x: number, y: number) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+/** その位置に Claude を落としたときのステータス。工場の外なら null */
+export const statusAt = (stations: Station[], x: number, y: number): TaskStatus | null =>
+  within(exitArea(stations), x, y) ? 'done' : (stations.find((s) => within(s, x, y))?.kind ?? null);
 /** 新しく来た Claude が入ってくるところ（最初の持ち場の左端） */
 export const entranceOf = (stations: Station[]): Point => ({ x: stations[0].x + 6, y: stations[0].y + stations[0].height - BELT - 6 });
 

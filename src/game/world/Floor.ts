@@ -2,7 +2,7 @@ import { M, type WorldLayout } from '@/game/world/officeLayout';
 import { FACTORY_ID } from '@/game/world/factoryLayout';
 import { FactoryFloor } from '@/game/world/FactoryFloor';
 import { DepartmentRoom } from '@/game/world/DepartmentRoom';
-import { fillRect, hex, type G } from '@/game/world/paint';
+import { fillRect, glow, hex, type G } from '@/game/world/paint';
 import type { Agent } from '@/game/objects/Agent';
 
 /** フローの矢印（Claude から Claude へ）。active=矢印の先が実行中 */
@@ -20,7 +20,7 @@ export class Floor {
   private rooms: DepartmentRoom[] = [];
   /** タスクの工場（部署の部屋の代わり） */
   private factory: FactoryFloor | null = null;
-  /** ドラッグ中の Claude を落とす先の部屋（光らせる） */
+  /** ドラッグ中の Claude を落とす先（光らせる）。部署の ID か、工場ならタスクのステータス */
   dropZone: string | null = null;
 
   constructor(private readonly g: G, private world: WorldLayout) {
@@ -37,7 +37,7 @@ export class Floor {
   draw(agentsOf: (zoneId: string) => Agent[], now: number, links: FlowLink[] = [], agent?: (id: string) => Agent | undefined): void {
     this.g.clear();
     this.drawGround();
-    this.factory?.draw(agentsOf(FACTORY_ID), now);
+    this.factory?.draw(agentsOf(FACTORY_ID), now, this.dropZone);
     if (this.factory) return;
     for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
@@ -49,9 +49,7 @@ export class Floor {
   private drawDropZone(): void {
     const z = this.dropZone && this.world.zones.find((x) => x.dept.id === this.dropZone);
     if (!z) return;
-    fillRect(this.g, z.ox, z.oy, z.width, z.height, '#ffe14a', 0.14);
-    this.g.lineStyle(2, hex('#ffe14a'), 1);
-    this.g.strokeRect(z.ox + 1, z.oy + 1, z.width - 2, z.height - 2);
+    glow(this.g, { x: z.ox, y: z.oy, width: z.width, height: z.height });
   }
 
   /**

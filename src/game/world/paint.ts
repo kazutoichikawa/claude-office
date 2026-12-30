@@ -17,3 +17,10 @@ export function fillRect(g: G, x: number, y: number, w: number, h: number, col: 
   g.fillStyle(hex(col), a);
   g.fillRect(Math.round(x), Math.round(y), w, h);
 }
+
+/** ドラッグ中の Claude を落とす先を光らせる */
+export function glow(g: G, b: { x: number; y: number; width: number; height: number }, col = '#ffe14a'): void {
+  fillRect(g, b.x, b.y, b.width, b.height, col, 0.14);
+  g.lineStyle(2, hex(col), 1);
+  g.strokeRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
+}

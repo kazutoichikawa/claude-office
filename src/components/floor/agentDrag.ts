@@ -11,11 +11,11 @@ const EDGE_SPEED = 4;
 /**
  * Claude を押したときの受け付け。
  * - 動かさずに離す＝クリック（Claude のメニュー）
- * - 動かす＝つまみ上げ、フロアの部屋の上で離すと、その部署に入れる（部署にいた Claude は移す）。Esc でやめる
+ * - 動かす＝つまみ上げ、フロアの部屋の上で離すと、その部署に入れる（部署にいた Claude は移す）。工場なら、離した持ち場のステータスにする。Esc でやめる
  *
- * assign は部署に入れられたら true。戻り値を呼ぶと受け付けをやめる。
+ * assign は落とす先（scene.dropAt の値）を受け取り、移せたら true。戻り値を呼ぶと受け付けをやめる。
  */
-export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (agentId: string, zoneId: string) => Promise<boolean>): () => void {
+export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (agentId: string, target: string) => Promise<boolean>): () => void {
   let stop: (() => void) | null = null;
   // Phaser は押したことを次のフレームで伝えてくる。それまでに離されていたら（素早いクリック）、すぐクリックにする
   let down = false;
@@ -26,7 +26,7 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
   const off = bus.on('agent:press', ({ agentId, sessionId, clientX, clientY }) => {
     stop?.();
     const agent = scene.agents.get(agentId);
-    if (!agent) return;
+    if (!agent || agent.leaving) return;
     if (!down) return bus.emit('agent:click', { agentId, sessionId });
     const ac = new AbortController();
     const at = { x: clientX, y: clientY };
@@ -53,7 +53,7 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
         p = locate();
       }
       agent.hold(p.x, p.y);
-      scene.setDropZone(p.inside ? (scene.zoneAt(p.x, p.y) ?? null) : null);
+      scene.setDropZone(p.inside ? scene.dropAt(p.x, p.y) : null);
     };
     const offFrame = scene.onFrame(follow);
 
@@ -92,15 +92,16 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
         at.x = e.clientX;
         at.y = e.clientY;
         follow();
-        const zoneId = scene.dropZone;
+        const target = scene.dropZone;
         finish();
-        if (zoneId === agent.zoneId) return agent.release(true); // 同じ部屋の中で動かしただけ
-        if (!zoneId) return agent.release();
+        if (target === scene.homeOf(agent)) return agent.release(true); // 同じ部屋・持ち場の中で動かしただけ
+        if (!target) return agent.release();
         // 入れ終わるまでつまんだまま待ち、だめなら元の場所へ帰す
         scene.dropped = { agentId, x: agent.x, y: agent.y };
-        void assign(agentId, zoneId).then((ok) => {
+        void assign(agentId, target).then((ok) => {
           scene.dropped = null;
-          if (!ok) agent.release();
+          // 工場では同じ Claude が次の持ち場へ歩くので、離す。部署では入れ替わる
+          if (!ok || agent.job) agent.release();
         });
       },
       { signal },

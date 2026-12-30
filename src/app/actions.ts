@@ -1,11 +1,12 @@
 import type { CompanyDataSource, FlowInfo } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
-import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput } from '@/domain/types';
+import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { DepartmentFlow, FlowRun } from '@/domain/flow';
 import type { HookCandidate } from '@/domain/sessionState';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
-import { isUnsent, targetKind, taskAction, taskPrompt } from '@/domain/taskWork';
+import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
+import { crewOf, isUnsent, targetKind, taskAction, taskPrompt } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
 import { agentIdOf } from '@/app/ids';
@@ -44,6 +45,8 @@ export interface Actions {
   /** 画面を先に変えてから保存する。保存できなければ元に戻す */
   updateTask(taskId: string, patch: Partial<TaskInput>): Promise<Result>;
   deleteTask(taskId: string): Promise<Result>;
+  /** 工場で Claude を持ち場（か出荷口）に落とした：受け持っているタスクのステータスを変える */
+  moveOnFactory(agentId: string, status: TaskStatus): Promise<Result>;
   /** タスクのボタン（手順を作成・作業開始・作業確認）。patch があれば、先に保存する。始められたら、開いている編集画面は閉じる */
   runTask(taskId: string, patch?: Partial<TaskInput>): Promise<Result>;
   // フロー
@@ -112,7 +115,7 @@ export function makeActions(
     }
   };
 
-  return {
+  const self: Actions = {
     // ---------- 部署 ----------
     renameDepartment: async (zoneId, name) => {
       try {
@@ -375,6 +378,15 @@ export function makeActions(
         return failure(e, 'タスクを保存できませんでした');
       }
     },
+    moveOnFactory: async (agentId, status) => {
+      const session = sessionOfAgent(agentId);
+      const task = session && crewOf(getState().tasks).get(session.id);
+      if (!task) return { ok: false, error: 'この Claude のタスクが見つかりません' };
+      const res = await self.updateTask(task.id, { status });
+      if (res.ok) toast(status === 'done' ? `「${task.title}」が完了しました` : `「${task.title}」を${TASK_STATUS_LOOK[status].label}にしました`);
+      return res;
+    },
+
     deleteTask: async (taskId) => {
       const title = getState().tasks?.find((t) => t.id === taskId)?.title ?? '';
       try {
@@ -453,6 +465,7 @@ export function makeActions(
     openSession,
     toast,
   };
+  return self;
 }
 
 /** サーバーから届くイベント（SSE）の処理。EventSource には AppProvider が繋ぐ */

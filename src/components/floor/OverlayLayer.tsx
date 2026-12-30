@@ -4,7 +4,7 @@ import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
 import { useApp, useFloorWorld } from '@/app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
-import { FACTORY_ID } from '@/game/world/factoryLayout';
+import { exitArea, FACTORY_ID } from '@/game/world/factoryLayout';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { crewOf } from '@/domain/taskWork';
 import { pixelMark } from '@/components/floor/pixelMarks';
@@ -102,6 +102,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       const el = agentEls.get(a.id);
       if (!el) return;
       Object.assign(el.style, pct(a.x, a.y - a.height - 1));
+      el.classList.toggle('paid', a.paidAt !== null); // 笑顔が隠れないよう、名札と吹き出しを消す
       el.classList.toggle('chat', a.met); // 会話中は名札を短くして、相手にかからないようにする
     });
     // 選んでいる Claude の枠
@@ -115,9 +116,13 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       }
     }
     for (const [kind, el] of stationEls) {
-      const s = scene.world.stations?.find((x) => x.kind === kind);
-      el.style.visibility = s ? '' : 'hidden';
+      const { stations } = scene.world;
+      // 出荷口の看板は、Claude をつまんでいるあいだだけ出す
+      const exit = kind === 'done' && stations && [...scene.agents.values()].some((a) => a.held) ? exitArea(stations) : undefined;
+      const s = stations?.find((x) => x.kind === kind);
+      el.style.visibility = s || exit ? '' : 'hidden';
       if (s) Object.assign(el.style, pct(s.x + 4, s.y + 2));
+      else if (exit) Object.assign(el.style, pct(exit.x + exit.width - 2, exit.y + exit.height + 2));
     }
     // まだ scene に無い部署（組み直しの前）の看板・本棚は隠しておく
     for (const [id, el] of labelEls) {
@@ -296,6 +301,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             {TASK_STATUS_LOOK[s.kind].label}
           </div>
         ))}
+      {scene && stations ? (
+        <div className="zlabel station exit" style={{ '--zc': TASK_STATUS_LOOK.done.color } as CSSProperties} ref={setIn(stationEls, 'station', 'done')}>
+          {TASK_STATUS_LOOK.done.label}
+        </div>
+      ) : null}
       <div className="selbox" ref={selRef} hidden />
       {agents.map((a) => {
         const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;

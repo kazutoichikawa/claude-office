@@ -39,6 +39,9 @@ export interface Job {
 }
 /** 持ち場で行ったり来たりする幅（TODO は台車を押す、レビュー中は製品の両側から見る） */
 const PACE: Partial<Record<JobKind, number>> = { todo: 13, review: 14 };
+/** 出荷口の手前でお金を受け取っている長さ（ミリ秒）と、立つところの出荷口からの距離 */
+const PAY_MS = 1_900;
+const PAY_AT = 14;
 /** これより遠い持ち場へは急いで行く */
 const FAR = 30;
 
@@ -86,7 +89,7 @@ export class Agent {
   private restUntil = 0;
   private lastNow = 0;
   /** つまみ上げられている */
-  private held = false;
+  held = false;
   /** 離されて、元の場所へ急いで戻っている */
   private hurrying = false;
 
@@ -94,7 +97,9 @@ export class Agent {
   job: Job | null = null;
   /** 完了して、出荷口へ向かっている */
   leaving = false;
-  /** 出荷口に着いた（シーンが外す） */
+  /** お金を受け取り始めた時刻（まだなら null） */
+  paidAt: number | null = null;
+  /** 出荷口から出た（シーンが外す） */
   gone = false;
 
   /** 会話：立つ場所・向き・いまのようす（近寄っているあいだは null） */
@@ -103,6 +108,7 @@ export class Agent {
   private marks: Phaser.GameObjects.Rectangle[] = [];
 
   private body: Phaser.GameObjects.Image;
+  outfit: Outfit = 'plain';
   /** 腰と、左右の足 */
   private feet: Phaser.GameObjects.Rectangle[];
 
@@ -130,6 +136,7 @@ export class Agent {
 
   /** 服装を変える（服装のテクスチャはシーンが用意しておく） */
   setLook(outfit: Outfit): void {
+    this.outfit = outfit;
     this.body.setTexture(botTexKey(this.color, outfit));
   }
 
@@ -151,10 +158,15 @@ export class Agent {
     this.y = y + this.height - 3;
   }
 
-  /** 離す。元の場所へ急いで戻る。stay なら、歩く範囲の中でいまの位置にいちばん近い所に立つ */
+  /** 離す。元の場所へ急いで戻る（工場なら持ち場へ）。stay なら、歩く範囲の中でいまの位置にいちばん近い所に立つ */
   release(stay = false): void {
     if (!this.held) return;
     this.held = false;
+    if (this.job) {
+      this.restUntil = 0;
+      this.hurrying = this.isFar(this.job);
+      return;
+    }
     const area = this.walkArea;
     this.target = stay
       ? { x: Phaser.Math.Clamp(this.x, area.x, area.x + area.width), y: Phaser.Math.Clamp(this.y, area.y, area.y + area.height) }
@@ -180,14 +192,18 @@ export class Agent {
     if (same && !at) return;
     this.target = null;
     this.restUntil = 0;
-    this.hurrying = Math.hypot(job.x - this.x, job.y - this.y) > FAR;
+    this.hurrying = this.isFar(job);
   }
 
-  /** 仕事を終えて、(x, y) の出荷口から出ていく */
+  private isFar(to: Point): boolean {
+    return Math.hypot(to.x - this.x, to.y - this.y) > FAR;
+  }
+
+  /** 仕事を終えて、(x, y) の出荷口へ行き、手前でお金を受け取ってから、笑顔で出ていく。笑顔のテクスチャはシーンが用意しておく */
   leave(x: number, y: number): void {
     this.leaving = true;
     this.held = false;
-    this.target = { x, y };
+    this.target = { x, y: y + PAY_AT };
     this.hurrying = true;
   }
 
@@ -273,7 +289,9 @@ export class Agent {
     }
     const spot = this.furnitureSpot();
     if (this.job) {
-      if (!this.leaving && !this.target && now >= this.restUntil) this.target = this.nextStep(this.job);
+      if (this.leaving) {
+        if (this.paidAt !== null && !this.target && now - this.paidAt >= PAY_MS) this.target = { x: this.x, y: this.y - PAY_AT };
+      } else if (!this.target && now >= this.restUntil) this.target = this.nextStep(this.job);
     } else if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
     else if (this.meet) this.target = this.met ? null : { x: this.meet.x, y: this.meet.y };
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
@@ -298,7 +316,13 @@ export class Agent {
         this.y = this.target.y;
         this.target = this.path.shift() ?? null;
         this.hurrying = false;
-        this.gone = this.leaving;
+        if (this.leaving) {
+          this.gone = this.paidAt !== null;
+          if (!this.gone) {
+            this.paidAt = now;
+            this.body.setTexture(botTexKey(this.color, this.outfit, true));
+          }
+        }
         if (!this.target) this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
       } else {
         this.x += (dx / len) * move;
@@ -306,7 +330,8 @@ export class Agent {
         step = Math.floor(now / (hurry ? 90 : 170)) % 2;
         lift = step;
       }
-    } else if (this.job && this.pose === 'still') {
+    } else if (this.leaving) lift = Math.round(Math.abs(Math.sin(now / 130)) * 4); // うれしくて跳ねる
+    else if (this.job && this.pose === 'still') {
       const { kind, x, busy } = this.job;
       if (kind === 'review') {
         this.body.setFlipX(this.x > x); // 製品のほうを向いて、うなずく

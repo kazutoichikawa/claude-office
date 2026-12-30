@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
-import { crewSpots, entranceOf, exitOf, FACTORY_ID, type JobKind } from '@/game/world/factoryLayout';
+import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type JobKind } from '@/game/world/factoryLayout';
 import { Floor, type FlowLink } from '@/game/world/Floor';
 import { LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
-import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
+import { botPalette, botRows, botTexKey, paintRows, smileRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import type { SessionKind } from '@/domain/sessionState';
@@ -207,7 +207,18 @@ export class OfficeScene extends Phaser.Scene {
     return this.world.zones.find((z) => x >= z.ox && x < z.ox + z.width && y >= z.oy && y < z.oy + z.height)?.dept.id;
   }
 
-  /** ドラッグ中の Claude を落とす先として光らせる部屋 */
+  /** その位置に Claude を落とす先。オフィスなら部署の ID、工場ならタスクのステータス。無ければ null */
+  dropAt(x: number, y: number): string | null {
+    const { stations } = this.world;
+    return stations ? statusAt(stations, x, y) : (this.zoneAt(x, y) ?? null);
+  }
+
+  /** Claude がいまいるところ（dropAt と同じ形） */
+  homeOf(a: Agent): string {
+    return a.job?.kind ?? a.zoneId;
+  }
+
+  /** ドラッグ中の Claude を落とす先として光らせるところ（dropAt の値） */
   dropZone: string | null = null;
 
   setDropZone(zoneId: string | null): void {
@@ -281,12 +292,13 @@ export class OfficeScene extends Phaser.Scene {
     }
   }
 
-  /** 仕事を終えた Claude を、工場の出荷口から退場させる */
+  /** 仕事を終えた Claude に、工場の出荷口でお金を渡して退場させる */
   dismiss(id: string): void {
     const { stations } = this.world;
     const a = this.agents.get(id);
     if (!a || !stations) return;
     const { x, y } = exitOf(stations);
+    this.ensureBotTextures(a.color, a.outfit, true);
     a.leave(x, y);
   }
 
@@ -308,10 +320,10 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Claude の色・服装のドット絵テクスチャを（まだ無ければ）作る */
-  private ensureBotTextures(color: string, outfit: Outfit = 'plain'): void {
-    const key = botTexKey(color, outfit);
+  private ensureBotTextures(color: string, outfit: Outfit = 'plain', smile = false): void {
+    const key = botTexKey(color, outfit, smile);
     if (this.textures.exists(key)) return;
-    const rows = botRows(outfit);
+    const rows = smile ? smileRows(outfit) : botRows(outfit);
     const tex = this.textures.createCanvas(key, SPRITE_W, rows.length);
     if (!tex) return;
     paintRows(tex.getContext(), rows, 0, 0, botPalette(color));

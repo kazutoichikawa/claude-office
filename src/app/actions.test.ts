@@ -107,3 +107,18 @@ test('runTask は、つながっているセッションなら指示をコピー
   assert.equal(copied.length, 1);
   assert.equal(opened.length, 3);
 });
+
+test('moveOnFactory は、その Claude のいちばん進んでいるタスクのステータスを変える', async () => {
+  const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a', kind: 'build' } as const;
+  const tasks: Task[] = [
+    { ...base, id: 't1', title: '下書き', status: 'todo' },
+    { ...base, id: 't2', title: '見積もり', status: 'review' },
+  ];
+  const sent: unknown[] = [];
+  const { actions, get } = setup({ getTasks: async () => tasks, updateTask: async (id, patch) => { sent.push([id, patch]); return tasks[1]; } });
+  await actions.loadTasks();
+  assert.deepEqual(await actions.moveOnFactory('claude:a', 'done'), { ok: true });
+  assert.deepEqual(sent, [['t2', { status: 'done' }]]);
+  assert.equal(get().tasks?.find((t) => t.id === 't2')?.status, 'done');
+  assert.equal((await actions.moveOnFactory('claude:none', 'done')).ok, false);
+});

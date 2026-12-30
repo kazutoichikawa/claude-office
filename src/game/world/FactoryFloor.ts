@@ -1,6 +1,6 @@
 import type { Agent } from '@/game/objects/Agent';
-import { BELT, exitOf, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
-import { fillRect, type G } from '@/game/world/paint';
+import { BELT, exitArea, exitOf, stamp, WALL, type JobKind, type Station } from '@/game/world/factoryLayout';
+import { fillRect, glow, type G } from '@/game/world/paint';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 
 type Rect = (x: number, y: number, w: number, h: number, col: string, a?: number) => void;
@@ -16,16 +16,25 @@ const SHADE = '#000000';
 export class FactoryFloor {
   constructor(private readonly g: G, private readonly stations: Station[]) {}
 
-  draw(agents: Agent[], now: number): void {
+  /** drop は、ドラッグ中の Claude を落とす先のステータス（光らせる） */
+  draw(agents: Agent[], now: number, drop: string | null): void {
     const last = this.stations.length - 1;
     for (const [i, s] of this.stations.entries()) {
       const r: Rect = (x, y, w, h, col, a = 1) => fillRect(this.g, s.x + x, s.y + y, w, h, col, a);
       const busy = agents.some((a) => a.job?.kind === s.kind && a.job.busy);
       this.drawRoom(r, s, i, now);
       MACHINES[s.kind](r, s.width, now, busy);
-      if (i === last) this.drawShutter(agents.some((a) => a.leaving));
+      if (i === last) this.drawShutter(drop === 'done' || agents.some((a) => a.leaving));
     }
-    for (const a of agents) this.drawTool(a, now);
+    for (const a of agents) {
+      this.drawTool(a, now);
+      if (a.paidAt !== null) this.drawPay(a, now - a.paidAt);
+    }
+    if (drop === 'done') glow(this.g, exitArea(this.stations), '#3ddc84');
+    else {
+      const s = this.stations.find((x) => x.kind === drop);
+      if (s) glow(this.g, s);
+    }
   }
 
   /** 床・壁・持ち場の境目の線と、手前のベルトコンベア */
@@ -62,6 +71,28 @@ export class FactoryFloor {
     if (open) r(2, 18, 20, 10, '#8fcf8a');
     for (let k = 0; k < (open ? 1 : 6); k++) { r(2, 2 + k * 4, 20, 3, STEEL_LIGHT); r(2, 5 + k * 4, 20, 1, '#6e7788'); }
     r(10, -3, 4, 2, open ? '#3ddc84' : '#d9534f');
+  }
+
+  /** 完了のごほうび。お金の袋が隣に落ちてきて弾み、金貨が跳ねる。t は受け取り始めてからのミリ秒 */
+  private drawPay(a: Agent, t: number): void {
+    const x = Math.round(a.x) - 15;
+    const y = Math.round(a.y);
+    const r: Rect = (dx, dy, w, h, col, al = 1) => fillRect(this.g, x + dx, y + dy, w, h, col, al);
+    const fall = Math.min(1, t / 350);
+    const bounce = t > 350 && t < 650 ? Math.round(Math.sin(((t - 350) / 300) * Math.PI) * 4) : 0;
+    const up = Math.round((1 - fall * fall) * 26) + bounce;
+    r(-4, -10 - up, 8, 2, '#8a5a24'); r(-2, -8 - up, 4, 1, '#ffd84d');
+    r(-5, -7 - up, 10, 7, '#c58a3d'); r(-6, -5 - up, 12, 4, '#c58a3d');
+    r(-2, -6 - up, 1, 1, '#ffe98a'); r(1, -6 - up, 1, 1, '#ffe98a'); r(-1, -5 - up, 2, 4, '#ffe98a'); r(-2, -4 - up, 4, 1, '#ffe98a');
+    // 金貨は、袋が着くたびに放物線で飛び出す
+    for (let k = 0; k < 6; k++) {
+      const age = t - 350 - k * 170;
+      if (age < 0 || age > 620) continue;
+      const p = age / 620;
+      const cx = Math.round((k % 2 ? 1 : -1) * (4 + k * 2) * p);
+      const cy = -8 - Math.round(Math.sin(p * Math.PI) * (14 + (k % 3) * 4)) + Math.round(p * 6);
+      r(cx - 1, cy, 4, 4, '#b8860b'); r(cx, cy, 2, 4, '#ffd84d'); r(cx, cy + 1, 1, 2, '#fff3b0');
+    }
   }
 
   /** Claude が使っている道具。持ち場に着いているあいだだけ出す（TODO の台車は、いつも押している） */
