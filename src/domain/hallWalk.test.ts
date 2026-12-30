@@ -9,12 +9,13 @@ const hall: Hall = {
 };
 
 test('hallCells は通路からはみ出さず、横に並ぶ持ち場は重ならない', () => {
-  for (let n = 1; n <= 14; n++) {
-    const cells = hallCells(hall, n);
+  for (const height of [30, 120]) for (let n = 1; n <= 14; n++) { // 120 は、余白を埋めて高くなった通路
+    const area = { ...hall, height };
+    const cells = hallCells(area, n);
     assert.equal(cells.length, n);
     for (const [i, c] of cells.entries()) {
-      assert.ok(c.width > 0 && c.x >= hall.x && c.x + c.width <= hall.x + hall.width + 0.01);
-      assert.ok(c.y >= hall.y && c.y + c.height <= hall.y + hall.height);
+      assert.ok(c.width > 0 && c.x >= area.x && c.x + c.width <= area.x + area.width + 0.01);
+      assert.ok(c.y >= area.y && c.y + c.height <= area.y + area.height);
       for (const d of cells.slice(i + 1)) if (c.y === d.y) assert.ok(c.x + c.width <= d.x || d.x + d.width <= c.x);
     }
   }

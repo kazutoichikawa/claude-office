@@ -30,15 +30,18 @@ export const hallLines = (width: number, count: number): number => Math.max(1, M
 /** 通路にいる count 人それぞれの持ち場。名札が重ならないように、横に分け、多ければ列も分ける */
 export function hallCells(hall: Area, count: number): Area[] {
   const lines = hallLines(hall.width, count);
+  // 通路が高ければ、その分だけ列の間隔と、列ごとに歩ける高さを広げる
+  const spare = Math.max(0, hall.height - 8 - (lines - 1) * LINE) / lines;
+  const step = LINE + spare;
   return Array.from({ length: count }, (_, i) => {
     const line = i % lines;
     const width = hall.width / Math.ceil((count - line) / lines);
     const margin = count > lines ? Math.min(width / 2 - 4, 20) : 0; // 名札の幅の分だけ、隣との境から離れる
     return {
       x: hall.x + Math.floor(i / lines) * width + margin,
-      y: hall.y + Math.min(line * LINE, hall.height),
+      y: hall.y + Math.min(line * step, hall.height),
       width: width - margin * 2,
-      height: Math.max(0, Math.min(6, hall.height - line * LINE)),
+      height: Math.max(0, Math.min(6 + spare, hall.height - line * step)),
     };
   });
 }

@@ -61,15 +61,24 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     });
   }, [scene, actions]);
 
-  // 枠の幅に合わせて、部屋を並べるカラムの数を決める
+  // 枠の幅から部屋を並べるカラムの数を、画面の高さの残りからフロアの高さの下限を決める（下に余白を残さない）
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const measure = () => dispatch({ type: 'floor/width', width: stage.clientWidth });
+    const page = stage.closest('.app') ?? stage;
+    const measure = () => {
+      const others = page.getBoundingClientRect().height - stage.getBoundingClientRect().height;
+      dispatch({ type: 'floor/size', width: stage.clientWidth, height: Math.max(0, Math.floor(window.innerHeight - others)) });
+    };
     measure(); // 最初の描画から正しい数で並べる
     const ro = new ResizeObserver(measure);
     ro.observe(stage);
-    return () => ro.disconnect();
+    ro.observe(page); // 一覧の増減
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [dispatch]);
 
   useOfficeScene(scene, scenarios, overlayRef);

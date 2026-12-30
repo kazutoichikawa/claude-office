@@ -17,6 +17,9 @@ export interface RoomPlace {
   span: number;
 }
 
+/** その人数の部屋が使うカラムの数 */
+export const columnsFor = (people: number): number => Math.max(1, Math.ceil(people / PEOPLE_PER_COLUMN));
+
 /** need の部屋を cols カラムに並び順のまま詰めたとき、段の右に余るカラムの合計 */
 function wasteOf(need: number[], cols: number): number {
   let waste = 0;
@@ -35,15 +38,15 @@ function wasteOf(need: number[], cols: number): number {
 /**
  * 部署（並び順）ごとの人数から、部屋が使うカラムの数と位置を決める。
  * 人数の分だけカラムを使い、並び順のまま左上から詰める。段の右が余ったら、混んでいる部屋から順に広げて埋める。
- * 1人の部屋が段いっぱいに広がったりしないよう、カラムの数は、最大（columns）の3/4までのあいだで、余りがいちばん少ないものを選ぶ。
+ * 1人の部屋が段いっぱいに広がったりしないよう、カラムの数は、最大（columns）の3/4までのあいだで、余りがいちばん少ないものを選ぶ（exact なら、選ばずに columns で並べる）。
  */
-export function planRooms(counts: number[], columns: number): { cols: number; rooms: RoomPlace[] } {
-  const need = counts.map((n) => Math.max(1, Math.ceil(n / PEOPLE_PER_COLUMN)));
+export function planRooms(counts: number[], columns: number, exact = false): { cols: number; rooms: RoomPlace[] } {
+  const need = counts.map(columnsFor);
   const total = need.reduce((a, b) => a + b, 0);
   const max = Math.min(columns, Math.max(2, total));
   let best = { cols: max, waste: Number.POSITIVE_INFINITY };
   // いちばん人数の多い部屋が入る数よりは減らさない
-  const min = Math.min(max, Math.max(2, Math.floor(columns * 0.75), ...need));
+  const min = exact ? max : Math.min(max, Math.max(2, Math.floor(columns * 0.75), ...need));
   for (let c = max; c >= min; c--) {
     const waste = wasteOf(need, c);
     if (waste < best.waste) best = { cols: c, waste };

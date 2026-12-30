@@ -56,6 +56,8 @@ export interface AppState {
   toast: { text: string; id: number } | null;
   /** フロアに入るカラムの数（枠の幅で決まる） */
   floorCols: number;
+  /** フロアの枠の大きさ（px）。height は、画面の下に余白を残さないために要る高さ */
+  floorSize: { width: number; height: number };
   /** まだ読んでいない返答（セッション ID → 返答の時刻など） */
   unread: UnreadMap;
   /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
@@ -84,7 +86,7 @@ export type Action =
   | { type: 'bookshelf/close' }
   | { type: 'toast/show'; text: string }
   | { type: 'unread/set'; unread: UnreadMap }
-  | { type: 'floor/width'; width: number }
+  | { type: 'floor/size'; width: number; height: number }
   | { type: 'agent/select'; agentId: string | null };
 
 export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[] }): AppState {
@@ -104,6 +106,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     selectedAgentId: null,
     unread: {},
     floorCols: 2,
+    floorSize: { width: 0, height: 0 },
   };
 }
 
@@ -123,9 +126,11 @@ function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
-    case 'floor/width': {
-      const floorCols = floorColumns(action.width, state.floorCols);
-      return floorCols === state.floorCols ? state : { ...state, floorCols };
+    case 'floor/size': {
+      const { width, height } = action;
+      // 1px に満たない差は、端数の出方の違いなので数えない（伸ばす→測り直すの繰り返しを防ぐ）
+      if (width === state.floorSize.width && Math.abs(height - state.floorSize.height) < 1) return state;
+      return { ...state, floorCols: floorColumns(width, state.floorCols), floorSize: { width, height } };
     }
     case 'unread/set':
       return { ...state, unread: action.unread };

@@ -1,5 +1,5 @@
 import { K } from '@/game/world/sprites';
-import { furnitureRect, RH, type ZoneLayout } from '@/game/world/officeLayout';
+import { furnitureRect, type ZoneLayout } from '@/game/world/officeLayout';
 import { drawDecor } from '@/game/world/furniture';
 import { fillRect, hex, type G } from '@/game/world/paint';
 import { roomDecor, type RoomDecor } from '@/domain/roomDecor';
@@ -16,7 +16,7 @@ export class DepartmentRoom {
   private readonly decor: RoomDecor;
 
   constructor(private readonly g: G, readonly zone: ZoneLayout) {
-    this.decor = roomDecor(zone.dept.id, zone.width, RH);
+    this.decor = roomDecor(zone.dept.id, zone.width, zone.height);
   }
 
   get zoneId(): string {
@@ -29,7 +29,7 @@ export class DepartmentRoom {
   /** 部屋（床・壁・家具）を描く。Claude 本体は別のスプライト */
   draw(agents: Agent[], now: number): void {
     const z = this.zone;
-    const { ox, oy, width: w } = z;
+    const { ox, oy, width: w, height: h } = z;
     /** 入口（手前の壁の中央）の左端と右端 */
     const doorL = w / 2 - 12;
     const doorR = w / 2 + 12;
@@ -39,19 +39,19 @@ export class DepartmentRoom {
     const any = (act: string) => agents.some((a) => a.fx.act === act);
 
     // カーペット
-    const floorBottom = RH - 4;
+    const floorBottom = h - 4;
     for (let y = 32; y < floorBottom; y += 16)
       for (let x = 4; x < w - 4; x += 16)
         r(x, y, Math.min(16, w - 4 - x), Math.min(16, floorBottom - y), (((x - 4) >> 4) + ((y - 32) >> 4)) & 1 ? '#4e5a7e' : '#4a5578');
     // 奥の壁
     r(0, 0, w, 32, '#56628f'); r(0, 0, w, 3, '#3a4268'); r(0, 22, w, 10, '#4d5984'); r(0, 30, w, 2, color);
     // 側面と手前の壁（入口は中央）
-    r(0, 0, 4, RH, '#2c3352'); r(w - 4, 0, 4, RH, '#2c3352');
-    r(0, RH - 4, doorL, 4, '#2c3352'); r(doorR, RH - 4, w - doorR, 4, '#2c3352');
-    r(doorL - 2, RH - 4, 2, 4, color); r(doorR, RH - 4, 2, 4, color);
-    r(0, RH, doorL, 2, '#000000', 0.18); r(doorR, RH, w - doorR, 2, '#000000', 0.18);
+    r(0, 0, 4, h, '#2c3352'); r(w - 4, 0, 4, h, '#2c3352');
+    r(0, h - 4, doorL, 4, '#2c3352'); r(doorR, h - 4, w - doorR, 4, '#2c3352');
+    r(doorL - 2, h - 4, 2, 4, color); r(doorR, h - 4, 2, 4, color);
+    r(0, h, doorL, 2, '#000000', 0.18); r(doorR, h, w - doorR, 2, '#000000', 0.18);
     // 入口マット
-    r(doorL, RH - 14, 24, 10, color, 0.6);
+    r(doorL, h - 14, 24, 10, color, 0.6);
     // 窓と時計は、本棚とホワイトボードのあいだに入るだけ（1カラムの部屋には無い）
     for (let x = 54; x + 32 <= at.board[0]; x += x === 54 ? 52 : 34) this.drawWindow(ox + x, oy + 14, now);
     if (at.board[0] >= 100) this.drawClock(ox + 86, oy + 16, now);
@@ -90,8 +90,8 @@ export class DepartmentRoom {
       }
     }
     // 観葉植物
-    this.plant(ox + 6, oy + RH - 24);
-    this.plant(ox + w - 18, oy + RH - 24);
+    this.plant(ox + 6, oy + h - 24);
+    this.plant(ox + w - 18, oy + h - 24);
     // 飾りの家具とラグ
     drawDecor(r, this.decor, now);
   }

@@ -1,4 +1,4 @@
-import { M, RH, type WorldLayout } from '@/game/world/officeLayout';
+import { M, type WorldLayout } from '@/game/world/officeLayout';
 import { DepartmentRoom } from '@/game/world/DepartmentRoom';
 import { fillRect, hex, type G } from '@/game/world/paint';
 import type { Agent } from '@/game/objects/Agent';
@@ -42,9 +42,9 @@ export class Floor {
   private drawDropZone(): void {
     const z = this.dropZone && this.world.zones.find((x) => x.dept.id === this.dropZone);
     if (!z) return;
-    fillRect(this.g, z.ox, z.oy, z.width, RH, '#ffe14a', 0.14);
+    fillRect(this.g, z.ox, z.oy, z.width, z.height, '#ffe14a', 0.14);
     this.g.lineStyle(2, hex('#ffe14a'), 1);
-    this.g.strokeRect(z.ox + 1, z.oy + 1, z.width - 2, RH - 2);
+    this.g.strokeRect(z.ox + 1, z.oy + 1, z.width - 2, z.height - 2);
   }
 
   /**

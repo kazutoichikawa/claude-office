@@ -87,12 +87,13 @@ export function AppProvider(props: {
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-/** 部署の並び・枠の幅・部署ごとの人数から決まる部屋の配置（それが変わったときだけ計算し直す） */
+/** 部署の並び・枠の大きさ・部署ごとの人数から決まる部屋の配置（それが変わったときだけ計算し直す） */
 export function useWorld(): WorldLayout {
-  const { departments, sessions, floorCols } = useApp().state;
+  const { departments, sessions, floorCols, floorSize } = useApp().state;
   const people = departments.map((d) => sessions.filter((s) => s.departmentId === d.id).length).join();
   const waiting = sessions.filter((s) => s.departmentId === null).length;
-  return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting), [departments, floorCols, people, waiting]);
+  const minRatio = floorSize.width ? floorSize.height / floorSize.width : 0;
+  return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting, minRatio), [departments, floorCols, people, waiting, minRatio]);
 }
 
 export function useApp(): AppValue {

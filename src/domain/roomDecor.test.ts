@@ -12,8 +12,7 @@ test('roomDecor は、同じ部署ならいつも同じで、部署が違えば�
 });
 
 test('roomDecor の家具は、重ならず、壁ぎわに収まり、入口と歩く場所をふさがない', () => {
-  const H = 144;
-  for (const W of [124, 264, 404, 1104])
+  for (const [W, H] of [[124, 144], [264, 144], [404, 144], [1104, 144], [124, 187], [404, 400]])
     for (const id of ids) {
       const { items, rug } = roomDecor(id, W, H);
       assert.ok(rug.x >= 4 && rug.x + rug.width <= W - 4);
@@ -26,4 +25,8 @@ test('roomDecor の家具は、重ならず、壁ぎわに収まり、入口と�
         for (const b of boxes.slice(i + 1)) assert.ok(a.r <= b.x || b.r <= a.x || a.b <= b.y || b.b <= a.y, `${id}: 重なっている`);
       }
     }
+});
+
+test('roomDecor は、部屋の高さが変わっても同じ家具を置く', () => {
+  for (const id of ids) assert.deepEqual(roomDecor(id, 264, 300).items.map((d) => d.kind), roomDecor(id, 264, 144).items.map((d) => d.kind));
 });

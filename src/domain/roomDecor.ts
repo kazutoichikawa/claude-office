@@ -24,7 +24,9 @@ export interface RoomDecor {
 const COLORS = ['#c9675b', '#5b8fc9', '#5fae7a', '#d6a24a', '#9a78c8', '#4fa7a7'];
 /** 壁ぎわの家具と壁のあいだ */
 const WALL = 6;
-/** 横の壁ぎわの1つ分の高さと、いちばん下の家具の下端（部屋の下端から。その下は観葉植物） */
+/** 横の壁ぎわに置く数。高い部屋では間をあけて並べる（窓の大きさを変えるたびに家具が入れ替わらないよう、数は変えない） */
+const SIDE_COUNT = 2;
+/** 横の壁ぎわの1つ分の高さの下限と、いちばん下の家具の下端（部屋の下端から。その下は観葉植物） */
 const SIDE_STEP = 32;
 const SIDE_FROM = 26;
 /** 奥の家具にかからない、横の壁ぎわの上端 */
@@ -61,8 +63,8 @@ export function roomDecor(departmentId: string, width: number, height: number): 
   const fronts = shuffle(Object.keys(FRONT_DECOR) as (keyof typeof FRONT_DECOR)[]);
 
   const rug = { style: pick(RUGS), color: pick(COLORS) };
-  const bottoms: number[] = [];
-  for (let b = height - SIDE_FROM; b - 28 >= SIDE_TOP; b -= SIDE_STEP) bottoms.push(b);
+  const step = Math.max(SIDE_STEP, Math.floor((height - SIDE_FROM - SIDE_TOP) / SIDE_COUNT));
+  const bottoms = Array.from({ length: SIDE_COUNT }, (_, i) => height - SIDE_FROM - i * step);
   const spots = shuffle((['left', 'right'] as const).flatMap((side) => bottoms.map((bottom) => ({ side, bottom }))));
   const items: Decor[] = spots.slice(0, spots.length - Math.floor(random() * 2)).map(({ side, bottom }, i) => {
     const kind = sides[i];
@@ -80,7 +82,7 @@ export function roomDecor(departmentId: string, width: number, height: number): 
     const left = i % 2 === 0 ? FRONT_LEFT : width / 2 + DOOR;
     items.push({ kind, x: Math.round(left + (i >> 1) * slot + (slot - w) / 2), y: height - 5 - h, color: pick(COLORS) });
   }
-  // ラグは中央。模様（8ドットのます）が割り切れる幅にする
+  // ラグは中央。模様（8ドットのます）が割り切れる大きさにする
   const rugWidth = Math.max(56, Math.floor((width - 96) / 8) * 8);
-  return { rug: { ...rug, x: (width - rugWidth) / 2, y: 62, width: rugWidth, height: 48 }, items };
+  return { rug: { ...rug, x: (width - rugWidth) / 2, y: 62, width: rugWidth, height: Math.floor((height - 96) / 8) * 8 }, items };
 }

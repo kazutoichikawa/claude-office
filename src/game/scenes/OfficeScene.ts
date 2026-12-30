@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
 import { Floor, type FlowLink } from '@/game/world/Floor';
-import { LOBBY_ID, RH, roomWalk, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
+import { LOBBY_ID, roomWalk, stretchY, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
@@ -76,7 +76,7 @@ export class OfficeScene extends Phaser.Scene {
    * 残る部署の Claude は部屋の中の位置を保って移し、無くなった部署の Claude は退席させる。
    */
   setWorld(world: WorldLayout): void {
-    const from = JSON.stringify(this.world.halls);
+    const from = this.world;
     this.world = world;
     this.floor.setWorld(world);
     for (const a of [...this.agents.values()]) {
@@ -85,8 +85,10 @@ export class OfficeScene extends Phaser.Scene {
       if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy, width: z.width });
       else this.removeAgent(a.id);
     }
-    // 通路の形が変わったら、部屋を横切って歩かないよう、その場で並び直す
-    const changed = JSON.stringify(world.halls) !== from;
+    // 通路の形が変わったら、部屋を横切って歩かないよう、その場で並び直す。高さだけなら、いまいるところを保つ
+    const shape = (w: WorldLayout) => JSON.stringify([w.width, w.halls.map((h) => h.gaps.map((g) => g.x))]);
+    const changed = shape(world) !== shape(from);
+    if (!changed) for (const a of this.agentsIn(LOBBY_ID)) a.y = stretchY(from, world, a.y);
     if (changed) this.hallOf.clear();
     this.spreadHalls(changed);
     this.fitView();
@@ -190,7 +192,7 @@ export class OfficeScene extends Phaser.Scene {
 
   /** その位置にある部屋の部署 */
   zoneAt(x: number, y: number): string | undefined {
-    return this.world.zones.find((z) => x >= z.ox && x < z.ox + z.width && y >= z.oy && y < z.oy + RH)?.dept.id;
+    return this.world.zones.find((z) => x >= z.ox && x < z.ox + z.width && y >= z.oy && y < z.oy + z.height)?.dept.id;
   }
 
   /** ドラッグ中の Claude を落とす先として光らせる部屋 */
