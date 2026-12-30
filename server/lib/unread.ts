@@ -7,6 +7,7 @@ import * as repo from '@server/repository';
 import { readDesktopQueries } from '@server/lib/desktopCache';
 import { listCodeUpdates } from '@server/lib/desktopSession';
 import { publish } from '@server/lib/liveEvents';
+import { latestRunsOf, type LatestRuns } from '@/domain/latestRun';
 import { unreadOf, updatesFromCache, type UnreadMap } from '@/domain/unread';
 
 /**
@@ -25,6 +26,7 @@ interface Saved {
 
 let saved: Saved | null = null;
 let current: UnreadMap = {};
+let runs: LatestRuns = {};
 
 async function load(): Promise<Saved> {
   if (saved) return saved;
@@ -40,6 +42,8 @@ async function save(): Promise<void> {
 }
 
 export const getUnread = (): UnreadMap => current;
+/** スケジュールのタスクの最新の回（開く先に使う） */
+export const getLatestRuns = (): LatestRuns => runs;
 
 /** 読んだことにする（このアプリから開いたとき） */
 export async function markRead(sessionId: string): Promise<void> {
@@ -56,6 +60,12 @@ function set(next: UnreadMap): void {
   publish({ type: 'unread', unread: current });
 }
 
+function setRuns(next: LatestRuns): void {
+  if (JSON.stringify(next) === JSON.stringify(runs)) return;
+  runs = next;
+  publish({ type: 'latest-runs', runs });
+}
+
 const run = promisify(execFile);
 /** いちばん手前のアプリが Claude Desktop か */
 async function desktopInFront(): Promise<boolean> {
@@ -70,6 +80,7 @@ async function desktopInFront(): Promise<boolean> {
 async function check(): Promise<void> {
   const { since, reads } = await load();
   const [queries, code, sessions] = await Promise.all([readDesktopQueries(), listCodeUpdates(), repo.listSessions()]);
+  if (queries) setRuns(latestRunsOf(sessions, queries)); // 読めなかったときは、前のまま
   const fresh = code.filter((u) => u.at > since);
   const updates = [...fresh, ...(queries ? updatesFromCache(queries) : [])];
   let next = unreadOf(sessions, updates, reads);

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { Session, SessionStatus, Task } from '@/domain/types';
 import type { FlowRun } from '@/domain/flow';
 import type { TicketList } from '@/domain/ticket';
+import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 
 /** 画面へのお知らせ（Server-Sent Events で配る） */
@@ -17,6 +18,8 @@ export type LiveEvent =
   | { type: 'session-removed'; sessionId: string; title?: string }
   /** まだ読んでいない返答が変わった（全部を送る） */
   | { type: 'unread'; unread: UnreadMap }
+  /** スケジュールのタスクの最新の回が変わった（全部を送る） */
+  | { type: 'latest-runs'; runs: LatestRuns }
   /** タスクが作成・編集された（ほかに開いている画面を合わせる） */
   | { type: 'task-changed'; task: Task }
   /** タスクの Claude が、手順を書き終えた・作業を終えた */

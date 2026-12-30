@@ -1,5 +1,6 @@
 import { floorColumns, splitHeights } from '@/domain/floorPlan';
 import type { TicketList, TicketSync } from '@/domain/ticket';
+import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, Task } from '@/domain/types';
 import type { FlowEdge, FlowRun } from '@/domain/flow';
@@ -83,6 +84,8 @@ export interface AppState {
   listHeight: number | null;
   /** まだ読んでいない返答（セッション ID → 返答の時刻など） */
   unread: UnreadMap;
+  /** スケジュールのタスクの最新の回（セッション ID → URL） */
+  latestRuns: LatestRuns;
   /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */
   selectedAgentId: string | null;
 }
@@ -119,6 +122,7 @@ export type Action =
   | { type: 'bookshelf/close' }
   | { type: 'toast/show'; text: string }
   | { type: 'unread/set'; unread: UnreadMap }
+  | { type: 'latestRuns/set'; runs: LatestRuns }
   | { type: 'floor/size'; width: number; free: number; list: number }
   | { type: 'floor/office-height'; height: number | null }
   | { type: 'agent/select'; agentId: string | null };
@@ -143,6 +147,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     toast: null,
     selectedAgentId: null,
     unread: {},
+    latestRuns: {},
     floorCols: 2,
     officeHeight: null,
     room: { free: 0, list: 0 },
@@ -188,6 +193,8 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'unread/set':
       return { ...state, unread: action.unread };
+    case 'latestRuns/set':
+      return { ...state, latestRuns: action.runs };
     case 'departments/set':
       return { ...state, departments: sortDepartments(action.departments) };
     case 'department/patch':

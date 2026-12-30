@@ -85,6 +85,8 @@ test('sessionOpenUrl prefers the linked Claude Code session, then url, otherwise
   assert.equal(sessionOpenUrl({ url, claudeCodeConnected: true }), 'claude://claude.ai/chat/abc');
   assert.equal(sessionOpenUrl({ url }), 'claude://claude.ai/chat/abc');
   assert.equal(sessionOpenUrl({}), null);
+  // スケジュールのタスクは、動かした回があればそちら
+  assert.equal(sessionOpenUrl({ url: 'https://claude.ai/scheduled-task/trig_01T' }, 'https://claude.ai/cowork/cse_01'), 'claude://claude.ai/cowork/cse_01');
 });
 
 test('autoSessionTitle は Desktop のタイトル、無ければフォルダ名、長ければ 20 文字に切る', () => {

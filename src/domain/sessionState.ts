@@ -99,13 +99,13 @@ export const desktopOpenUrl = (url: string): string => (url.startsWith('claude:/
 
 /**
  * セッションを Claude Desktop で開くリンク。Claude Code と連携済みならその Code セッション、無ければ url。どちらも無ければ null。
- * unreadUrl＝まだ読んでいない返答が別の場所にある（スケジュールのタスクが動かした回）なら、そちら
+ * runUrl＝スケジュールのタスクが動かした回があれば、そちら
  */
 export function sessionOpenUrl(
   s: { url?: string; claudeCodeConnected?: boolean; claudeCodeSessionId?: string; claudeDesktopSessionId?: string },
-  unreadUrl?: string,
+  runUrl?: string,
 ): string | null {
-  if (unreadUrl) return desktopOpenUrl(unreadUrl);
+  if (runUrl) return desktopOpenUrl(runUrl);
   return (s.claudeCodeConnected ? claudeCodeOpenUrl(s) : null) ?? (s.url ? desktopOpenUrl(s.url) : null);
 }
 

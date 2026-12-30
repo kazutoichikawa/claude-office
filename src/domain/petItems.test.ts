@@ -29,3 +29,9 @@ test('petItems は、エピックの担当が未紐づけでも ❗ を出さず
   const items = petItems([lone, code('ask', 'awaiting_input')], {}, new Set(['lone', 'ask']));
   assert.deepEqual(items.map((i) => [i.sessionId, i.emoji]), [['ask', '❓']]);
 });
+
+test('petItems は、スケジュールのタスクなら、未読の回より新しい最新の回を開く', () => {
+  const task: Session = { id: 't', title: 't', color: '#fff', departmentId: null, status: 'idle', url: 'https://claude.ai/scheduled-task/trig_01T', claudeCodeConnected: true };
+  const items = petItems([task], { t: { at: 1, url: 'https://claude.ai/cowork/cse_01Old' } }, new Set(), { t: 'https://claude.ai/cowork/cse_01New' });
+  assert.deepEqual(items.map((i) => i.url), ['claude://claude.ai/cowork/cse_01New']);
+});

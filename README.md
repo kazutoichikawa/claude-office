@@ -227,7 +227,7 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 | オフィスの Claude | 白い「...」の小さな吹き出し | そのセッションを開く |
 | 画面の下を歩く Claude くん（Mac アプリ） | 白い「....」の吹き出し（1セッションに1つ） | そのセッションを開く |
 
-- 未読かどうかは Claude Desktop の記録（チャットの見た時刻、Cowork・クラウドの Code の未読フラグ、この Mac の Code を表示した時刻）から、3秒ごとに決める。Desktop で直接読んでも消える。スケジュールのタスクは、未読の回を開く。
+- 未読かどうかは Claude Desktop の記録（チャットの見た時刻、Cowork・クラウドの Code の未読フラグ、この Mac の Code を表示した時刻）から、3秒ごとに決める。Desktop で直接読んでも消える。スケジュールのタスクは、未読かどうかに関わらず、最後に始まった回（実行中も含む）を開く。Claude Desktop の一覧に回が無ければ、スケジュールの画面を開く（`src/domain/latestRun.ts`）。
 - この Mac の Code は表示した瞬間しか記録されないので、最後に表示したセッションに返答が来て、Claude Desktop がいちばん手前にあれば、見ているものとして既読にする。
 - このアプリから開いた時刻は `~/Library/Application Support/claude-company/reads.json` に持つ（`UNREAD_FILE` で変えられる）。
 - ターミナルで動かしている Claude Code は、見たかどうかの記録が無いので対象外。

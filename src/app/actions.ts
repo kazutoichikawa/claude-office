@@ -3,6 +3,7 @@ import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { DepartmentFlow, FlowRun } from '@/domain/flow';
 import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe } from '@/domain/ticket';
+import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { shownTasks, TASK_STATUS_LOOK } from '@/domain/taskPlan';
@@ -120,7 +121,7 @@ export function makeActions(
   const nameOf = (session: Session) => (getState().view === 'tasks' && crewOf(getState().tasks).get(session.id)?.title) || session.title;
   const openSession = (session: Session, behind = false) => {
     const { [session.id]: unread, ...rest } = getState().unread;
-    const url = sessionOpenUrl(session, unread?.url);
+    const url = sessionOpenUrl(session, getState().latestRuns[session.id] ?? unread?.url);
     if (!url) return false;
     dispatch({ type: 'unread/set', unread: rest });
     void source.markRead(session.id).catch(() => {}); // 届かなくても、Desktop で読めば消える
@@ -661,6 +662,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     /** まだ読んでいない返答が変わった */
     unread(unread: UnreadMap): void {
       dispatch({ type: 'unread/set', unread });
+    },
+    /** スケジュールのタスクの最新の回が変わった */
+    latestRuns(runs: LatestRuns): void {
+      dispatch({ type: 'latestRuns/set', runs });
     },
     /** フックで変わったセッションの状態 */
     sessionStatus(d: { sessionId: string; status: Session['status']; claudeDesktopSessionId?: string }): void {

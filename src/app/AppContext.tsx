@@ -4,6 +4,7 @@ import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import type { Department, Product, Session, Task } from '@/domain/types';
 import type { FlowRun } from '@/domain/flow';
 import type { TicketList } from '@/domain/ticket';
+import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 import { loadOfficeHeight, saveOfficeHeight } from '@/app/officeHeight';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
@@ -64,6 +65,7 @@ export function AppProvider(props: {
     });
     events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
     events.addEventListener('unread', (ev) => h.unread(parse<{ unread: UnreadMap }>(ev).unread));
+    events.addEventListener('latest-runs', (ev) => h.latestRuns(parse<{ runs: LatestRuns }>(ev).runs));
     events.addEventListener('task-changed', (ev) => h.taskChanged(parse<{ task: Task }>(ev).task));
     events.addEventListener('task-updated', (ev) => h.taskUpdated(parse<{ task: Task }>(ev).task));
     events.addEventListener('tickets', (ev) => h.ticketsFetched(parse<TicketList>(ev)));
