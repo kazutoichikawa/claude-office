@@ -273,11 +273,11 @@ export const taskFiles = pgTable(
   ],
 );
 
-/** 外部のチケット（Jira）の接続設定。1行だけ。API トークンは入れない（.env の JIRA_API_TOKEN） */
+/** 外部のチケット（Jira）の接続設定。1スペースに1行。API トークンは入れない（.env の JIRA_API_TOKEN） */
 export const ticketConnections = pgTable(
   'ticket_connections',
   {
-    id: text('id').primaryKey().default('default'),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     /** サイトの URL（https://<サイト>.atlassian.net） */
     siteUrl: text('site_url').notNull(),
     cloudId: text('cloud_id').notNull(),
@@ -293,9 +293,11 @@ export const ticketConnections = pgTable(
     startDateFieldId: text('start_date_field_id'),
     /** Jira のステータスの ID → 持ち場。自動の対応から変えたものだけ */
     statusMap: jsonb('status_map').$type<StatusMap>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check('ticket_connections_single_check', sql`${t.id} = 'default'`)],
+  // 画面ではチケットをキー（ABC-1）で見分けるので、サイトが違っても同じキーのスペースは入れない
+  (t) => [unique('ticket_connections_space_key_key').on(t.spaceKey)],
 );
 
 /** 外部のチケットと、このアプリの紐付け。チケットの中身（件名・期限・ステータスなど）は持たない */
@@ -303,6 +305,8 @@ export const ticketLinks = pgTable(
   'ticket_links',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    /** どのスペースのチケットか */
+    connectionId: text('connection_id').notNull(),
     issueId: text('issue_id').notNull(),
     issueKey: text('issue_key').notNull(),
     /** 種別。発行するセッションの種類が決まる（tasks と同じ） */
@@ -312,7 +316,9 @@ export const ticketLinks = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    unique('ticket_links_issue_id_key').on(t.issueId),
+    // チケットの ID は、サイトが違うと重なることがある
+    unique('ticket_links_connection_id_issue_id_key').on(t.connectionId, t.issueId),
+    foreignKey({ name: 'ticket_links_connection_id_fkey', columns: [t.connectionId], foreignColumns: [ticketConnections.id] }).onDelete('cascade'),
     foreignKey({ name: 'ticket_links_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('set null'),
     index('ticket_links_session_id_idx').on(t.sessionId),
     check('ticket_links_kind_check', sql`${t.kind} IN (${sql.raw(TASK_KINDS.map((k) => `'${k}'`).join(', '))})`),

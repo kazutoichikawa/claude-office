@@ -1,21 +1,35 @@
 import * as repo from '@server/repository';
 import { JiraError, getIssue, myAccountId, searchIssues } from '@server/lib/jiraClient';
 import { publish } from '@server/lib/liveEvents';
-import { inScope, ticketFields, ticketJql, toTicketTask, type JiraIssue, type TicketConnection, type TicketList, type TicketSync } from '@/domain/ticket';
+import { inScope, mergeSync, ticketFields, ticketJql, toTicketTask, type JiraIssue, type TicketConnection, type TicketList } from '@/domain/ticket';
 
 /**
- * Jira のチケットの取得。15分ごとと、このアプリから Jira を変えたあとに行う。
+ * Jira のチケットの取得。15分ごとと、このアプリから Jira を変えたあと（そのスペースだけ）に行う。
  * 中身はここ（メモリ）にだけ置き、DB には紐付けだけを残す。完了などで対象から外れたら、紐付けも消す
  */
 const EVERY_MS = 15 * 60_000;
 /** 変えたばかりのチケットが、検索の結果に正しく出るまでの時間（公式には「数秒から数分」） */
 const FRESH_MS = 10 * 60_000;
 
-let issues = new Map<string, JiraIssue>();
-let status: Omit<TicketSync, 'configured'> = { syncedAt: null, error: null };
-/** チケットの ID → このアプリから変えた時刻 / 消した時刻 */
-const touched = new Map<string, number>();
-const deleted = new Map<string, number>();
+/** 1つのスペースの、取得した中身と様子 */
+interface SpaceCache {
+  issues: Map<string, JiraIssue>;
+  syncedAt: number | null;
+  error: string | null;
+  /** チケットの ID → このアプリから変えた時刻 / 消した時刻 */
+  touched: Map<string, number>;
+  deleted: Map<string, number>;
+}
+/** 接続設定の ID → 中身 */
+const caches = new Map<string, SpaceCache>();
+function cacheOf(connectionId: string): SpaceCache {
+  let cache = caches.get(connectionId);
+  if (!cache) {
+    cache = { issues: new Map(), syncedAt: null, error: null, touched: new Map(), deleted: new Map() };
+    caches.set(connectionId, cache);
+  }
+  return cache;
+}
 
 const recent = (m: Map<string, number>): string[] => {
   for (const [id, at] of m) if (Date.now() - at > FRESH_MS) m.delete(id);
@@ -31,10 +45,20 @@ export function inTurn<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export async function ticketList(): Promise<TicketList> {
-  const c = await repo.getTicketConnection();
-  if (!c) return { tickets: [], sync: { configured: false, syncedAt: null, error: null } };
-  const links = await repo.listTicketLinks();
-  return { tickets: links.map((l) => toTicketTask(l, issues.get(l.issueId), c)), sync: { configured: true, ...status } };
+  const [connections, links] = await Promise.all([repo.listTicketConnections(), repo.listTicketLinks()]);
+  const byId = new Map(connections.map((c) => [c.id, c]));
+  return {
+    tickets: links.flatMap((l) => {
+      const c = byId.get(l.connectionId);
+      return c ? [toTicketTask(l, cacheOf(c.id).issues.get(l.issueId), c)] : [];
+    }),
+    sync: mergeSync(
+      connections.map((c) => {
+        const { syncedAt, error } = cacheOf(c.id);
+        return { space: { id: c.id, key: c.spaceKey, siteUrl: c.siteUrl }, syncedAt, error };
+      }),
+    ),
+  };
 }
 
 async function announce(): Promise<void> {
@@ -47,15 +71,17 @@ export async function closeLink(id: string): Promise<void> {
   if (sessionId) publish({ type: 'session-removed', sessionId });
 }
 
-async function fetchAll(c: TicketConnection): Promise<void> {
+/** sameSite は、同じサイトのほかの接続設定（チケットがスペースのあいだを移ったときに、紐付けを引き継ぐ） */
+async function fetchSpace(c: TicketConnection, sameSite: TicketConnection[]): Promise<void> {
+  const cache = cacheOf(c.id);
   const fields = ticketFields(c);
-  const gone = new Set(recent(deleted));
-  const found = (await searchIssues(c, ticketJql(c), fields, recent(touched))).filter((i) => inScope(i, c) && !gone.has(i.id));
+  const gone = new Set(recent(cache.deleted));
+  const found = (await searchIssues(c, ticketJql(c), fields, recent(cache.touched))).filter((i) => inScope(i, c) && !gone.has(i.id));
   const next = new Map(found.map((i) => [i.id, i]));
-  await repo.addTicketLinks(found);
+  await repo.addTicketLinks(c.id, found, sameSite.map((s) => s.id));
 
   // 結果に無い紐付けは、1件ずつ確かめてから消す。ログインできていないと「見つからない」になるので、先に自分だと確かめる
-  const missing = (await repo.listTicketLinks()).filter((l) => !next.has(l.issueId));
+  const missing = (await repo.listTicketLinks()).filter((l) => l.connectionId === c.id && !next.has(l.issueId));
   if (missing.length && (await myAccountId(c)).accountId !== c.accountId) throw new JiraError('設定と違うアカウントのトークンです。設定をやり直してください', 409, 200);
   for (const link of missing) {
     let issue: JiraIssue | null = null;
@@ -64,25 +90,37 @@ async function fetchAll(c: TicketConnection): Promise<void> {
     } catch (e) {
       if (!(e instanceof JiraError && e.jiraStatus === 404)) throw e;
     }
-    if (issue && inScope(issue, c)) next.set(issue.id, issue);
-    else await closeLink(link.id);
+    const at = issue && [c, ...sameSite].find((s) => inScope(issue, s));
+    if (!issue || !at) await closeLink(link.id);
+    else if (at.id === c.id) next.set(issue.id, issue);
+    // 中身は、移った先のスペースの取得で入る（検索にすぐ出るように、変えたものとして覚えておく）
+    else {
+      await repo.addTicketLinks(at.id, [issue], [c.id]);
+      cacheOf(at.id).touched.set(issue.id, Date.now());
+    }
   }
-  issues = next;
+  cache.issues = next;
 }
 
-/** inTurn の中から呼ぶ取得。失敗しても投げず、わけを画面に出す（前に取得した中身は残す） */
-export async function refresh(changed?: string): Promise<void> {
-  if (changed) touched.set(changed, Date.now());
-  const c = await repo.getTicketConnection();
-  if (!c) return;
-  try {
-    await fetchAll(c);
-    status = { syncedAt: Date.now(), error: null };
-  } catch (e) {
-    if (!(e instanceof JiraError)) console.error('[tickets] チケットを取得できませんでした', e);
-    status = { ...status, error: e instanceof JiraError ? e.message : 'チケットを取得できませんでした' };
+/**
+ * inTurn の中から呼ぶ取得。only があればそのスペースだけ、無ければすべて。changed は、このアプリから変えたチケットの ID。
+ * 失敗しても投げず、わけを画面に出す（前に取得した中身は残し、ほかのスペースは続ける）
+ */
+export async function refresh(only?: TicketConnection, changed?: string): Promise<void> {
+  if (only && changed) cacheOf(only.id).touched.set(changed, Date.now());
+  const all = await repo.listTicketConnections();
+  for (const c of all) {
+    if (only && only.id !== c.id) continue;
+    const cache = cacheOf(c.id);
+    try {
+      await fetchSpace(c, all.filter((o) => o.id !== c.id && o.cloudId === c.cloudId && o.accountId === c.accountId));
+      Object.assign(cache, { syncedAt: Date.now(), error: null });
+    } catch (e) {
+      if (!(e instanceof JiraError)) console.error('[tickets] チケットを取得できませんでした', c.spaceKey, e);
+      cache.error = e instanceof JiraError ? e.message : 'チケットを取得できませんでした';
+    }
   }
-  await announce();
+  if (all.length) await announce();
 }
 
 let waiting: Promise<void> | null = null;
@@ -96,19 +134,25 @@ export function syncTickets(): Promise<void> {
 }
 
 /** このアプリからチケットを消した */
-export function forgetIssue(issueId: string): void {
-  deleted.set(issueId, Date.now());
-  touched.delete(issueId);
-  issues.delete(issueId);
+export function forgetIssue(connectionId: string, issueId: string): void {
+  const cache = cacheOf(connectionId);
+  cache.deleted.set(issueId, Date.now());
+  cache.touched.delete(issueId);
+  cache.issues.delete(issueId);
 }
 
-/** 接続先を変えたとき：前の接続先の中身と紐付けを捨てる */
-export async function resetTickets(): Promise<void> {
-  issues = new Map();
-  touched.clear();
-  deleted.clear();
-  status = { syncedAt: null, error: null };
-  for (const l of await repo.listTicketLinks()) await closeLink(l.id);
+/** 接続先を変えたとき・外すとき：そのスペースの中身と紐付けを捨てる */
+export async function resetTickets(connectionId: string): Promise<void> {
+  caches.delete(connectionId);
+  for (const l of await repo.listTicketLinks()) if (l.connectionId === connectionId) await closeLink(l.id);
+}
+
+/** 連携を外す。Jira のチケットは変わらない */
+export async function removeSpace(connectionId: string): Promise<void> {
+  await resetTickets(connectionId);
+  await repo.deleteTicketConnection(connectionId);
+  caches.delete(connectionId);
+  await announce();
 }
 
 export function watchTickets(): void {

@@ -58,10 +58,12 @@ export interface Actions {
   syncTickets(): Promise<Result>;
   getTicketMoves(ticketId: string): Promise<TicketMove[]>;
   moveTicket(ticketId: string, move: TicketMove): Promise<Result>;
-  moveTaskToTicket(taskId: string): Promise<Result>;
-  getTicketConnection(): Promise<TicketConnectionState>;
+  moveTaskToTicket(taskId: string, connectionId: string): Promise<Result>;
+  getTicketConnections(): Promise<TicketConnectionState>;
   testTicketConnection(input: TicketConnectionInput): Promise<{ ok: true; probe: TicketProbe } | { ok: false; error: string }>;
-  saveTicketConnection(input: TicketConnectionInput & TicketMapping): Promise<Result>;
+  /** id があれば置き換え、無ければ足す */
+  saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string): Promise<Result>;
+  deleteTicketConnection(id: string): Promise<Result>;
   // フロー
   loadFlowEdges(zoneId: string): Promise<void>;
   getFlow(zoneId: string): Promise<FlowInfo>;
@@ -560,9 +562,9 @@ export function makeActions(
         return failure(e, 'ステータスを変えられませんでした');
       }
     },
-    moveTaskToTicket: async (taskId) => {
+    moveTaskToTicket: async (taskId, connectionId) => {
       try {
-        const { ticket, key, dated } = await source.moveTaskToTicket(taskId);
+        const { ticket, key, dated } = await source.moveTaskToTicket(taskId, connectionId);
         dispatch({ type: 'tasks/remove', id: taskId });
         if (ticket) dispatch({ type: 'tasks/upsert', task: ticket });
         toast(dated ? `Jira に ${key} を作って移しました` : `Jira に ${key} を作って移しました（日付は説明文に入れました）`);
@@ -571,7 +573,7 @@ export function makeActions(
         return failure(e, 'Jira に移せませんでした');
       }
     },
-    getTicketConnection: () => source.getTicketConnection(),
+    getTicketConnections: () => source.getTicketConnections(),
     testTicketConnection: async (input) => {
       try {
         return { ok: true, probe: await source.testTicketConnection(input) };
@@ -579,14 +581,23 @@ export function makeActions(
         return failure(e, '接続を確かめられませんでした');
       }
     },
-    saveTicketConnection: async (input) => {
+    saveTicketConnection: async (input, id) => {
       try {
-        await source.saveTicketConnection(input);
+        await source.saveTicketConnection(input, id);
         await self.loadTasks();
         toast('Jira との連携を保存しました');
         return { ok: true };
       } catch (e) {
         return failure(e, '設定を保存できませんでした');
+      }
+    },
+    deleteTicketConnection: async (id) => {
+      try {
+        await source.deleteTicketConnection(id);
+        await self.loadTasks();
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '連携を外せませんでした');
       }
     },
 

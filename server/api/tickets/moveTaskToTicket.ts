@@ -2,7 +2,7 @@ import { openAsBlob } from 'node:fs';
 import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { tryMove } from '@server/api/tickets/startTicket';
-import { sendError } from '@server/lib/http';
+import { readJsonBody, sendError } from '@server/lib/http';
 import { addAttachment, createIssue, deleteIssue, JiraError } from '@server/lib/jiraClient';
 import { connection, ticketOf } from '@server/lib/ticketAccess';
 import { removeTaskFolder } from '@server/lib/taskFiles';
@@ -56,13 +56,14 @@ async function cancel(c: TicketConnection, issue: { id: string; key: string }, w
 }
 
 /**
- * POST /api/tasks/:id/move-to-ticket — タスクを Jira に移す → { ticket, key, dated }。
+ * POST /api/tasks/:id/move-to-ticket — タスクを Jira に移す { connectionId（スペースが1つなら省ける） } → { ticket, key, dated }。
  * チケットを作り、参照資料をすべて添付できたら、タスクは紐付けに置き換わる（この Mac の資料の写しも消す）
  */
 export async function moveTaskToTicket(ctx: RouterContext): Promise<void> {
+  const connectionId = readJsonBody(ctx)?.connectionId;
   // 順番に行うので、続けて押されても2つめは「見つかりません」になる
   await inTurn(async () => {
-    const c = await connection();
+    const c = await connection(typeof connectionId === 'string' ? connectionId : undefined);
     const task = await repo.getTask(ctx.params.id);
     if (!task) return sendError(ctx, 404, 'タスクが見つかりません');
     if (task.status === 'done') return sendError(ctx, 409, '完了したタスクは移せません');
@@ -75,7 +76,7 @@ export async function moveTaskToTicket(ctx: RouterContext): Promise<void> {
     }
     let link: Awaited<ReturnType<typeof repo.replaceTaskWithLink>>;
     try {
-      link = await repo.replaceTaskWithLink(task.id, issue, files.map((f) => f.id));
+      link = await repo.replaceTaskWithLink(task.id, c.id, issue, files.map((f) => f.id));
     } catch (e) {
       console.error('[tickets] 作ったチケットを紐付けられませんでした', issue.key, e);
       throw new JiraError(`Jira に ${issue.key} を作りましたが、このアプリのタスクを置き換えられませんでした。もう一度移すと二重になるので、タスクを手で削除してください`, 500, 0);
@@ -84,7 +85,7 @@ export async function moveTaskToTicket(ctx: RouterContext): Promise<void> {
     await removeTaskFolder(task.id).catch((e) => console.error('[tickets] 移したタスクの資料の写しを消せませんでした', e));
     // 進めていたタスクは、チケットも進行中にする
     if (task.status === 'doing' || task.status === 'review') await tryMove(c, issue.id, 'doing');
-    await refresh(issue.id);
+    await refresh(c, issue.id);
     ctx.body = { ticket: await ticketOf(link.id), key: issue.key, dated };
   });
 }

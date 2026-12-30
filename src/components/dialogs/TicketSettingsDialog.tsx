@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '@/app/AppContext';
 import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
-import { DialogHeader, ErrorLine, useFieldForm } from '@/components/dialogs/parts';
+import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, useFocusOnMount } from '@/components/dialogs/parts';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { TICKET_STAGES, type TicketConnection, type TicketConnectionInput, type TicketMapping, type TicketProbe, type TicketStage } from '@/domain/ticket';
 import type { TicketConnectionState } from '@/services/dataSource';
@@ -21,25 +21,91 @@ export function TicketSettingsDialog() {
   );
 }
 
+/** 出している画面：一覧 / スペースの追加・変更（id が無ければ追加）/ 外す前の確認 */
+type View = { kind: 'list' } | { kind: 'form'; id?: string } | { kind: 'remove'; id: string };
+
 function Settings({ close }: { close: () => void }) {
   const { actions } = useApp();
   const [saved, setSaved] = useState<TicketConnectionState | null>(null);
   const [error, setError] = useState('');
+  const [view, setView] = useState<View>({ kind: 'list' });
+  /** 開いたときと、保存・削除のあとに読み直す */
+  const [round, setRound] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: round が変わったら読み直す
   useEffect(() => {
     let live = true;
-    actions.getTicketConnection().then(
+    actions.getTicketConnections().then(
       (s) => live && setSaved(s),
       (e: unknown) => live && setError(e instanceof Error ? e.message : '設定を読み込めませんでした'),
     );
     return () => {
       live = false;
     };
-  }, [actions]);
+  }, [actions, round]);
+  const toList = () => {
+    setView({ kind: 'list' });
+    setError('');
+  };
+  const reload = () => {
+    toList();
+    setSaved(null);
+    setRound((n) => n + 1);
+  };
+
+  const list = saved?.connections ?? [];
+  const target = view.kind === 'list' ? undefined : list.find((c) => c.id === view.id);
+  let body: ReactNode = null;
+  if (!saved) body = error ? null : <p className="dnote">読み込んでいます…</p>;
+  else if (!list.length) body = <SettingsForm saved={saved} connection={null} back={null} cancel={close} done={reload} />;
+  else if (view.kind === 'form') body = <SettingsForm key={view.id ?? 'new'} saved={saved} connection={target ?? null} back={toList} cancel={toList} done={reload} />;
+  else if (view.kind === 'remove' && target)
+    body = (
+      <>
+        <p className="dlead">スペース「{target.spaceKey}」の連携を外します。Jira のチケットは変わりません。</p>
+        <p className="dnote">このアプリの一覧と工場から、このスペースのチケットが消えます。担当の Claude（部署に入れていないもの）も、このアプリから外れます。もう一度追加しても、担当の紐付けは戻りません。</p>
+        <ConfirmFooter backLabel="← 戻る" okLabel="連携を外す" busyLabel="外しています…" onBack={toList} onOk={() => actions.deleteTicketConnection(target.id)} onError={setError} onDone={reload} />
+      </>
+    );
+  else body = <SpaceList list={list} go={setView} close={close} />;
   return (
     <>
       <DialogHeader title="Jira 連携の設定" onClose={close} titleId={TITLE_ID} />
+      {body}
       <ErrorLine error={error} />
-      {saved ? <SettingsForm saved={saved} close={close} /> : error ? null : <p className="dnote">読み込んでいます…</p>}
+    </>
+  );
+}
+
+/** 連携しているスペースの一覧 */
+function SpaceList({ list, go, close }: { list: TicketConnection[]; go: (view: View) => void; close: () => void }) {
+  const addRef = useFocusOnMount<HTMLButtonElement>();
+  return (
+    <>
+      <p className="dnote">ここにあるスペースの、自分が担当のチケットを「タスク」にまとめて出します。</p>
+      <ul className="tkspaces">
+        {list.map((c) => (
+          <li key={c.id}>
+            <span className="tkspname">
+              <b>{c.spaceKey}</b>
+              <small className="tkspsite">{new URL(c.siteUrl).hostname}</small>
+            </span>
+            <button type="button" className="dbtn" aria-label={`${c.spaceKey} の設定`} onClick={() => go({ kind: 'form', id: c.id })}>
+              設定
+            </button>
+            <button type="button" className="dbtn" aria-label={`${c.spaceKey} の連携を外す`} onClick={() => go({ kind: 'remove', id: c.id })}>
+              外す…
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="dfoot">
+        <button type="button" className="dbtn" onClick={close}>
+          閉じる
+        </button>
+        <button ref={addRef} type="button" className="dbtn primary" onClick={() => go({ kind: 'form' })}>
+          ＋ スペースを追加
+        </button>
+      </div>
     </>
   );
 }
@@ -54,12 +120,24 @@ function firstMapping(c: TicketConnection | null, p: TicketProbe): TicketMapping
   return { issueTypeId: type?.id ?? '', startDateFieldId: startKept ? kept.startDateFieldId : p.startDateFieldId, statusMap: kept?.statusMap ?? {} };
 }
 
-function SettingsForm({ saved, close }: { saved: TicketConnectionState; close: () => void }) {
+interface FormProps {
+  saved: TicketConnectionState;
+  /** 変えるスペース。追加なら null */
+  connection: TicketConnection | null;
+  /** 一覧へ戻る。はじめての設定では null */
+  back: (() => void) | null;
+  cancel: () => void;
+  done: () => void;
+}
+
+/** 1つのスペースの接続先と対応 */
+function SettingsForm({ saved, connection: c, back, cancel, done }: FormProps) {
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
   const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
-  const c = saved.connection;
-  const [v, setV] = useState<TicketConnectionInput>({ siteUrl: c?.siteUrl ?? '', spaceKey: c?.spaceKey ?? '', accountEmail: c?.accountEmail ?? '' });
+  // 追加のときも、サイトとメールアドレスは同じことが多いので、はじめのスペースのものを入れておく
+  const from = c ?? saved.connections[0];
+  const [v, setV] = useState<TicketConnectionInput>({ siteUrl: from?.siteUrl ?? '', spaceKey: c?.spaceKey ?? '', accountEmail: from?.accountEmail ?? '' });
   const [probe, setProbe] = useState<TicketProbe | null>(null);
   const [mapping, setMapping] = useState<TicketMapping | null>(null);
   /** 接続先の欄を開いているか。つながっているあいだは、対応だけを見せる */
@@ -95,16 +173,16 @@ function SettingsForm({ saved, close }: { saved: TicketConnectionState; close: (
     if (!probe || !mapping) return connect();
     setBusy(true);
     setError('');
-    const res = await untilClosed(actions.saveTicketConnection({ ...v, ...mapping }));
+    const res = await untilClosed(actions.saveTicketConnection({ ...v, ...mapping }, c?.id));
     if (!res) return;
-    if (res.ok) return close();
+    if (res.ok) return done();
     fail(res.error, false);
   };
   const field = (label: string, key: keyof TicketConnectionInput, placeholder: string, type = 'text') => (
     <label className="dfield">
       <span className="dfieldname">{label}</span>
       <input
-        ref={key === 'siteUrl' ? inputRef : undefined}
+        ref={key === (from ? 'spaceKey' : 'siteUrl') ? inputRef : undefined}
         className="dinput"
         type={type}
         autoComplete="off"
@@ -149,8 +227,8 @@ function SettingsForm({ saved, close }: { saved: TicketConnectionState; close: (
       {moves ? <p className="dnote">接続先が変わります。いまのチケットの紐付けと、その担当の Claude（部署に入れていないもの）は、このアプリから外れます。Jira のチケットは変わりません。</p> : null}
       <ErrorLine error={error} />
       <div className="dfoot">
-        <button type="button" className="dbtn" disabled={busy} onClick={close}>
-          キャンセル
+        <button type="button" className="dbtn" disabled={busy} onClick={cancel}>
+          {back ? '← 戻る' : 'キャンセル'}
         </button>
         <button type="submit" className="dbtn primary" disabled={busy || !saved.tokenSet}>
           {busy ? '確かめています…' : probe ? '保存する' : '接続を確認'}

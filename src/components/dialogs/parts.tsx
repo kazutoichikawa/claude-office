@@ -85,8 +85,8 @@ export function MenuItem(props: {
   );
 }
 
-/** 確認の画面（戻る・削除する） */
-export function ConfirmFooter(props: { backLabel: string; onBack: () => void; onOk: () => Promise<Result>; onError: (error: string) => void; onDone: () => void }) {
+/** 確認の画面（戻る・削除する）。okLabel・busyLabel で「削除」以外の言い方にできる */
+export function ConfirmFooter(props: { backLabel: string; okLabel?: string; busyLabel?: string; onBack: () => void; onOk: () => Promise<Result>; onError: (error: string) => void; onDone: () => void }) {
   const untilClosed = useUntilClosed();
   const [busy, setBusy] = useState(false);
   const backRef = useFocusOnMount<HTMLButtonElement>();
@@ -106,7 +106,7 @@ export function ConfirmFooter(props: { backLabel: string; onBack: () => void; on
         {props.backLabel}
       </button>
       <button type="button" className="dbtn danger" disabled={busy} onClick={() => void ok()}>
-        {busy ? '削除しています…' : '削除する'}
+        {busy ? (props.busyLabel ?? '削除しています…') : (props.okLabel ?? '削除する')}
       </button>
     </div>
   );

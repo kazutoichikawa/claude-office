@@ -48,7 +48,7 @@ export async function updateTicket(ctx: RouterContext): Promise<void> {
     };
     const skipped = Object.keys(fields).length > 0 && (await editWithoutStart(c, link.issueId, fields));
     if (kind) await repo.updateTicketLink(link.id, { kind });
-    if (Object.keys(fields).length) await refresh(link.issueId);
+    if (Object.keys(fields).length) await refresh(c, link.issueId);
     // 1日だけの日程なら、期限だけでも同じになる
     ctx.body = { ticket: await ticketOf(link.id), startSkipped: skipped && startDate !== endDate };
   });
@@ -67,9 +67,9 @@ export async function deleteTicket(ctx: RouterContext): Promise<void> {
         throw e;
       }
     }
-    forgetIssue(link.issueId);
+    forgetIssue(c.id, link.issueId);
     await closeLink(link.id);
-    await refresh();
+    await refresh(c);
   });
   ctx.status = 204;
 }
@@ -87,7 +87,7 @@ export async function moveTicket(ctx: RouterContext): Promise<void> {
   await inTurn(async () => {
     const { c, link } = await linkOf(ctx.params.id);
     await doTransition(c, link.issueId, moveId);
-    await refresh(link.issueId);
+    await refresh(c, link.issueId);
     ctx.body = { ticket: await ticketOf(link.id) };
   });
 }

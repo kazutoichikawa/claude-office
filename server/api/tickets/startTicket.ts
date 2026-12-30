@@ -46,14 +46,14 @@ export async function startTicket(ctx: RouterContext): Promise<void> {
     const { c, link } = await linkOf(ctx.params.id);
     const ticket = await readTicket(c, link);
     if (ticket.status === 'done') {
-      await refresh(link.issueId);
+      await refresh(c, link.issueId);
       throw new JiraError('Jira で完了しているチケットです', 409, 0);
     }
     const session = await sessionFor(ticket);
     await repo.updateTicketLink(link.id, { sessionId: session.id });
     const openUrl = await startUrl(ticket, session, 'work');
     const moved = ticket.status !== 'todo' || (await tryMove(c, link.issueId, 'doing'));
-    await refresh(link.issueId);
+    await refresh(c, link.issueId);
     const { steps: _steps, ...rest } = ticket;
     ctx.body = { task: (await ticketOf(link.id)) ?? { ...rest, steps: '', sessionId: session.id }, session, openUrl, moved };
   });

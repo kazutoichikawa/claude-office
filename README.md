@@ -170,24 +170,25 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 
 ## Jira のチケット（「タスク」タブに混ぜて出す）
 
-設定したスペース（旧プロジェクト）で、**自分が担当の、完了していないチケット**を、タスクと同じタイムラインに出す。Jira Cloud だけ。
+設定したスペース（旧プロジェクト。いくつでも）で、**自分が担当の、完了していないチケット**を、タスクと同じタイムラインに出す。Jira Cloud だけ。
 
 ### 設定
 
 1. https://id.atlassian.com/manage-profile/security/api-tokens で「スコープ付き」の API トークンを作る（`read:jira-work`・`write:jira-work`・`read:jira-user`）。期限は最長1年。
 2. `.env` に `JIRA_API_TOKEN=` として書く（毎回読むので、サーバーの再起動は要らない）。DB・画面・ログには出さない。
-3. 「タスク」タブの右上の ⚙ で、サイトの URL・スペースのキー・メールアドレスを入れて「接続を確認」→「保存する」。サイトの ID・自分の識別子は Jira から調べる。
-4. 設定したあとは、⚙ を開くとすぐ Jira との対応を変えられる（はじめてのときは「接続を確認」のあと。接続先は「接続先」を押すと出る。`validateMapping`。サイトやスペースが違っても、ここで合わせる）。
+3. 「タスク」タブの右上の ⚙ で、サイトの URL・スペースのキー・メールアドレスを入れて「接続を確認」→「保存する」。サイトの ID・自分の識別子は Jira から調べる。2つめからは「＋ スペースを追加」。トークンは1つなので、どのスペースも同じ Atlassian アカウントで開けるものにする。同じキーのスペースは、サイトが違っても2つは入れられない（チケットをキーで見分けるため）。
+4. 設定したあとは、⚙ の一覧の「設定」で、スペースごとに Jira との対応を変えられる（はじめてのときは「接続を確認」のあと。接続先は「接続先」を押すと出る。`validateMapping`。サイトやスペースが違っても、ここで合わせる）。
    - ステータスと持ち場：Jira のステータスごとに、TODO・進行中・レビュー中を選ぶ。はじめは Jira の分類（未着手・進行中）で決まり、変えたものだけを `ticket_connections.status_map` に残す（`stageOf`）。Jira で「完了」に分類されるものは変えられない。
    - 開始日に使う項目：サイトにある日付の項目から選ぶ。はじめは「Start date」か「開始日」。使わなければ、期限だけの1日のバーになる。
    - タスクを Jira に移すときのチケットの種類。
    - 別のサイト・スペース・アカウントに変えると、対応ははじめの状態に戻る。
+5. 「外す…」で、そのスペースの連携だけを外す（紐付けは消える。Jira のチケットは変わらない）。
 
 ### 取得と紐付け
 
-- 起動したときと15分ごと、このアプリから Jira を変えたあと、「今すぐ更新」を押したときに取得する（`server/lib/ticketSync.ts`）。
+- 起動したときと15分ごと、このアプリから Jira を変えたあと、「今すぐ更新」を押したときに取得する（`server/lib/ticketSync.ts`）。スペースごとに取得し、1つが失敗しても、ほかは続ける。このアプリから変えたあとは、そのスペースだけ。
 - 件名・期限・ステータスなどは DB に持たず、サーバーのメモリにだけ置く。DB に残すのは紐付け（`ticket_links`：チケットの ID とキー・種別・担当の Claude）だけ。サーバーの起動後、まだ取得できていないチケットはキーだけを出す。
-- 完了した・Jira で消えた・担当が変わった・別のスペースに移ったチケットは、紐付けを消す。未配属の担当の Claude もアプリから外す（自動では足し直さない。Claude Desktop の会話は残る）。部署に入れた Claude は残す。
+- 完了した・Jira で消えた・担当が変わった・設定していないスペースに移ったチケットは、紐付けを消す。未配属の担当の Claude もアプリから外す（自動では足し直さない。Claude Desktop の会話は残る）。部署に入れた Claude は残す。同じサイトの、設定してあるスペースのあいだを移ったときは、担当の Claude ごと引き継ぐ。
 - 紐付けを消すのは、検索が最後まで終わり、アカウントが設定どおりで、そのチケットを1件ずつ確かめたあとだけ。通信やログインの失敗では消さず、わけを ⚙ の横に出す。
 - 書き込んだ直後の検索には古い結果が出るので、変えたチケットの ID を `reconcileIssues` に入れて取り直す。
 
@@ -201,8 +202,7 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 - 丸を押すと、いま選べる Jira のステータスが出る（解決状況などの入力が要るものは、Jira で変える）。工場で Claude を動かしたときも、ここで選ぶ。工場の持ち場は、設定の「ステータスと持ち場」で決まる（はじめは、Jira の「進行中」に分類されるものは、名前がレビュー中でも進行中に置く）。
 - 「作業開始」で、説明文を Jira から取って指示に入れ、種別に合うセッションを1つ発行して紐づけ、Jira を進行中にする。行き先が1つに決まらないときは、画面で選ぶ。そのあとのステータスは自動では動かさない。「手順を作成」は無い（手順の保存先が無いため）。エピックには「作業開始」も出さない（始まったセッションがあれば「作業確認」は出る）。
 - 削除は、確認のうえ Jira からも消す（元に戻せない）。サブタスクのあるチケットは消せない。
-- タスクの編集画面の「Jira に移す…」で、タスクを自分が担当のチケットにする。手順・参照URL・会議・目安時間・期間は説明文に入り、参照資料はチケットに添付する。すべて添付できたらタスクと、この Mac の資料の写しを消し、種別と担当の Claude を紐付けに引き継ぐ。途中で失敗したら、作りかけのチケットを消して、タスクを残す。
-- チケットの API は、この Mac からだけ使える（`localOnly`）。
+- タスクの編集画面の「Jira に移す…」で、タスクを自分が担当のチケットにする（スペースがいくつもあれば、移す先を選ぶ）。手順・参照URL・会議・目安時間・期間は説明文に入り、参照資料はチケットに添付する。すべて添付できたらタスクと、この Mac の資料の写しを消し、種別と担当の Claude を紐付けに引き継ぐ。途中で失敗したら、作りかけのチケットを消して、タスクを残す。
 
 ## 未配属（Claude Desktop からの自動の同期）
 
@@ -262,8 +262,10 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PATCH / DELETE | `/api/tickets/:id` | 件名・日程・種別を変える / Jira から消す |
 | GET / POST | `/api/tickets/:id/transitions` | 選べるステータス / ステータスを変える `{ moveId }` |
 | GET / POST | `/api/tickets/:id/prompt`・`/api/tickets/:id/start` | 貼り付ける指示 / Claude に頼む |
-| POST | `/api/tasks/:id/move-to-ticket` | タスクを Jira に移す |
-| GET / PUT / POST | `/api/ticket-connection`（POST は `/test`） | Jira の接続設定を読む / 保存する / 保存せずに確かめる |
+| POST | `/api/tasks/:id/move-to-ticket` | タスクを Jira に移す `{ connectionId }`（スペースが1つなら省ける） |
+| GET / POST | `/api/ticket-connections` | Jira のスペースの接続設定の一覧 / 追加 |
+| PUT / DELETE | `/api/ticket-connections/:id` | 接続設定を変える / 連携を外す |
+| POST | `/api/ticket-connections/test` | 保存せずに確かめる |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。並び順（空いている最初の場所）・色・台本はサーバーが自動で決める |
@@ -440,9 +442,9 @@ task_files（参照資料。中身は Mac の中のファイル）
       name: ファイル名 / size: 大きさ（バイト）
 
 ticket_links（Jira のチケットとの紐付け。中身は持たない）
-      issue_id（UNIQUE） / issue_key / kind: 種別（tasks と同じ） / session_id（担当の Claude）  NULL 可 / ON DELETE SET NULL
-ticket_connections（Jira の接続設定。1行だけ。API トークンは .env）
-      site_url / cloud_id / space_id / space_key / account_email / account_id / issue_type_id / start_date_field_id（NULL 可）
+      connection_id（ON DELETE CASCADE） / issue_id（connection_id との組で UNIQUE） / issue_key / kind: 種別（tasks と同じ） / session_id（担当の Claude）  NULL 可 / ON DELETE SET NULL
+ticket_connections（Jira の接続設定。1スペースに1行。API トークンは .env）
+      site_url / cloud_id / space_id / space_key（UNIQUE） / account_email / account_id / issue_type_id / start_date_field_id（NULL 可）
 ```
 
 - 部署を削除すると、その部署のセッションとプロダクトも消える。

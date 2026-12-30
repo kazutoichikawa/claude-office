@@ -1,5 +1,5 @@
 import { Router } from '@koa/router';
-import { getConnection, saveConnection, testConnection } from '@server/api/tickets/connectionRoutes';
+import { deleteConnection, listConnections, saveConnection, testConnection } from '@server/api/tickets/connectionRoutes';
 import { moveTaskToTicket } from '@server/api/tickets/moveTaskToTicket';
 import { getTicketPrompt, startTicket } from '@server/api/tickets/startTicket';
 import { deleteTicket, listMoves, listTickets, moveTicket, syncNow, updateTicket } from '@server/api/tickets/ticketRoutes';
@@ -17,6 +17,8 @@ ticketRouter
   .get('/tickets/:id/prompt', getTicketPrompt)
   .post('/tickets/:id/start', startTicket)
   .post('/tasks/:id/move-to-ticket', moveTaskToTicket)
-  .get('/ticket-connection', getConnection)
-  .put('/ticket-connection', saveConnection)
-  .post('/ticket-connection/test', testConnection);
+  .get('/ticket-connections', listConnections)
+  .post('/ticket-connections', saveConnection)
+  .post('/ticket-connections/test', testConnection)
+  .put('/ticket-connections/:id', saveConnection)
+  .delete('/ticket-connections/:id', deleteConnection);

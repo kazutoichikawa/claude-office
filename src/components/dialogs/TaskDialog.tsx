@@ -215,7 +215,7 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
           {dateField('終了日', 'endDate')}
         </div>
         <ErrorLine error={error} />
-        {task && state.ticketSync?.configured && task.status !== 'done' ? (
+        {task && state.ticketSync?.spaces.length && task.status !== 'done' ? (
           <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、移す前に確かめます" onClick={() => void submit((input) => actions.updateTask(task.id, input), () => nav.go({ kind: 'taskToTicket', taskId: task.id }))}>
             Jira に移す…
           </button>

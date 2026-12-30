@@ -642,16 +642,23 @@ export async function deleteTaskFile(taskId: string, id: string): Promise<TaskFi
 
 // ---------- 外部のチケット（Jira）との紐付け ----------
 
-export async function getTicketConnection(): Promise<TicketConnection | null> {
-  const [row] = await db.select().from(ticketConnections);
-  if (!row) return null;
-  const { id: _id, updatedAt: _updatedAt, ...c } = row;
-  return c;
+const toTicketConnection = ({ createdAt: _createdAt, updatedAt: _updatedAt, ...c }: typeof ticketConnections.$inferSelect): TicketConnection => c;
+
+/** 接続設定の一覧（足した順） */
+export async function listTicketConnections(): Promise<TicketConnection[]> {
+  return (await db.select().from(ticketConnections).orderBy(asc(ticketConnections.createdAt), asc(ticketConnections.id))).map(toTicketConnection);
 }
 
-export async function saveTicketConnection(c: TicketConnection): Promise<void> {
-  const values = { ...c, updatedAt: new Date() };
-  await db.insert(ticketConnections).values(values).onConflictDoUpdate({ target: ticketConnections.id, set: values });
+/** 接続設定を足す（id が無いとき）か、置き換える */
+export async function saveTicketConnection(c: Omit<TicketConnection, 'id'>, id?: string): Promise<TicketConnection | null> {
+  const [row] = id
+    ? await db.update(ticketConnections).set({ ...c, updatedAt: new Date() }).where(eq(ticketConnections.id, id)).returning()
+    : await db.insert(ticketConnections).values(c).returning();
+  return row ? toTicketConnection(row) : null;
+}
+
+export async function deleteTicketConnection(id: string): Promise<void> {
+  await db.delete(ticketConnections).where(eq(ticketConnections.id, id));
 }
 
 const toTicketLink = ({ createdAt: _createdAt, ...l }: typeof ticketLinks.$inferSelect): TicketLink => l;
@@ -666,13 +673,24 @@ export async function getTicketLink(id: string): Promise<TicketLink | null> {
   return row ? toTicketLink(row) : null;
 }
 
-/** まだ紐付けの無いチケットの分を足す。あるものは、変わることのあるキーだけを合わせる */
-export async function addTicketLinks(issues: { id: string; key: string }[]): Promise<void> {
+/**
+ * まだ紐付けの無いチケットの分を足す。あるものは、変わることのあるキーだけを合わせる。
+ * sameSite（同じサイトのほかの接続設定）に紐付けがあれば、スペースを移ったチケットなので、担当の Claude ごと引き継ぐ
+ */
+export async function addTicketLinks(connectionId: string, issues: { id: string; key: string }[], sameSite: string[]): Promise<void> {
   if (!issues.length) return;
-  await db
-    .insert(ticketLinks)
-    .values(issues.map((i) => ({ issueId: i.id, issueKey: i.key })))
-    .onConflictDoUpdate({ target: ticketLinks.issueId, set: { issueKey: sql`excluded.issue_key` } });
+  await db.transaction(async (tx) => {
+    if (sameSite.length) {
+      await tx
+        .update(ticketLinks)
+        .set({ connectionId })
+        .where(and(inArray(ticketLinks.connectionId, sameSite), inArray(ticketLinks.issueId, issues.map((i) => i.id))));
+    }
+    await tx
+      .insert(ticketLinks)
+      .values(issues.map((i) => ({ connectionId, issueId: i.id, issueKey: i.key })))
+      .onConflictDoUpdate({ target: [ticketLinks.connectionId, ticketLinks.issueId], set: { issueKey: sql`excluded.issue_key` } });
+  });
 }
 
 export async function updateTicketLink(id: string, patch: Partial<Pick<TicketLink, 'kind' | 'sessionId'>>): Promise<TicketLink | null> {
@@ -703,7 +721,7 @@ export async function closeTicketLink(id: string): Promise<string | null> {
  * タスクをチケットに置き換える：種別と担当を引き継いだ紐付けを作り、タスクを消す。
  * sentFiles は Jira に添付した参照資料の ID。添付しているあいだに資料が足されていたら、何も変えずに 'files-changed'
  */
-export async function replaceTaskWithLink(taskId: string, issue: { id: string; key: string }, sentFiles: string[]): Promise<TicketLink | 'files-changed'> {
+export async function replaceTaskWithLink(taskId: string, connectionId: string, issue: { id: string; key: string }, sentFiles: string[]): Promise<TicketLink | 'files-changed'> {
   return db.transaction(async (tx) => {
     // addTaskFile と同じ行を押さえ、確かめてから消すまでに資料が足されないようにする
     await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for('update');
@@ -713,8 +731,8 @@ export async function replaceTaskWithLink(taskId: string, issue: { id: string; k
     const from = task ? { kind: task.kind, sessionId: task.sessionId } : {};
     const [row] = await tx
       .insert(ticketLinks)
-      .values({ issueId: issue.id, issueKey: issue.key, ...from })
-      .onConflictDoUpdate({ target: ticketLinks.issueId, set: { issueKey: issue.key, ...from } })
+      .values({ connectionId, issueId: issue.id, issueKey: issue.key, ...from })
+      .onConflictDoUpdate({ target: [ticketLinks.connectionId, ticketLinks.issueId], set: { issueKey: issue.key, ...from } })
       .returning();
     return toTicketLink(row);
   });

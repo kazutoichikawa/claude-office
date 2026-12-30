@@ -90,14 +90,16 @@ export interface CompanyDataSource {
   /** すでにあるセッションに貼り付ける指示 */
   getTicketPrompt(id: string): Promise<{ prompt: string }>;
   /** dated=false は、日付の項目に入れられなかった */
-  moveTaskToTicket(taskId: string): Promise<{ ticket: Task | null; key: string; dated: boolean }>;
-  getTicketConnection(): Promise<TicketConnectionState>;
+  moveTaskToTicket(taskId: string, connectionId: string): Promise<{ ticket: Task | null; key: string; dated: boolean }>;
+  getTicketConnections(): Promise<TicketConnectionState>;
   testTicketConnection(input: TicketConnectionInput): Promise<TicketProbe>;
-  saveTicketConnection(input: TicketConnectionInput & TicketMapping): Promise<TicketConnectionState>;
+  /** id があれば置き換え、無ければ足す */
+  saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string): Promise<TicketConnectionState>;
+  deleteTicketConnection(id: string): Promise<void>;
 }
 
 /** Jira の接続設定。tokenSet は .env に API トークンがあるか */
-export interface TicketConnectionState { connection: TicketConnection | null; tokenSet: boolean }
+export interface TicketConnectionState { connections: TicketConnection[]; tokenSet: boolean }
 
 /** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く */
 export type CreatedSession = Session & { linkToken?: string };
@@ -192,9 +194,10 @@ export class MockDataSource implements CompanyDataSource {
   async startTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async getTicketPrompt(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async moveTaskToTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
-  async getTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
+  async getTicketConnections(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async testTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async saveTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
+  async deleteTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
 
   /** モックは保存しない（再読み込みで元に戻る） */
   async renameSession(sessionId: string, title: string): Promise<Session> {
@@ -417,10 +420,13 @@ export class HttpDataSource implements CompanyDataSource {
   moveTicket(id: string, moveId: string) { return this.send<{ ticket: Task | null }>('POST', this.ticketPath(id, '/transitions'), { moveId }); }
   startTicket(id: string) { return this.send<TaskStart & { moved: boolean }>('POST', this.ticketPath(id, '/start'), {}); }
   getTicketPrompt(id: string) { return this.get<{ prompt: string }>(this.ticketPath(id, '/prompt')); }
-  moveTaskToTicket(taskId: string) { return this.send<{ ticket: Task | null; key: string; dated: boolean }>('POST', `/tasks/${encodeURIComponent(taskId)}/move-to-ticket`, {}); }
-  getTicketConnection() { return this.get<TicketConnectionState>('/ticket-connection'); }
-  testTicketConnection(input: TicketConnectionInput) { return this.send<TicketProbe>('POST', '/ticket-connection/test', input); }
-  saveTicketConnection(input: TicketConnectionInput & TicketMapping) { return this.send<TicketConnectionState>('PUT', '/ticket-connection', input); }
+  moveTaskToTicket(taskId: string, connectionId: string) { return this.send<{ ticket: Task | null; key: string; dated: boolean }>('POST', `/tasks/${encodeURIComponent(taskId)}/move-to-ticket`, { connectionId }); }
+  getTicketConnections() { return this.get<TicketConnectionState>('/ticket-connections'); }
+  testTicketConnection(input: TicketConnectionInput) { return this.send<TicketProbe>('POST', '/ticket-connections/test', input); }
+  saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string) {
+    return id ? this.send<TicketConnectionState>('PUT', `/ticket-connections/${encodeURIComponent(id)}`, input) : this.send<TicketConnectionState>('POST', '/ticket-connections', input);
+  }
+  deleteTicketConnection(id: string) { return this.remove(`/ticket-connections/${encodeURIComponent(id)}`); }
 }
 
 export interface LoadedData {

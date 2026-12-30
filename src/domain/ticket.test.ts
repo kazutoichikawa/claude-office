@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, attachmentText, inScope, levelOf, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
+import { adfText, attachmentText, inScope, levelOf, mergeSync, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
 import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
 const conn = { siteUrl: 'https://acme.atlassian.net', spaceId: '10001', accountId: 'abc:1', startDateFieldId: 'customfield_1', statusMap: {} };
-const link = { id: 'l1', issueId: '5', issueKey: 'ABC-5', kind: 'work' as const, sessionId: null };
+const link = { id: 'l1', connectionId: 'c1', issueId: '5', issueKey: 'ABC-5', kind: 'work' as const, sessionId: null };
 const issue = (fields: JiraIssue['fields'] = {}): JiraIssue => ({
   id: '5', key: 'ABC-5',
   fields: { summary: '見積もり', project: { id: '10001' }, assignee: { accountId: 'abc:1' }, status: { name: '進行中', statusCategory: { key: 'indeterminate' } }, ...fields },
@@ -149,4 +149,13 @@ test('validateMapping は、スペースにあるものだけを受け付け、�
   const ok = { issueTypeId: '10', startDateFieldId: null, statusMap: { '1': 'todo', '3': 'review', '9': 'todo', '77': 'doing' } };
   assert.deepEqual(validateMapping(ok, probe), { ok: true, value: { issueTypeId: '10', startDateFieldId: null, statusMap: { '3': 'review' } } });
   for (const wrong of [{ issueTypeId: 'x' }, { startDateFieldId: 'summary' }, { startDateFieldId: undefined }, { statusMap: { '3': 'done' } }, { statusMap: null }]) assert.equal(validateMapping({ ...ok, ...wrong }, probe).ok, false);
+});
+
+test('mergeSync は、いちばん古い時刻を出し、いくつもあれば失敗のわけにキーを付ける', () => {
+  const at = (key: string, syncedAt: number | null, error: string | null = null) => ({ space: { id: key, key, siteUrl: 'https://acme.atlassian.net' }, syncedAt, error });
+  assert.deepEqual(mergeSync([]), { spaces: [], syncedAt: null, error: null });
+  assert.equal(mergeSync([at('ABC', 1, 'だめ')]).error, 'だめ');
+  const two = mergeSync([at('ABC', 5), at('XYZ', 3, 'だめ')]);
+  assert.deepEqual([two.syncedAt, two.error, two.spaces.map((s) => s.key)], [3, 'XYZ：だめ', ['ABC', 'XYZ']]);
+  assert.equal(mergeSync([at('ABC', 5), at('XYZ', null)]).syncedAt, null);
 });

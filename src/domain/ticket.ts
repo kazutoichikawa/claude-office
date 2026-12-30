@@ -13,8 +13,9 @@ export type TicketStage = (typeof TICKET_STAGES)[number];
 /** Jira のステータスの ID → 持ち場。自動の対応（分類）から変えたものだけを入れる */
 export type StatusMap = Record<string, TicketStage>;
 
-/** 接続設定（API トークンは含まない） */
+/** 1つのスペースへの接続設定。いくつでも持てる（API トークンは含まない） */
 export interface TicketConnection {
+  id: string;
   siteUrl: string;
   cloudId: string;
   spaceId: string;
@@ -37,7 +38,7 @@ export type TicketMapping = Pick<TicketConnection, 'issueTypeId' | 'startDateFie
 export interface SpaceStatus { id: string; name: string; auto: TaskStatus }
 
 /** 接続を確かめた結果。startDateFieldId は、名前から見つけた開始日の項目 */
-export interface TicketProbe extends Omit<TicketConnection, 'issueTypeId' | 'statusMap'> {
+export interface TicketProbe extends Omit<TicketConnection, 'id' | 'issueTypeId' | 'statusMap'> {
   accountName: string;
   spaceName: string;
   issueTypes: { id: string; name: string }[];
@@ -48,16 +49,22 @@ export interface TicketProbe extends Omit<TicketConnection, 'issueTypeId' | 'sta
 
 export interface TicketLink {
   id: string;
+  /** どのスペースのチケットか（接続設定の ID） */
+  connectionId: string;
   issueId: string;
   issueKey: string;
   kind: TaskKind;
   sessionId: string | null;
 }
 
+/** 設定してあるスペース（画面で選ぶときに使う） */
+export interface TicketSpace { id: string; key: string; siteUrl: string }
+
 /** 取得の様子 */
 export interface TicketSync {
-  configured: boolean;
-  /** 最後に取得できた時刻（ミリ秒）。まだなら null */
+  /** 設定してあるスペース。無ければ、まだ連携していない */
+  spaces: TicketSpace[];
+  /** すべてのスペースを取得できた時刻（ミリ秒）。まだのものがあれば null */
   syncedAt: number | null;
   /** 直前の取得に失敗したわけ */
   error: string | null;
@@ -101,6 +108,17 @@ export const statusOfCategory = (key: string | undefined): TaskStatus => (key ==
 export function stageOf(status: JiraStatus | undefined, map: StatusMap): TaskStatus {
   const auto = statusOfCategory(status?.statusCategory?.key);
   return auto === 'done' ? auto : (map[status?.id ?? ''] ?? auto);
+}
+
+/** スペースごとの取得の様子を、1つにまとめる。時刻はいちばん古いもの。失敗のわけには、いくつもあればキーを付ける */
+export function mergeSync(list: { space: TicketSpace; syncedAt: number | null; error: string | null }[]): TicketSync {
+  const times = list.map((s) => s.syncedAt);
+  const errors = list.flatMap((s) => (s.error ? [list.length > 1 ? `${s.space.key}：${s.error}` : s.error] : []));
+  return {
+    spaces: list.map((s) => s.space),
+    syncedAt: times.length && times.every((t) => t !== null) ? Math.min(...times) : null,
+    error: errors.join(' / ') || null,
+  };
 }
 
 /** スペースのステータス（チケットの種類ごとに返る）を、重なりを除いて進む順に並べる */
