@@ -1,7 +1,7 @@
 import { CLAUDE_NAME_MAX } from '@/domain/rules';
 import { linkLine, sessionKindOf, sessionOpenUrl } from '@/domain/sessionState';
-import { TASK_KIND_LOOK, TASK_STATUSES, TASK_STEPS_MAX } from '@/domain/taskPlan';
-import type { NewSessionKind, Session, Task, TaskInput } from '@/domain/types';
+import { TASK_KIND_LOOK, TASK_KINDS, TASK_STATUSES, TASK_STEPS_MAX } from '@/domain/taskPlan';
+import type { NewSessionKind, Session, Task, TaskInput, TaskKind } from '@/domain/types';
 
 /**
  * タスクと Claude（セッション）のつながり。
@@ -17,6 +17,9 @@ export interface TaskStart {
   session: Session;
   openUrl: string;
 }
+
+/** タスクの担当に、すでにあるセッションの URL を紐づけた結果 */
+export type TaskLink = Pick<TaskStart, 'task' | 'session'>;
 
 /** 作業が終わったしるし（作業を頼んだ返答の最後に書いてもらう） */
 const DONE_MARK = '[作業完了]';
@@ -97,6 +100,15 @@ export function targetKind(task: Task, session: Session | undefined): NewSession
   const is = session && !isUnsent(session) ? sessionKindOf(session) : 'none';
   return is === 'code' || is === 'chat' || is === 'cowork' ? is : TASK_KIND_LOOK[task.kind].session;
 }
+
+/** セッションの URL に合う種別。スケジュールなど、合うものが無ければ null */
+export const kindOfUrl = (url: string): TaskKind | null => {
+  const kind = sessionKindOf({ url });
+  return TASK_KINDS.find((k) => TASK_KIND_LOOK[k].session === kind) ?? null;
+};
+
+/** セッションの URL をあとから登録できるか：完了していなくて、まだセッションが始まっていない・紐づいていない */
+export const canLinkUrl = (task: Task, session: Session | undefined): boolean => task.status !== 'done' && (!session || isUnsent(session));
 
 /** 発行したが、まだ Claude Desktop で始まっていない・紐づいていない（開けるものが無い） */
 export const isUnsent = (s: Session): boolean => sessionOpenUrl(s) === null;

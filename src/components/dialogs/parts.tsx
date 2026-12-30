@@ -145,6 +145,8 @@ export interface UrlFormProps {
   done?: () => void;
   /** 「クリップボードから貼る」ボタンを出す */
   clipboard?: boolean;
+  /** モーダルの見出しの ID */
+  titleId?: string;
   /** 入力欄の下に足すもの */
   afterField?: ReactNode;
 }
@@ -177,7 +179,7 @@ export function UrlForm(o: UrlFormProps) {
 
   return (
     <>
-      <DialogHeader zone={o.zone} title={o.title} onClose={o.nav.close} />
+      <DialogHeader zone={o.zone} title={o.title} onClose={o.nav.close} titleId={o.titleId} />
       <form
         className="dform"
         noValidate

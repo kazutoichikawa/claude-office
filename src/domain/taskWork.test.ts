@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findLinkToken } from '@/domain/sessionState';
-import { crewOf, factoryCrew, otherAction, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
+import { canLinkUrl, crewOf, factoryCrew, kindOfUrl, otherAction, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
 import type { Session, Task } from '@/domain/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
@@ -126,4 +126,19 @@ test('stepsPasted は、チャット・Cowork で頼んだ手順を待つあい�
   assert.equal(stepsPasted({ ...before, stepsState: 'none' }, after, chat), false); // まだ頼んでいない
   assert.equal(stepsPasted(before, after, { ...session('a', null), kind: 'chat' }), false); // まだ送信していない
   assert.equal(stepsPasted({ ...before, kind: 'build' }, after, { ...chat, url: 'https://claude.ai/code/session_1' }), false);
+});
+
+test('kindOfUrl は、セッションの URL に合う種別。合うものが無ければ null', () => {
+  assert.equal(kindOfUrl('https://claude.ai/chat/1'), 'research');
+  assert.equal(kindOfUrl('https://claude.ai/cowork/1'), 'work');
+  assert.equal(kindOfUrl('https://claude.ai/code/session_1'), 'build');
+  assert.equal(kindOfUrl('https://claude.ai/scheduled-task/1'), null);
+});
+
+test('canLinkUrl は、完了しておらず、セッションがまだ紐づいていないタスクだけ', () => {
+  const linked: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
+  assert.equal(canLinkUrl(task(), undefined), true);
+  assert.equal(canLinkUrl(task({ status: 'doing' }), session('a', null)), true);
+  assert.equal(canLinkUrl(task(), linked), false);
+  assert.equal(canLinkUrl(task({ status: 'done' }), undefined), false);
 });

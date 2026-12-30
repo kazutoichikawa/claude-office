@@ -6,7 +6,7 @@ export type FlowInfo = DepartmentFlow & {
   eligible: string[];
   webhooks: Record<string, string>;
 };
-import type { TaskJob, TaskStart } from '@/domain/taskWork';
+import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
@@ -78,6 +78,8 @@ export interface CompanyDataSource {
   deleteTaskFile(taskId: string, fileId: string): Promise<void>;
   /** タスクを Claude に頼む（steps=手順の具体化 / work=作業）。担当がいなければセッションを発行する */
   startTask(taskId: string, job: TaskJob): Promise<TaskStart>;
+  /** タスクかチケットの担当に、すでにあるセッションの URL を紐づける */
+  linkTaskUrl(task: Task, url: string): Promise<TaskLink>;
   /** Jira のチケット。sync=true なら、いま取得し直す */
   getTickets(sync?: boolean): Promise<TicketList>;
   /** ticket は、対象から外れた（完了したなど）なら null。startSkipped は、開始日だけ変えられなかった */
@@ -186,6 +188,7 @@ export class MockDataSource implements CompanyDataSource {
   async addTaskFile(): Promise<TaskFile> { throw new Error(TASK_OFFLINE); }
   async deleteTaskFile(): Promise<void> { throw new Error(TASK_OFFLINE); }
   async startTask(): Promise<TaskStart> { throw new Error(TASK_OFFLINE); }
+  async linkTaskUrl(): Promise<TaskLink> { throw new Error(TASK_OFFLINE); }
   async getTickets(): Promise<TicketList> { throw new Error(TASK_OFFLINE); }
   async updateTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async deleteTicket(): Promise<void> { throw new Error(TASK_OFFLINE); }
@@ -411,6 +414,7 @@ export class HttpDataSource implements CompanyDataSource {
   }
   deleteTaskFile(taskId: string, fileId: string) { return this.remove(`/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(fileId)}`); }
   startTask(taskId: string, job: TaskJob) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, { job }); }
+  linkTaskUrl(task: Task, url: string) { return this.send<TaskLink>('PUT', `/${task.ticket ? 'tickets' : 'tasks'}/${encodeURIComponent(task.id)}/claude-session`, { url }); }
 
   private ticketPath(id: string, rest = ''): string { return `/tickets/${encodeURIComponent(id)}${rest}`; }
   getTickets(sync = false) { return sync ? this.send<TicketList>('POST', '/tickets/sync', {}) : this.get<TicketList>('/tickets'); }

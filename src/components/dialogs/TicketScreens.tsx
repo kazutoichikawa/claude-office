@@ -4,7 +4,7 @@ import type { Result } from '@/app/actions';
 import { useUntilClosed } from '@/components/dialogs/Modal';
 import { DialogHeader, ErrorLine, useFieldForm, useFocusOnMount, type Nav } from '@/components/dialogs/parts';
 import { TASK_KIND_LOOK, TASK_KINDS, TASK_STATUS_LOOK } from '@/domain/taskPlan';
-import { isUnsent, taskAction } from '@/domain/taskWork';
+import { canLinkUrl, isUnsent, taskAction } from '@/domain/taskWork';
 import { TICKET_TITLE_MAX, validateTicketPatch, type TicketMove, type TicketPatch } from '@/domain/ticket';
 import type { Task } from '@/domain/types';
 
@@ -99,6 +99,11 @@ export function TicketForm({ nav, task, titleId }: Props) {
             Jira で開く（説明文など）
           </a>
         </div>
+        {canLinkUrl(task, session) ? (
+          <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、URL を貼る画面に移ります" onClick={() => void submit((patch) => (Object.keys(patch).length ? actions.updateTask(task.id, patch) : Promise.resolve({ ok: true })), () => nav.go({ kind: 'taskUrl', taskId: task.id }))}>
+            🔗 セッションの URL を登録…
+          </button>
+        ) : null}
         <ErrorLine error={error} />
         <div className="dfoot">
           <button type="button" className="dbtn" disabled={busy} onClick={() => nav.go({ kind: 'deleteTask', taskId: task.id })}>

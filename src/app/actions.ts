@@ -52,6 +52,8 @@ export interface Actions {
   deleteTask(taskId: string): Promise<Result>;
   /** 工場で Claude を持ち場（か出荷口）に落とした：受け持っているタスクのステータスを変える */
   moveOnFactory(agentId: string, status: TaskStatus): Promise<Result>;
+  /** 担当に、すでにあるセッションの URL を紐づける（担当がいなければ作る） */
+  linkTask(taskId: string, url: string): Promise<Result>;
   /** タスクのボタン（手順を作成・作業開始・作業確認）。patch があれば、先に保存する。始められたら、開いている編集画面は閉じる */
   runTask(taskId: string, patch?: Partial<TaskInput>, action?: TaskAction | null): Promise<Result>;
   // Jira のチケット（tasks の中の、ticket が付いたもの。updateTask・deleteTask・runTask はチケットにも使える）
@@ -511,6 +513,20 @@ export function makeActions(
         return { ok: true };
       } catch (e) {
         return failure(e, 'タスクを削除できませんでした');
+      }
+    },
+
+    linkTask: async (taskId, url) => {
+      const now = getState().tasks?.find((t) => t.id === taskId);
+      if (!now) return { ok: false, error: 'タスクが見つかりません' };
+      try {
+        const { task, session } = await source.linkTaskUrl(now, url);
+        dispatch({ type: 'sessions/upsert', session });
+        dispatch({ type: 'tasks/upsert', task });
+        toast(`「${task.title}」にセッションを紐づけました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '紐づけに失敗しました');
       }
     },
 

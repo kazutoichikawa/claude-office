@@ -21,6 +21,8 @@ export type DialogState =
   | { kind: 'codeWaiting'; agentId: string; openUrl: string }
   | { kind: 'newChatUrl'; agentId: string; sessionKind: NewSessionKind; openUrl: string }
   | { kind: 'sessionUrl'; agentId: string }
+  /** すでにあるセッションの URL を貼って、未紐づけの Claude に登録する（プロジェクトは開かない） */
+  | { kind: 'linkUrl'; agentId: string }
   // プロダクト
   | { kind: 'productDetail'; productId: string }
   | { kind: 'productForm'; zoneId: string; productId?: string }
@@ -35,6 +37,8 @@ export type DialogState =
   /** error は、開いたときに出しておくエラー */
   | { kind: 'taskForm'; taskId?: string; error?: string }
   | { kind: 'deleteTask'; taskId: string }
+  /** 担当に、すでにあるセッションの URL を貼って登録する */
+  | { kind: 'taskUrl'; taskId: string }
   /** チケット（Jira）のステータスを選ぶ */
   | { kind: 'moveTicket'; taskId: string }
   /** タスクを Jira に移す */

@@ -7,7 +7,7 @@ import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '@/domain/rules';
 import { Modal } from '@/components/dialogs/Modal';
 import type { AgentInfo, Nav } from '@/components/dialogs/parts';
 import { CreateDepartment, DeleteDepartment, ProjectForm } from '@/components/dialogs/office/DepartmentScreens';
-import { AgentMenu, DeleteSession, RenameAgent, SessionUrl } from '@/components/dialogs/office/AgentScreens';
+import { AgentMenu, DeleteSession, LinkUrl, RenameAgent, SessionUrl } from '@/components/dialogs/office/AgentScreens';
 import { AddSession, CodeWaiting, NewChatUrl } from '@/components/dialogs/office/AddSessionScreens';
 
 type OfficeKind =
@@ -21,7 +21,8 @@ type OfficeKind =
   | 'addSession'
   | 'codeWaiting'
   | 'newChatUrl'
-  | 'sessionUrl';
+  | 'sessionUrl'
+  | 'linkUrl';
 type OfficeDialogState = Extract<DialogState, { kind: OfficeKind }>;
 
 const OFFICE_KINDS = new Set<string>([
@@ -36,6 +37,7 @@ const OFFICE_KINDS = new Set<string>([
   'codeWaiting',
   'newChatUrl',
   'sessionUrl',
+  'linkUrl',
 ]);
 const isOffice = (d: DialogState | null): d is OfficeDialogState => !!d && OFFICE_KINDS.has(d.kind);
 
@@ -58,6 +60,7 @@ function screenKey(d: OfficeDialogState): string {
  * - 作業を確認する → その Claude の chat/cowork セッションを Claude Desktop で開く。
  *   未紐づけなら部署のプロジェクトを開き、そこで始めたセッションの URL を貼って紐づける
  *   （部署のプロジェクトも未紐づけなら、先にプロジェクトを紐づける）
+ * - URL を登録（未紐づけのときだけ） → すでにあるセッションの URL を貼って紐づける
  */
 export function OfficeDialog() {
   const { state, dispatch, actions, scene } = useApp();
@@ -185,6 +188,8 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
         return <RenameAgent nav={nav} zone={zone} agent={agent} />;
       case 'deleteSession':
         return <DeleteSession nav={nav} zone={zone} agent={agent} />;
+      case 'linkUrl':
+        return <LinkUrl nav={nav} zone={zone} agent={agent} />;
       case 'newChatUrl':
         return <NewChatUrl nav={nav} zone={zone} agent={agent} sessionKind={dialog.sessionKind} openUrl={dialog.openUrl} />;
     }

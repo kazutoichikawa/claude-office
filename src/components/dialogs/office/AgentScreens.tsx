@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '@/app/AppContext';
 import type { ZoneLayout } from '@/game/world/officeLayout';
 import { CLAUDE_NAME_MAX, validateClaudeName } from '@/domain/rules';
-import { claudeCodeOpenUrl } from '@/domain/sessionState';
+import { agentStateOf, claudeCodeOpenUrl } from '@/domain/sessionState';
 import { crewOf } from '@/domain/taskWork';
 import { useUntilClosed } from '@/components/dialogs/Modal';
 import { ConfirmFooter, DialogHeader, ErrorLine, MenuItem, UrlForm, useFieldForm, useFocusOnMount, type AgentInfo, type Nav } from '@/components/dialogs/parts';
@@ -63,6 +63,9 @@ export function AgentMenu({ nav, zone, agent }: AnyAgentScreenProps) {
           disabled={!agent.session}
           onClick={check}
         />
+        {agent.session && agentStateOf(agent.session) === 'unlinked' ? (
+          <MenuItem icon="🔗" label="URL を登録" sub="すでにあるセッションの URL を貼って紐づける" onClick={() => nav.go({ kind: 'linkUrl', agentId })} />
+        ) : null}
         <MenuItem icon="✎" label="名前を変更" sub={`今の名前：${agent.name}`} onClick={() => nav.go({ kind: 'renameAgent', agentId })} />
         <MenuItem
           icon="🗑"
@@ -162,6 +165,30 @@ export function DeleteSession({ nav, zone, agent }: AnyAgentScreenProps) {
         onDone={nav.close}
       />
     </>
+  );
+}
+
+/** すでにあるセッションの URL を貼って、未紐づけの Claude に登録する */
+export function LinkUrl({ nav, zone, agent }: AnyAgentScreenProps) {
+  const { state, actions } = useApp();
+  // タスクの担当なら、タスクの種別も合わせる
+  const task = agent.session && crewOf(state.tasks).get(agent.session.id);
+  // 貼る前に自動で紐づいたら、上書きしないように閉じる
+  const linked = !!agent.session && agentStateOf(agent.session) !== 'unlinked';
+  useEffect(() => {
+    if (linked) nav.close();
+  }, [linked, nav]);
+  return (
+    <UrlForm
+      nav={nav}
+      zone={zone}
+      title={titleOf(agent, zone)}
+      lead={`「${agent.name}」に紐づけるセッション（チャット・Cowork など）の URL を貼ってください。`}
+      fieldName="セッションの URL"
+      onBack={() => nav.go({ kind: 'agentMenu', agentId: agent.id })}
+      clipboard
+      submit={(url) => (task ? actions.linkTask(task.id, url) : actions.linkSession(agent.id, url, false))}
+    />
   );
 }
 

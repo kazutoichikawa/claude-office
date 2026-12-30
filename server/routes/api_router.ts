@@ -32,6 +32,8 @@ import {
   updateLedgerRow,
   updateProduct,
 } from '@server/api/products/productRoutes';
+import { linkTaskSession } from '@server/api/tasks/linkTaskSession';
+import { linkTicketSession } from '@server/api/tickets/linkTicketSession';
 import { startTask } from '@server/api/tasks/startTask';
 import { addTaskFile, deleteTaskFile, getTaskFile } from '@server/api/tasks/taskFileRoutes';
 import { createTask, deleteTask, listTasks, updateTask } from '@server/api/tasks/taskRoutes';
@@ -55,6 +57,8 @@ apiRouter
   .patch('/tasks/:id', updateTask)
   .delete('/tasks/:id', deleteTask)
   .post('/tasks/:id/start', startTask)
+  .put('/tasks/:id/claude-session', linkTaskSession)
+  .put('/tickets/:id/claude-session', linkTicketSession)
   .post('/tasks/:id/files', addTaskFile)
   .get('/tasks/:id/files/:fileId', getTaskFile)
   .delete('/tasks/:id/files/:fileId', deleteTaskFile)

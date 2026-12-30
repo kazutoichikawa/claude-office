@@ -141,6 +141,7 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 編集画面には、もう1つボタンが出る（`otherAction`）。TODO か、まだセッションが紐づいていなければ「作業開始」：手順どおりに作業を頼み、進行中に進む。Claude（Code）が返答の最後に `[作業完了]` と書くと、レビュー中に進む。
 
 - 新しいセッションは、指示を入力欄に入れて Claude Desktop で開く（送信は利用者。Code なら作業フォルダもそこで選ぶ）。どの種類も、送信すると自動で紐づく（だめなときは URL を画面に貼る）。
+- すでに始めているセッションは、編集画面の「セッションの URL を登録…」で担当にできる（Jira のチケットも同じ）。ステータスは変わらず、種別はセッションの種類に合わせて変わる。
 - すでにあるセッションには、リンクで文章を渡せない。指示をコピーして開くので、貼り付けて送信する。
 - 実装（Code）の返答は Claude Code のフック（Stop）で受け取り、手順の保存とステータスの進みに使う。読むのは手順を待っているか進行中のタスクの担当だけ。調査と作業では、作業が終わったことは受け取れないので、レビュー中へは手で進める。
 - 調査（チャット）と作業（Cowork）にはフックが無いので、できた手順は Claude Desktop の画面キャッシュに残った会話から5秒ごとに探す（`server/lib/watchSteps.ts`）。読むのは手順を頼んだタスクの会話だけで、頼んだあとの返答の最後が「1.」から始まるコードブロックなら受け取る。Desktop が会話をキャッシュに残すまで遅れることも、残らないこともある。そのときは手順をコピーしてタスクに貼り、保存すると手順ができたことになる（`stepsPasted`）。
@@ -267,6 +268,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET / POST | `/api/tickets`・`/api/tickets/sync` | 取得済みの Jira のチケットと取得の様子 / いますぐ取得する |
 | PATCH / DELETE | `/api/tickets/:id` | 件名・日程・種別を変える / Jira から消す |
 | GET / POST | `/api/tickets/:id/transitions` | 選べるステータス / ステータスを変える `{ moveId }` |
+| PUT | `/api/tickets/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`/api/tasks/:id/claude-session` と同じ。Jira は変えない） |
 | GET / POST | `/api/tickets/:id/prompt`・`/api/tickets/:id/start` | 貼り付ける指示 / Claude に頼む |
 | POST | `/api/tasks/:id/move-to-ticket` | タスクを Jira に移す `{ connectionId }`（スペースが1つなら省ける） |
 | GET / POST | `/api/ticket-connections` | Jira のスペースの接続設定の一覧 / 追加 |
@@ -304,6 +306,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET | `/api/tasks/:id/files/:fileId` | 参照資料を開く |
 | DELETE | `/api/tasks/:id/files/:fileId` | 参照資料を消す |
 | POST | `/api/tasks/:id/start` | 担当の Claude に頼む`{ job? }`（steps=手順の具体化。TODO か、セッションが紐づいていないタスク。TODO に戻る / work=作業。省略すると、TODO で手順がまだなら steps）。担当がいなければ、種別に合うセッションを発行する。開くリンク `openUrl` を返す。完了なら 409 |
+| PUT | `/api/tasks/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`https://claude.ai/` で始まる URL）。担当がいなければ作り、種別を URL の種類に合わせる。完了している・もう紐づいている・URL が別の Claude のものなら 409 |
 | GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、資料フォルダ `docPath`（Obsidian の保管庫「Obsidian Vault」の中のパス）、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
 | POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url?, docPath? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)、docPath は300文字以内（前後の / を除く。`..` は不可）。部署の中で最後に並ぶ。部署内で同名なら 409 |
 | PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
@@ -368,7 +371,7 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 
 - 作業フォルダは指定しない（Desktop 側で選ぶ）。
 - チャットを部署のプロジェクトの中で始めることはできない（Desktop のリンクにプロジェクトを指定する引数が無い）。
-- 目印は紐づいたら消える（`sessions.link_token`）。待つ画面を閉じても、Claude のメニューの「作業を確認する」から後で貼れる。
+- 目印は紐づいたら消える（`sessions.link_token`）。待つ画面を閉じても、Claude のメニューの「URL を登録」から後で貼れる。
 
 ### チャット・Cowork の紐づけ
 
@@ -473,6 +476,7 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
 - Claude（部屋のアバター、または部署のモーダルの Claude の一覧）を押すとメニュー → 「作業を確認する」で、その Claude に紐づいた chat/cowork のセッションを Claude Desktop で開く。
   - 未紐づけなら部署のプロジェクトを Claude Desktop で開き、アプリに URL の入力欄を出す。そこで始めたチャット（Cowork ならタスク）の URL を貼ると `sessions.url` に保存して開く。
   - 部署のプロジェクトも未紐づけなら、先にプロジェクトの紐づけ（上と同じ）をしてから、続けてセッションの紐づけに進む。
+- 未紐づけの Claude のメニュー → 「URL を登録」で、すでにあるセッションの URL（`https://claude.ai/…`）を貼って紐づける。部署のプロジェクトは要らず、未配属の Claude でも使える。この Mac の Code のセッションには claude.ai の URL が無いので、最初のメッセージの目印で紐づける。
 - 部署のモーダルの「＋ セッションを追加」で、部署の部屋に Claude が増える（1部署10席まで。満席ならボタンが押せなくなる）。
 - フロアの下の「＋ 部署を追加」（「オフィス」のタブのときだけ出る）で部署（部屋）を増やせる。部屋は並び順に左上から右へ並ぶ。部屋の幅は人数で決まり（3人ごとに1カラム）、段の余りは混んでいる部屋を広げて埋める。カラムの数は、フロアの枠の幅に入る範囲で、余りが少なくなるように決まる（`src/domain/floorPlan.ts`）。連携セッションの一覧の枠も、同じ決め方で並べる。
 - Claude をドラッグして別の部署の部屋で離すと、その部署へ移る。部屋の外の通路で離すと、部署から外れて未配属になる（タスクを受け持っていれば「タスク」のタブの工場だけに出る。セッションは消えない）。まだセッションが始まっていない Claude は、タスクを受け持っていなければ外せない。

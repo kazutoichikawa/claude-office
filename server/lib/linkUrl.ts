@@ -11,8 +11,8 @@ export async function linkUrl(id: string, url: string): Promise<Session | 'not-f
   if (other && other.id !== id) {
     const target = await repo.getSession(id);
     if (!target) return 'not-found';
-    // 代わりに外してよいのは、タスクを受け持っていない未配属だけ。紐づける側は、部署の Claude か、タスクのために発行したばかりのもの
-    const movable = other.departmentId === null && !(await repo.listSessionTasks(other.id)).length;
+    // 代わりに外してよいのは、タスクもチケットも受け持っていない未配属だけ。紐づける側は、部署の Claude か、タスクのために発行したばかりのもの
+    const movable = other.departmentId === null && !(await repo.hasWork(other.id));
     if (!movable || (target.departmentId === null && target.url)) return 'taken';
     await repo.removeUnassignedSession(other.id);
     publish({ type: 'session-removed', sessionId: other.id });

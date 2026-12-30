@@ -4,15 +4,15 @@ import type { Result } from '@/app/actions';
 import type { DialogState } from '@/app/store';
 import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
 import { type FileRow, TaskFiles, taskFileUrl } from '@/components/tasks/TaskFiles';
-import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
+import { ConfirmFooter, DialogHeader, ErrorLine, UrlForm, useFieldForm, type Nav } from '@/components/dialogs/parts';
 import { TaskToTicket, TicketForm, TicketMoves } from '@/components/dialogs/TicketScreens';
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { checkTaskFile, TASK_FILES_MAX } from '@/domain/taskFiles';
-import { isUnsent, otherAction, type TaskAction, taskAction } from '@/domain/taskWork';
+import { canLinkUrl, isUnsent, otherAction, type TaskAction, taskAction } from '@/domain/taskWork';
 import type { Task, TaskInput } from '@/domain/types';
 
 const TITLE_ID = 'tkdlg-title';
-const KINDS = ['taskForm', 'deleteTask', 'moveTicket', 'taskToTicket'] as const;
+const KINDS = ['taskForm', 'deleteTask', 'taskUrl', 'moveTicket', 'taskToTicket'] as const;
 type TaskDialogState = Extract<DialogState, { kind: (typeof KINDS)[number] }>;
 const isTask = (d: DialogState | null): d is TaskDialogState => !!d && (KINDS as readonly string[]).includes(d.kind);
 
@@ -36,6 +36,7 @@ export function TaskDialog() {
       {open && dialog.kind === 'taskForm' && task?.ticket ? <TicketForm key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
       {open && dialog.kind === 'taskForm' && !task?.ticket ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} firstError={dialog.error} /> : null}
       {open && dialog.kind === 'deleteTask' && task ? <DeleteTask nav={nav} task={task} /> : null}
+      {open && dialog.kind === 'taskUrl' && task ? <TaskUrl nav={nav} task={task} /> : null}
       {open && dialog.kind === 'moveTicket' && task?.ticket ? <TicketMoves key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
       {open && dialog.kind === 'taskToTicket' && task && !task.ticket ? <TaskToTicket nav={nav} task={task} titleId={TITLE_ID} /> : null}
     </Modal>
@@ -215,6 +216,11 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
           {dateField('終了日', 'endDate')}
         </div>
         <ErrorLine error={error} />
+        {task && canLinkUrl(task, session) ? (
+          <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、URL を貼る画面に移ります" onClick={() => void submit((input) => actions.updateTask(task.id, input), () => nav.go({ kind: 'taskUrl', taskId: task.id }))}>
+            🔗 セッションの URL を登録…
+          </button>
+        ) : null}
         {task && state.ticketSync?.spaces.length && task.status !== 'done' ? (
           <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、移す前に確かめます" onClick={() => void submit((input) => actions.updateTask(task.id, input), () => nav.go({ kind: 'taskToTicket', taskId: task.id }))}>
             Jira に移す…
@@ -230,6 +236,28 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
         </div>
       </form>
     </>
+  );
+}
+
+/** すでにあるセッションの URL を貼って、担当として登録する（チケットも同じ） */
+function TaskUrl({ nav, task }: { nav: Nav; task: Task }) {
+  const { state, actions } = useApp();
+  // 貼る前に自動で紐づいたら、上書きしないように閉じる
+  const open = canLinkUrl(task, state.sessions.find((s) => s.id === task.sessionId));
+  useEffect(() => {
+    if (!open) nav.close();
+  }, [open, nav]);
+  return (
+    <UrlForm
+      nav={nav}
+      title={task.ticket?.key ?? task.title}
+      titleId={TITLE_ID}
+      lead={`「${task.title}」を進めているセッションの URL を貼ってください。種別は、セッションの種類（チャット・Cowork・Code）に合わせて変わります。`}
+      fieldName="セッションの URL"
+      onBack={() => nav.go({ kind: 'taskForm', taskId: task.id })}
+      clipboard
+      submit={(url) => actions.linkTask(task.id, url)}
+    />
   );
 }
 
