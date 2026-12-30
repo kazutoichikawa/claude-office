@@ -131,14 +131,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         open.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Claudeのオフィスを終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        pet = Pet(menu: menu) { [weak self] in self?.petClicked() }
+        pet = Pet(menu: menu, onClick: { [weak self] in self?.openOffice(nil) }, onBubble: { [weak self] in self?.bubbleClicked($0) })
         pet.show()
         HotKey.register { [weak self] in self?.toggleOffice() }
         connect()
         watchAttention()
     }
 
-    /// 対応待ちの Claude と、まだ読んでいない返答があるかを数秒ごとに確かめ、Claude くんに出す（オフィスが閉じているあいだだけ見える）
+    /// 対応待ちの Claude と、まだ読んでいない返答を数秒ごとに確かめ、Claude くんのまわりに吹き出しで出す（オフィスが閉じているあいだだけ見える）
     private func watchAttention() {
         Task {
             while !Task.isCancelled {
@@ -149,21 +149,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     private func refreshPet() async {
-        struct Reply: Decodable { let attention: Attention?, unread: Unread? }
+        struct Reply: Decodable { let items: [PetItem] }
         let res = await DevServers.get(attentionURL)
         let reply = res?.status == 200 ? try? JSONDecoder().decode(Reply.self, from: Data(res!.body.utf8)) : nil
-        pet.attention = reply?.attention
-        pet.unread = reply?.unread
+        pet.items = reply?.items ?? []
     }
 
-    /// Claude くんを押した：まだ読んでいない返答があれば、いちばん新しいセッションを開く（全部読むまで印は残る）。無ければオフィスを開く
-    private func petClicked() {
-        guard let unread = pet.unread, let url = URL(string: unread.url), url.scheme == "claude", NSWorkspace.shared.open(url) else {
+    /// 吹き出しを押した：そのセッションを Claude Desktop で開き、未読なら読んだことにする。開くものが無ければオフィスを開く
+    private func bubbleClicked(_ item: PetItem) {
+        guard let link = item.url, let url = URL(string: link), url.scheme == "claude", NSWorkspace.shared.open(url) else {
             return openOffice(nil)
         }
         pet.hop()
         Task {
-            if let id = unread.sessionId.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+            if item.kind == "unread", let id = item.sessionId.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
                let readURL = URL(string: "\(apiBase)/sessions/\(id)/read") {
                 var req = URLRequest(url: readURL)
                 req.httpMethod = "POST"

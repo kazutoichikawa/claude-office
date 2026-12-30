@@ -1,27 +1,66 @@
-// 画面の下を歩く Claude くん。透明な小さいウインドウを動かして歩かせる。クリックで onClick を呼ぶ
+// 画面の下を歩く Claude くん。透明な小さいウインドウを動かして歩かせる。体のクリックで onClick、まわりの吹き出しのクリックで onBubble を呼ぶ
 import AppKit
 
 private let dot: CGFloat = 4 // ドット絵の1マス（pt）
 private let hopRoom: CGFloat = 16 // 跳ねるための頭の上の余白
-private let bubbleRoom: CGFloat = 34 // 頭の上の吹き出しのための余白
-private let topRoom = bubbleRoom + hopRoom
+private let heartRoom: CGFloat = 34 // 頭の上まで浮かぶハートのための余白
+private let topRoom = heartRoom + hopRoom
 private let sideRoom: CGFloat = 4 * dot // 横に浮かぶハートのための左右の余白
+private let bodySize = NSSize(width: CGFloat(Sprite.width) * dot, height: CGFloat(Sprite.rows) * dot)
 private let walkSpeed: CGFloat = 36 // 1秒に進む量（pt）
 
-/// 利用者の対応を待っている Claude（GET /api/attention）
-struct Attention: Decodable, Equatable {
-    let state: String
-    let emoji: String
-    let label: String
-    let count: Int
-}
-
-/// まだ読んでいない返答（GET /api/attention）。count は件数、ほかはいちばん新しいもの
-struct Unread: Decodable, Equatable {
+/// まわりに出す吹き出し1つ＝対応が要る、またはまだ読んでいない返答があるセッション1つ（GET /api/attention）
+struct PetItem: Decodable, Equatable {
     let sessionId: String
     let title: String
-    let url: String
-    let count: Int
+    let kind: String
+    /// 対応が要るときの絵文字（未読なら nil）
+    let emoji: String?
+    let label: String
+    /// Claude Desktop で開くリンク。無ければオフィスを開く
+    let url: String?
+}
+
+/// 吹き出しの並べ方。体を囲む半円に、頭の上から左右へ交互に置く。いっぱいになったら、ひと回り外の半円へ
+private enum Ring {
+    static let bubble = NSSize(width: 34, height: 26)
+    /// 半円ごとの、横・縦の半径と、並べられる数
+    static let rings: [(rx: CGFloat, ry: CGFloat, slots: Int)] = [(54, 62, 5), (94, 98, 9)]
+    static let capacity = rings.reduce(0) { $0 + $1.slots }
+
+    static func ringCount(_ count: Int) -> Int {
+        var left = count, n = 0
+        for ring in rings where left > 0 {
+            left -= ring.slots
+            n += 1
+        }
+        return n
+    }
+
+    /// 体の中心から見た、吹き出しの中心の位置（上が正）
+    static func offsets(_ count: Int) -> [CGPoint] {
+        var out: [CGPoint] = []
+        for ring in rings {
+            let n = min(count - out.count, ring.slots)
+            guard n > 0 else { break }
+            // 1つなら真上。増えるほど左右へ広がり、いっぱいで真横まで囲む
+            let gap = CGFloat.pi / CGFloat(ring.slots - 1)
+            let angles = (0..<n).map { CGFloat.pi / 2 + (CGFloat($0) - CGFloat(n - 1) / 2) * gap }
+            out += angles.sorted { abs($0 - .pi / 2) < abs($1 - .pi / 2) }.map { CGPoint(x: cos($0) * ring.rx, y: sin($0) * ring.ry) }
+        }
+        return out
+    }
+
+    /// 吹き出しがすべて入るウインドウの大きさ
+    static func windowSize(_ count: Int) -> NSSize {
+        let base = NSSize(width: bodySize.width + sideRoom * 2, height: bodySize.height + topRoom)
+        let n = ringCount(count)
+        guard n > 0 else { return base }
+        let ring = rings[n - 1]
+        return NSSize(
+            width: max(base.width, (ring.rx + bubble.width / 2 + 4) * 2),
+            height: max(base.height, bodySize.height / 2 + ring.ry + bubble.height / 2 + hopRoom + 4))
+    }
 }
 
 @MainActor
@@ -34,18 +73,44 @@ private final class PetView: NSView {
         var heart: CGFloat?
         var facingLeft = false
         var lift: CGFloat = 0
-        var attention: Attention?
-        var unread: Unread?
-        /// 吹き出しが上下に揺れる量
-        var bubbleLift: CGFloat = 0
+        var items: [PetItem] = []
+        /// 吹き出しを1つおきに上下に揺らす
+        var bubbleBeat = false
     }
 
     var look = Look() { didSet { if look != oldValue { needsDisplay = true } } }
     var onClick: () -> Void = {}
+    var onBubble: (PetItem) -> Void = { _ in }
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { onClick() }
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        // 手前（あとから描いたもの）を先に見る
+        if let i = bubbleRects.lastIndex(where: { $0.contains(p) }) {
+            if isMore(i) { onClick() } else { onBubble(look.items[i]) }
+        } else {
+            onClick()
+        }
+    }
+
+    /// 体の左上（ウインドウの横の中央・下端に立つ）
+    private var bodyOrigin: NSPoint { NSPoint(x: (bounds.width - bodySize.width) / 2, y: bounds.height - bodySize.height) }
+
+    /// 吹き出しの位置
+    var bubbleRects: [NSRect] {
+        let center = NSPoint(x: bounds.midX, y: bounds.height - bodySize.height / 2)
+        return Ring.offsets(look.items.count).enumerated().map { i, o in
+            let beat: CGFloat = look.bubbleBeat == (i % 2 == 0) ? 1 : -1
+            return NSRect(
+                x: (center.x + o.x - Ring.bubble.width / 2).rounded(),
+                y: min(center.y - o.y - look.lift + beat, bounds.height - Ring.bubble.height / 2 - 1).rounded() - Ring.bubble.height / 2,
+                width: Ring.bubble.width, height: Ring.bubble.height)
+        }
+    }
+
+    /// 並べきれないときの最後の1つ（残りの数を出し、押すとオフィスを開く）
+    private func isMore(_ i: Int) -> Bool { look.items.count > Ring.capacity && i == Ring.capacity - 1 }
 
     override func draw(_ dirtyRect: NSRect) {
         func paint(_ rows: [String], left: CGFloat, top: CGFloat, dot: CGFloat, alpha: CGFloat = 1) {
@@ -60,44 +125,40 @@ private final class PetView: NSView {
             }
         }
         let face = look.smiling ? Sprite.smile : look.blinking ? Sprite.blink : Sprite.eyes
-        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: sideRoom, top: (topRoom - look.lift).rounded(), dot: dot)
+        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: bodyOrigin.x, top: (bodyOrigin.y - look.lift).rounded(), dot: dot)
+        for (i, rect) in bubbleRects.enumerated() { drawBubble(i, rect) }
         if let t = look.heart {
             // 顔の横から頭の上まで浮かび、終わりのほうで消えていく
-            let left = sideRoom + CGFloat(Sprite.width) * dot
-            paint(Sprite.heart, left: left, top: (bubbleRoom + (hopRoom + 3 * dot) * (1 - t)).rounded(), dot: 3, alpha: min(1, (1 - t) * 2.5))
+            let left = bodyOrigin.x + bodySize.width
+            paint(Sprite.heart, left: left, top: (bodyOrigin.y - hopRoom + (hopRoom + 3 * dot) * (1 - t)).rounded(), dot: 3, alpha: min(1, (1 - t) * 2.5))
         }
-        if let a = look.attention { drawBubble(a) }
-        if let u = look.unread { drawBadge(u.count) }
     }
 
-    /// 顔の横の、まだ読んでいない返答の件数（青い丸）
-    private func drawBadge(_ count: Int) {
-        let text = NSAttributedString(string: count > 9 ? "9+" : "\(count)", attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: NSColor.white,
-        ])
-        let size: CGFloat = 20
-        let box = NSRect(x: bounds.width - sideRoom - size / 2 - 4, y: (topRoom - 6 - look.lift).rounded(), width: size, height: size)
-        NSColor.white.setFill()
-        NSBezierPath(ovalIn: box.insetBy(dx: -1.5, dy: -1.5)).fill()
-        NSColor(red: 0x2f / 255, green: 0x7f / 255, blue: 0xe0 / 255, alpha: 1).setFill()
-        NSBezierPath(ovalIn: box).fill()
-        let t = text.size()
-        text.draw(at: NSPoint(x: box.midX - t.width / 2, y: box.midY - t.height / 2))
-    }
-
-    /// 頭の上の吹き出し。オフィスの Claude と同じ絵文字を出す
-    private func drawBubble(_ a: Attention) {
-        let size = NSSize(width: 30, height: 26)
-        let box = NSRect(x: (bounds.width - size.width) / 2, y: (topRoom - size.height - 8 - look.bubbleLift - look.lift).rounded(), width: size.width, height: size.height)
-        NSColor.white.setFill()
-        NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
+    /// 吹き出し1つ。対応が要るものは白地にオフィスの Claude と同じ絵文字、未読の返答は青地に「更新」。しっぽは体のほうへ向ける
+    private func drawBubble(_ i: Int, _ box: NSRect) {
+        let item = look.items[i]
+        let unread = item.kind == "unread"
+        let more = isMore(i)
+        let fill = unread && !more ? NSColor(red: 0x2f / 255, green: 0x7f / 255, blue: 0xe0 / 255, alpha: 1) : .white
+        fill.setFill()
+        let body = NSPoint(x: bounds.midX, y: bounds.height - bodySize.height / 2 - look.lift)
+        let dx = body.x - box.midX, dy = body.y - box.midY
+        let len = max(1, hypot(dx, dy))
+        let ux = dx / len, uy = dy / len
+        // しっぽ：吹き出しの中心から、縁の少し外まで
+        let edge = min(box.width / 2 / max(abs(ux), 0.01), box.height / 2 / max(abs(uy), 0.01))
         let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: box.midX - 6, y: box.maxY - 1))
-        tail.line(to: NSPoint(x: box.midX, y: box.maxY + 6))
-        tail.line(to: NSPoint(x: box.midX + 6, y: box.maxY - 1))
+        tail.move(to: NSPoint(x: box.midX - uy * 6, y: box.midY + ux * 6))
+        tail.line(to: NSPoint(x: box.midX + ux * (edge + 6), y: box.midY + uy * (edge + 6)))
+        tail.line(to: NSPoint(x: box.midX + uy * 6, y: box.midY - ux * 6))
         tail.close()
         tail.fill()
-        let text = NSAttributedString(string: a.emoji, attributes: [.font: NSFont.systemFont(ofSize: 16)])
+        NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
+        let label = more ? "+\(look.items.count - Ring.capacity + 1)" : unread ? "更新" : item.emoji ?? "❗"
+        let text = NSAttributedString(string: label, attributes: [
+            .font: unread || more ? NSFont.systemFont(ofSize: 12, weight: .bold) : NSFont.systemFont(ofSize: 16),
+            .foregroundColor: unread && !more ? NSColor.white : NSColor.black,
+        ])
         let t = text.size()
         text.draw(at: NSPoint(x: box.midX - t.width / 2, y: box.midY - t.height / 2))
     }
@@ -105,9 +166,17 @@ private final class PetView: NSView {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func accessibilityLabel() -> String? {
-        if let u = look.unread { return "Claudeくん（未読の返答が\(u.count)件。「\(u.title)」を開く）" }
-        guard let a = look.attention else { return "Claudeくん（オフィスを開く）" }
-        return "Claudeくん（\(a.label)など、対応待ちが\(a.count)件。オフィスを開く）"
+        if look.items.isEmpty { return "Claudeくん（オフィスを開く）" }
+        return "Claudeくん（対応待ち・未読が\(look.items.count)件。オフィスを開く）"
+    }
+    /// 吹き出しは、読み上げでは「アクション」として1つずつ開ける
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        look.items.map { item in
+            NSAccessibilityCustomAction(name: "\(item.label)「\(item.title)」を開く") { [weak self] in
+                MainActor.assumeIsolated { self?.onBubble(item) }
+                return true
+            }
+        }
     }
     override func accessibilityPerformPress() -> Bool {
         onClick()
@@ -125,37 +194,34 @@ final class Pet {
     private var mode = Mode.walk
     private var modeEnds = Date()
     private var direction: CGFloat = 1
+    /// 体の中心の横の位置
     private var x: CGFloat = 0
     private var hopStart: Date?
     private var last = Date()
     /// マウスが乗り始めた時刻（乗っていなければ nil）
     private var hoverStart: Date?
 
-    /// 対応待ちの Claude がいれば、頭の上に吹き出しを出す。新しく出たときは跳ねて知らせる
-    var attention: Attention? {
+    /// まわりの吹き出し（対応が要る・未読のセッション1つに1つ）。新しく増えたときは跳ねて知らせる
+    var items: [PetItem] = [] {
         didSet {
-            if let attention, attention.state != oldValue?.state, panel.isVisible { hop() }
-        }
-    }
-
-    /// まだ読んでいない返答。残っているあいだは印を出し続け、新しく届いたときは跳ねて知らせる
-    var unread: Unread? {
-        didSet {
-            if let unread, unread.count > (oldValue?.count ?? 0), panel.isVisible { hop() }
+            guard items != oldValue else { return }
+            let known = Set(oldValue.map { $0.sessionId + $0.label })
+            if panel.isVisible, items.contains(where: { !known.contains($0.sessionId + $0.label) }) { hop() }
+            // 増減で大きさが変わっても、体の位置は動かさない
+            panel.setContentSize(Ring.windowSize(items.count))
+            place()
         }
     }
 
     /// 体の見えている範囲（オフィスが広がり始める・縮んでいく先）
     var bodyFrame: NSRect {
-        var f = panel.frame.insetBy(dx: sideRoom, dy: 0)
-        f.size.height -= topRoom
-        return f
+        NSRect(x: panel.frame.midX - bodySize.width / 2, y: panel.frame.minY, width: bodySize.width, height: bodySize.height)
     }
 
-    init(menu: NSMenu, onClick: @escaping () -> Void) {
-        let size = NSSize(width: CGFloat(Sprite.width) * dot + sideRoom * 2, height: CGFloat(Sprite.rows) * dot + topRoom)
-        view = PetView(frame: NSRect(origin: .zero, size: size))
+    init(menu: NSMenu, onClick: @escaping () -> Void, onBubble: @escaping (PetItem) -> Void) {
+        view = PetView(frame: NSRect(origin: .zero, size: Ring.windowSize(0)))
         view.onClick = onClick
+        view.onBubble = onBubble
         view.menu = menu // 右クリック
         // 触っても、今使っているアプリから入力を奪わない
         panel = NSPanel(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -216,6 +282,13 @@ final class Pet {
             modeEnds = now.addingTimeInterval(0.6) // 乗っているあいだは立ち止まり、離れたら少しして歩き出す
         } else {
             hoverStart = nil
+            // 吹き出しを押しやすいように、乗っているあいだは立ち止まる
+            let mouse = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+            let p = view.convert(mouse, from: nil)
+            if panel.isVisible, view.bubbleRects.contains(where: { $0.contains(p) }) {
+                mode = .rest
+                modeEnds = now.addingTimeInterval(0.6)
+            }
         }
         if now >= modeEnds {
             // 歩く・立ち止まるをでたらめな長さで繰り返す。立ち止まったあとは、ときどき向きを変える
@@ -237,15 +310,18 @@ final class Pet {
             look.legs = open ? Sprite.stepOpen : Sprite.stepClosed
             look.lift = open ? 0 : dot / 2
         }
-        let right = area.maxX - panel.frame.width
-        if x <= area.minX { direction = 1 }
+        // 吹き出しも画面からはみ出さないところで折り返す
+        let half = panel.frame.width / 2
+        let left = area.minX + half, right = max(area.maxX - half, left)
+        if x <= left { direction = 1 }
         if x >= right { direction = -1 }
-        x = min(max(x, area.minX), max(right, area.minX))
+        // 吹き出しが増えて端からはみ出したときは、すっと内側へ寄る
+        let glide = 240 * dt
+        if x < left { x = min(left, x + glide) } else if x > right { x = max(right, x - glide) }
 
         look.facingLeft = direction < 0
-        look.attention = attention
-        look.unread = unread
-        if attention != nil { look.bubbleLift = Int(clock / 0.5) % 2 == 0 ? 0 : 2 }
+        look.items = items
+        look.bubbleBeat = !items.isEmpty && Int(clock / 0.5) % 2 == 0
         look.blinking = clock.truncatingRemainder(dividingBy: 3.4) < 0.14
         if let start = hoverStart {
             look.smiling = true
@@ -263,6 +339,11 @@ final class Pet {
             if t >= 1 { hopStart = nil } else { look.lift = sin(t * .pi) * (hopRoom - 2) }
         }
         view.look = look
-        panel.setFrameOrigin(NSPoint(x: x.rounded(), y: area.minY))
+        place()
+    }
+
+    private func place() {
+        guard let area = Self.area else { return }
+        panel.setFrameOrigin(NSPoint(x: (x - panel.frame.width / 2).rounded(), y: area.minY))
     }
 }
