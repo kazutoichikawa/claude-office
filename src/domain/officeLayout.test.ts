@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Department } from '@/domain/types';
-import { computeWorld, movedPoint, sameShape } from '@/game/world/officeLayout';
+import { computeWorld, doorOf, hallFloor, movedPoint, sameShape } from '@/game/world/officeLayout';
 
 const depts = ['a', 'b', 'c', 'd'].map((id) => ({ id }) as Department);
 const people = [1, 4, 5, 2];
@@ -52,6 +52,17 @@ test('movedPoint は、大きさが変わっても、通路の人は通路に、
         const p = movedPoint(from, to, { x: g.x, y: h.y - 60 });
         assert.ok(p.x === t.gaps[k].x && p.y < t.y && p.y > t.y - to.roomHeight);
       }
+    }
+  }
+});
+
+test('doorOf の入口は、どの部屋でも、すぐ下の通路に面している', () => {
+  for (const ratio of [0, 0.5, 1.2]) {
+    const w = computeWorld(depts, 6, people, 5, ratio);
+    for (const z of w.zones) {
+      const door = doorOf(z);
+      const hall = w.halls.map(hallFloor).find((h) => h.y === door.y);
+      assert.ok(hall && door.x > hall.x && door.x < hall.x + hall.width);
     }
   }
 });

@@ -56,8 +56,8 @@ export interface CompanyDataSource {
   syncSessions(opened: boolean): Promise<{ added: Session[]; listRead: boolean }>;
   /** このアプリから開いたセッションを、読んだことにする */
   markRead(sessionId: string): Promise<void>;
-  /** 未配属のセッションを部署に入れる */
-  assignDepartment(sessionId: string, departmentId: string): Promise<Session>;
+  /** セッションを部署に入れる・移す。null なら部署から外して未配属にする */
+  assignDepartment(sessionId: string, departmentId: string | null): Promise<Session>;
   /** プロダクトを作る（費用・売上実績は空） */
   createProduct(departmentId: string, input: ProductInput): Promise<Product>;
   /** プロダクトを編集して、編集後のプロダクト（費用・売上実績つき）を返す */
@@ -169,7 +169,7 @@ export class MockDataSource implements CompanyDataSource {
 
   async syncSessions() { return { added: [], listRead: true }; }
   async markRead(): Promise<void> {}
-  async assignDepartment(): Promise<Session> { throw new Error('API に接続できないため、部署に入れられません'); }
+  async assignDepartment(): Promise<Session> { throw new Error('API に接続できないため、部署を変えられません'); }
 
   /** モックではプロダクトを保存できない */
   async createProduct(): Promise<Product> { throw new Error(PRODUCT_OFFLINE); }
@@ -365,7 +365,7 @@ export class HttpDataSource implements CompanyDataSource {
     return this.request<void>(`/sessions/${encodeURIComponent(sessionId)}/read`, { method: 'POST' });
   }
 
-  assignDepartment(sessionId: string, departmentId: string) {
+  assignDepartment(sessionId: string, departmentId: string | null) {
     return this.request<Session>(`/sessions/${encodeURIComponent(sessionId)}/department`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },

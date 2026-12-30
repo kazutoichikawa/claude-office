@@ -1,4 +1,4 @@
-import { M, type WorldLayout } from '@/game/world/officeLayout';
+import { hallFloor, LOBBY_ID, M, type WorldLayout } from '@/game/world/officeLayout';
 import { FACTORY_ID } from '@/game/world/factoryLayout';
 import { FactoryFloor, type FamilyLink } from '@/game/world/FactoryFloor';
 import { DepartmentRoom } from '@/game/world/DepartmentRoom';
@@ -49,6 +49,7 @@ export class Floor {
   }
 
   private drawDropZone(): void {
+    if (this.dropZone === LOBBY_ID) for (const h of this.world.halls) glow(this.g, hallFloor(h)); // 部署から外す
     const z = this.dropZone && this.world.zones.find((x) => x.dept.id === this.dropZone);
     if (!z) return;
     glow(this.g, { x: z.ox, y: z.oy, width: z.width, height: z.height });

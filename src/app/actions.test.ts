@@ -56,6 +56,10 @@ test('未配属のセッションは、届いたら足され、部署に入れ�
   assert.deepEqual(await actions.assignDepartment('claude:u', 'd1'), { ok: true });
   assert.equal(state.sessions[0].departmentId, 'd1');
 
+  assert.deepEqual(await actions.assignDepartment('claude:u', null), { ok: true });
+  assert.equal(state.sessions[0].departmentId, null);
+  assert.match(state.toast?.text ?? '', /部署から外しました$/);
+
   h.sessionUpdated({ ...lone, id: 'unknown' }); // 知らないセッションは足さない
   assert.equal(state.sessions.length, 1);
   h.sessionRemoved('u');

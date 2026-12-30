@@ -7,7 +7,7 @@ import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { checkTaskFile } from '@/domain/taskFiles';
-import { crewOf, factoryCrew, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
+import { crewOf, factoryCrew, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart, taskOnlyIds } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
 import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
@@ -30,7 +30,7 @@ export interface Actions {
   /** Claude Desktop の一覧との差分を足す。first はオフィスを開いて最初の1回（読めなければ知らせる）。opened はオフィスを開いたとき（Desktop で消えたものも外す） */
   syncSessions(first?: boolean, opened?: boolean): Promise<void>;
   /** Claude を部署に入れる（別の部署にいれば移す） */
-  assignDepartment(agentId: string, zoneId: string): Promise<Result>;
+  assignDepartment(agentId: string, zoneId: string | null): Promise<Result>;
   suggestName(zoneId: string): string;
   // プロダクト
   createProduct(zoneId: string, input: ProductInput): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
@@ -325,11 +325,18 @@ export function makeActions(
       try {
         const updated = await source.assignDepartment(session.id, zoneId);
         dispatch({ type: 'sessions/upsert', session: updated });
+        if (zoneId === null) {
+          // タスクを受け持つ未配属の Claude は、オフィスには出ない（taskOnlyIds）
+          const { tasks } = getState();
+          const where = crewOf(tasks).has(session.id) ? '。「タスク」のタブの工場にいます' : taskOnlyIds(tasks, [updated]).size ? '。受け持ったタスクが完了しているので、オフィスには出ません' : '';
+          toast(`「${updated.title}」を部署から外しました${where}`);
+          return { ok: true };
+        }
         const dept = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
         toast(`「${updated.title}」を「${dept}」に${session.departmentId ? '移しました' : '入れました'}`);
         return { ok: true };
       } catch (e) {
-        return failure(e, '部署に入れられませんでした');
+        return failure(e, zoneId === null ? '部署から外せませんでした' : '部署に入れられませんでした');
       }
     },
     suggestName: (zoneId) => {

@@ -126,7 +126,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const name = session?.title ?? task?.title ?? parent?.title ?? '';
       if (placed) {
         if (before) scene.removeAgent(id); // 通路や別の部署から移る
-        const added = scene.addAgent({ id, name, color: session?.color ?? (parent ? NOT_MINE : JIRA_BLUE), zoneId, sessionId: session?.id });
+        const added = scene.addAgent({ id, name, color: session?.color ?? (parent ? NOT_MINE : JIRA_BLUE), zoneId, sessionId: session?.id }, !first); // 部署には、入口から歩いて入る
         if (!added) dispatch({ type: 'toast/show', text: `「${name}」は満席のため部署に入れませんでした` });
         const from = added && task && handover.get(task.id);
         if (from) Object.assign(added, from);
@@ -167,6 +167,10 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       return session?.departmentId && before && before.departmentId !== session.departmentId;
     })?.[1].session;
     if (moved?.departmentId && !scene.dropped) scene.scrollToZone(moved.departmentId);
+
+    // 落とした Claude が移り終えた
+    const drop = scene.dropped;
+    if (drop && here.get(drop.agentId)?.zoneId !== p.here.get(drop.agentId)?.zoneId) scene.dropped = null;
 
     prev.current = { departments, here };
   }, [scene, director, departments, sessions, tasks, world, today, dispatch]);

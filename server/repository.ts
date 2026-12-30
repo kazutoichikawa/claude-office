@@ -221,8 +221,8 @@ export async function syncAutoTitle(id: string, title: string): Promise<Session 
   return row ? toSession(row) : null;
 }
 
-/** セッションを部署に入れる（別の部署にいれば移す）。無いなら null */
-export async function assignDepartment(id: string, departmentId: string): Promise<Session | null> {
+/** セッションを部署に入れる（別の部署にいれば移す）。departmentId が null なら、部署から外して未配属にする。無いなら null */
+export async function assignDepartment(id: string, departmentId: string | null): Promise<Session | null> {
   const [row] = await db.update(sessions).set({ departmentId }).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
 }

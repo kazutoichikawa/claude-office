@@ -11,7 +11,7 @@ const EDGE_SPEED = 4;
 /**
  * Claude を押したときの受け付け。
  * - 動かさずに離す＝クリック（Claude のメニュー）
- * - 動かす＝つまみ上げ、フロアの部屋の上で離すと、その部署に入れる（部署にいた Claude は移す）。工場なら、離した持ち場のステータスにする。Esc でやめる
+ * - 動かす＝つまみ上げ、フロアの部屋の上で離すと、その部署に入れる（部署にいた Claude は移す）。部屋の外の通路で離すと、部署から外す。工場なら、離した持ち場のステータスにする。Esc でやめる
  *
  * assign は落とす先（scene.dropAt の値）を受け取り、移せたら true。戻り値を呼ぶと受け付けをやめる。
  */
@@ -99,9 +99,10 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
         // 入れ終わるまでつまんだまま待ち、だめなら元の場所へ帰す
         scene.dropped = { agentId, x: agent.x, y: agent.y };
         void assign(agentId, target).then((ok) => {
+          // 工場では同じ Claude が次の持ち場へ歩くので、離す。オフィスでは入れ替わる（dropped は、入れ替えた useOfficeScene が消す）
+          if (ok && !agent.job) return;
           scene.dropped = null;
-          // 工場では同じ Claude が次の持ち場へ歩くので、離す。部署では入れ替わる
-          if (!ok || agent.job) agent.release();
+          agent.release();
         });
       },
       { signal },

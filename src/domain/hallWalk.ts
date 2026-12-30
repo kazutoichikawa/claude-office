@@ -46,6 +46,17 @@ export function hallCells(hall: Area, count: number): Area[] {
   });
 }
 
+/** p にいちばん近い通路の段と、その通路の中でいちばん近いところ */
+export function nearestHall(halls: Area[], p: Point): Point & { row: number } {
+  const spots = halls.map((h, row) => ({
+    row,
+    x: Math.min(Math.max(p.x, h.x), h.x + h.width),
+    y: Math.min(Math.max(p.y, h.y), h.y + h.height),
+  }));
+  const far = (s: Point) => Math.hypot(s.x - p.x, s.y - p.y);
+  return spots.reduce((a, b) => (far(b) < far(a) ? b : a));
+}
+
 /**
  * 次に歩く道順。ふだんは持ち場（cell）の中、ときどき近くのすきまへ寄り道する。
  * すきまの出入りは、必ずその入口を通るので、部屋の中は横切らない

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hallCells, hallRoute, type Hall, type Point } from '@/domain/hallWalk';
+import { hallCells, hallRoute, nearestHall, type Hall, type Point } from '@/domain/hallWalk';
 
 const hall: Hall = {
   x: 10, y: 170, width: 380, height: 30,
@@ -35,4 +35,11 @@ test('hallRoute は通路とすきまだけを通り、部屋を横切らない'
       at = next;
     }
   assert.equal(visited.size, 3);
+});
+
+test('nearestHall は、落とした場所にいちばん近い段の、通路の中を返す', () => {
+  const halls = [hall, { ...hall, y: 360 }];
+  assert.deepEqual(nearestHall(halls, { x: 100, y: 180 }), { row: 0, x: 100, y: 180 });
+  assert.deepEqual(nearestHall(halls, { x: 142, y: 90 }), { row: 0, x: 142, y: 170 }); // すきまの上
+  assert.deepEqual(nearestHall(halls, { x: 500, y: 400 }), { row: 1, x: 390, y: 390 });
 });

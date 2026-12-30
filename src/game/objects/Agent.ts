@@ -52,6 +52,8 @@ const PANIC_EVERY = 6_000;
 const PANIC_RUN = 17;
 /** これより遠い持ち場へは急いで行く */
 const FAR = 30;
+/** 部屋に入るとき、入口からこれだけ外の通路から歩き始める */
+const OUTSIDE = 18;
 
 export interface AgentOptions {
   id: string;
@@ -68,6 +70,8 @@ export interface AgentOptions {
   walkArea: Box;
   /** 部署の部屋の左上（家具の位置の基準）。未配属なら無し */
   room?: { x: number; y: number; width: number };
+  /** ドラッグで落とした場所から始める */
+  landed?: boolean;
 }
 
 /**
@@ -101,6 +105,9 @@ export class Agent {
   /** 離されて、元の場所へ急いで戻っている */
   private hurrying = false;
 
+  /** 部屋の入口を通って、中へ歩いている（着くまで、承認待ちでも立ち止まらない） */
+  private entering = false;
+
   /** 工場での仕事（部署や通路にいるなら null） */
   job: Job | null = null;
   /** 完了して、出荷口へ向かっている */
@@ -131,6 +138,7 @@ export class Agent {
     this.y = opts.y;
     this.walkArea = opts.walkArea;
     this.room = opts.room;
+    if (opts.landed) this.lastNow = performance.now();
 
     this.body = scene.add.image(0, 0, botTexKey(this.color)).setOrigin(0, 0);
     this.body.setInteractive({ useHandCursor: true });
@@ -168,6 +176,7 @@ export class Agent {
   hold(x: number, y: number): void {
     this.endMeeting();
     this.held = true;
+    this.entering = false;
     this.stopWalking();
     this.x = x;
     this.y = y + this.height - 3;
@@ -187,6 +196,18 @@ export class Agent {
       ? { x: Phaser.Math.Clamp(this.x, area.x, area.x + area.width), y: Phaser.Math.Clamp(this.y, area.y, area.y + area.height) }
       : { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
     this.hurrying = true;
+  }
+
+  /** 部屋の入口（door）の外から、歩いて中に入る。もう入りかけていれば、いまの位置から道順だけを決め直す */
+  enter(door: Point): void {
+    const { x, y, width, height } = this.walkArea;
+    if (!this.entering) this.y = door.y + OUTSIDE;
+    const inside = this.y <= y + height;
+    if (!inside) this.x = door.x;
+    this.entering = true;
+    this.hurrying = true;
+    this.path = [...(inside ? [] : [{ x: door.x, y: y + height }]), { x: x + Math.random() * width, y: y + Math.random() * height }];
+    this.target = this.path.shift() ?? null;
   }
 
   get facesLeft(): boolean {
@@ -323,6 +344,8 @@ export class Agent {
       if (this.leaving) {
         if (this.paidAt !== null && !this.target && now - this.paidAt >= PAY_MS) this.target = { x: this.x, y: this.y - PAY_AT };
       } else if (!this.target && now >= this.restUntil) this.target = this.nextStep(this.job, now);
+    } else if (this.entering) {
+      // 中に着くまでは、ほかのことをしない
     } else if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
     else if (this.meet) this.target = this.met ? null : { x: this.meet.x, y: this.meet.y };
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
@@ -346,7 +369,8 @@ export class Agent {
         this.x = this.target.x;
         this.y = this.target.y;
         this.target = this.path.shift() ?? null;
-        this.hurrying = false;
+        if (!this.target) this.entering = false;
+        this.hurrying = this.entering;
         if (this.leaving) {
           this.gone = this.paidAt !== null;
           if (!this.gone) this.paidAt = now;
@@ -421,11 +445,12 @@ export class Agent {
     this.walkArea = area;
     this.room = room;
     this.target = null;
-    this.x = Math.min(Math.max(x, area.x), area.x + area.width);
-    this.y = Math.min(Math.max(y, area.y), area.y + area.height);
+    // 入口の外にいるあいだは収めない（シーンが enter で道順を決め直す）
+    this.x = this.entering ? x : Math.min(Math.max(x, area.x), area.x + area.width);
+    this.y = this.entering ? y : Math.min(Math.max(y, area.y), area.y + area.height);
   }
 
-  /** 歩く範囲だけを変える。もう歩いていれば今いる場所から歩いて移り、登場する前か jump なら範囲の中から始める */
+  /** 歩く範囲だけを変える。もう歩いていれば今いる場所から歩いて移り、登場する前か jump なら範囲の中から始める（landed で置かれたなら、そこから歩く） */
   roam(area: Box, route: Route, jump = false): void {
     this.endMeeting();
     this.walkArea = area;
@@ -436,6 +461,10 @@ export class Agent {
     }
     this.stopWalking();
     this.restUntil = 0;
+  }
+
+  get isEntering(): boolean {
+    return this.entering;
   }
 
   /** 行き先と、残りの道順を捨てる（次に歩き出すとき、いまの位置から決め直す） */

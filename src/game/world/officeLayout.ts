@@ -77,6 +77,12 @@ export interface Box {
 /** 部署の部屋の中で Claude の足元が動ける範囲。奥の家具と、左右・手前の壁ぎわの家具にかからないようにする */
 export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 33, y: z.oy + 56, width: z.width - 66, height: z.height - 56 - 28 });
 
+/** 部屋の入口（手前の壁の中央） */
+export const doorOf = (z: ZoneLayout): Point => ({ x: z.ox + z.width / 2, y: z.oy + z.height });
+
+/** 通路の床の帯（部屋の手前の壁から、次の段の部屋の奥の壁まで） */
+export const hallFloor = (h: Hall): Box => ({ x: h.x - 10, y: h.y - HALL_TOP, width: h.width + 20, height: h.height + 22 });
+
 const widthOf = (span: number, column = CW) => span * column + (span - 1) * GAP;
 
 /** 部屋を columns 以下のカラムに並べたときの、伸ばす前の大きさ */
