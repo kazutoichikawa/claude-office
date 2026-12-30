@@ -17,16 +17,22 @@ export interface Decor {
   color: string;
 }
 export interface RoomDecor {
-  rug: { style: (typeof RUGS)[number]; color: string };
+  rug: { style: (typeof RUGS)[number]; color: string; x: number; y: number; width: number; height: number };
   items: Decor[];
 }
 
 const COLORS = ['#c9675b', '#5b8fc9', '#5fae7a', '#d6a24a', '#9a78c8', '#4fa7a7'];
-/** 左右の壁ぎわ（x は左端・右端、y は下端）と、手前の壁ぎわ（中央の入口は空ける）の置き場所 */
-const SIDE_X = { left: 6, right: 178 };
-const SIDE_BOTTOMS = [94, 128, 162];
-const FRONT = [{ x: 21, width: 56 }, { x: 107, width: 56 }];
-const FRONT_BOTTOM = 183;
+/** 壁ぎわの家具と壁のあいだ */
+const WALL = 6;
+/** 横の壁ぎわの1つ分の高さと、いちばん下の家具の下端（部屋の下端から。その下は観葉植物） */
+const SIDE_STEP = 32;
+const SIDE_FROM = 26;
+/** 奥の家具にかからない、横の壁ぎわの上端 */
+const SIDE_TOP = 44;
+/** 手前の壁ぎわの1つ分の幅。中央の入口と、両端の観葉植物のあいだに入るだけ置く */
+const FRONT_WIDTH = 56;
+const FRONT_LEFT = 21;
+const DOOR = 15;
 
 /** 文字列から決まる乱数（0〜1）。同じ文字列なら、いつも同じ並び */
 function randomOf(seed: string): () => number {
@@ -40,8 +46,8 @@ function randomOf(seed: string): () => number {
   };
 }
 
-/** 部署の部屋の飾り。ID は作成時にランダムに付くので、部署ごとに違う部屋になり、開き直しても変わらない */
-export function roomDecor(departmentId: string): RoomDecor {
+/** 部署の部屋（幅・高さはドット）の飾り。ID は作成時にランダムに付くので、部署ごとに違う部屋になり、開き直しても変わらない */
+export function roomDecor(departmentId: string, width: number, height: number): RoomDecor {
   const random = randomOf(departmentId);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
   const shuffle = <T>(list: T[]): T[] => {
@@ -54,17 +60,27 @@ export function roomDecor(departmentId: string): RoomDecor {
   const sides = shuffle(Object.keys(SIDE_DECOR) as (keyof typeof SIDE_DECOR)[]);
   const fronts = shuffle(Object.keys(FRONT_DECOR) as (keyof typeof FRONT_DECOR)[]);
 
-  const spots = shuffle((['left', 'right'] as const).flatMap((side) => SIDE_BOTTOMS.map((bottom) => ({ side, bottom }))));
-  const items: Decor[] = spots.slice(0, 4 + Math.floor(random() * 3)).map(({ side, bottom }, i) => {
+  const rug = { style: pick(RUGS), color: pick(COLORS) };
+  const bottoms: number[] = [];
+  for (let b = height - SIDE_FROM; b - 28 >= SIDE_TOP; b -= SIDE_STEP) bottoms.push(b);
+  const spots = shuffle((['left', 'right'] as const).flatMap((side) => bottoms.map((bottom) => ({ side, bottom }))));
+  const items: Decor[] = spots.slice(0, spots.length - Math.floor(random() * 2)).map(({ side, bottom }, i) => {
     const kind = sides[i];
     const [w, h] = SIDE_DECOR[kind];
-    return { kind, x: side === 'left' ? SIDE_X.left : SIDE_X.right - w, y: bottom - h, color: pick(COLORS) };
+    return { kind, x: side === 'left' ? WALL : width - WALL - w, y: bottom - h, color: pick(COLORS) };
   });
-  for (const [i, { x, width }] of FRONT.entries()) {
+  // 入口の左右に、同じ数ずつ
+  const half = width / 2 - DOOR - FRONT_LEFT;
+  const each = Math.floor(half / FRONT_WIDTH);
+  for (let i = 0; i < each * 2; i++) {
     if (random() < 0.2) continue;
-    const kind = fronts[i];
+    const kind = fronts[i % fronts.length];
     const [w, h] = FRONT_DECOR[kind];
-    items.push({ kind, x: x + Math.floor((width - w) / 2), y: FRONT_BOTTOM - h, color: pick(COLORS) });
+    const slot = half / each;
+    const left = i % 2 === 0 ? FRONT_LEFT : width / 2 + DOOR;
+    items.push({ kind, x: Math.round(left + (i >> 1) * slot + (slot - w) / 2), y: height - 5 - h, color: pick(COLORS) });
   }
-  return { rug: { style: pick(RUGS), color: pick(COLORS) }, items };
+  // ラグは中央。模様（8ドットのます）が割り切れる幅にする
+  const rugWidth = Math.max(56, Math.floor((width - 96) / 8) * 8);
+  return { rug: { ...rug, x: (width - rugWidth) / 2, y: 62, width: rugWidth, height: 48 }, items };
 }

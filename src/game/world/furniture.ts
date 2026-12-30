@@ -88,20 +88,18 @@ const DRAW: Record<DecorKind, (r: Rect, c: string, now: number) => void> = {
 };
 
 /** 床に敷くラグ（上を歩ける） */
-function drawRug(r: Rect, { style, color }: RoomDecor['rug']): void {
+function drawRug(r: Rect, { style, color, x, y, width: w, height: h }: RoomDecor['rug']): void {
   if (style === 'none') return;
   if (style === 'round') {
-    for (const [d, a] of [[0, 0.55], [6, 0.35]] as const) {
-      const col = d ? '#ffffff' : color;
-      r(56 + d, 84 + d, 72 - d * 2, 48 - d * 2, col, a * (d ? 0.4 : 1));
-      if (!d) { r(52, 90, 4, 36, col, a); r(128, 90, 4, 36, col, a); r(62, 80, 60, 4, col, a); r(62, 132, 60, 4, col, a); }
-    }
+    r(x + 8, y, w - 16, h, color, 0.55); r(x + 4, y + 4, 4, h - 8, color, 0.55); r(x + w - 8, y + 4, 4, h - 8, color, 0.55);
+    r(x, y + 10, 4, h - 20, color, 0.55); r(x + w - 4, y + 10, 4, h - 20, color, 0.55);
+    r(x + 14, y + 8, w - 28, h - 16, '#ffffff', 0.14);
     return;
   }
-  r(48, 82, 88, 52, color, 0.5);
-  r(48, 82, 88, 2, '#ffffff', 0.25); r(48, 132, 88, 2, '#ffffff', 0.25);
-  if (style === 'stripe') for (let y = 88; y < 130; y += 8) r(48, y, 88, 3, '#ffffff', 0.16);
-  else for (let y = 0; y < 6; y++) for (let x = y % 2; x < 11; x += 2) r(48 + x * 8, 84 + y * 8, 8, 8, '#ffffff', 0.12);
+  r(x, y, w, h, color, 0.5);
+  if (style === 'stripe') for (let dy = 6; dy < h - 4; dy += 8) r(x, y + dy, w, 3, '#ffffff', 0.16);
+  else for (let row = 0; row < h / 8; row++) for (let col = row % 2; col < w / 8; col += 2) r(x + col * 8, y + row * 8, 8, 8, '#ffffff', 0.12);
+  r(x, y, w, 2, '#ffffff', 0.25); r(x, y + h - 2, w, 2, '#ffffff', 0.25);
 }
 
 export function drawDecor(r: Rect, decor: RoomDecor, now: number): void {

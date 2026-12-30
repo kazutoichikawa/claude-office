@@ -1,4 +1,4 @@
-import { floorColumns } from '@/domain/rules';
+import { floorColumns } from '@/domain/floorPlan';
 import type { UnreadMap } from '@/domain/unread';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session } from '@/domain/types';
 import type { FlowEdge, FlowRun } from '@/domain/flow';
@@ -54,8 +54,8 @@ export interface AppState {
   returnTo: ReturnTarget | null;
   bookshelf: { zoneId: string; anchor: { x: number; y: number } } | null;
   toast: { text: string; id: number } | null;
-  /** フロアに並べる部屋の列の数（枠の幅で決まる） */
-  floorCols: 2 | 3;
+  /** フロアに入るカラムの数（枠の幅で決まる） */
+  floorCols: number;
   /** まだ読んでいない返答（セッション ID → 返答の時刻など） */
   unread: UnreadMap;
   /** 連携セッションの一覧で選んでいる Claude（control + ]）。フロアで枠を付ける */

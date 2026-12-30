@@ -46,7 +46,7 @@ export function attachScrollControls(wrap: HTMLElement, scene: OfficeScene): () 
       }
 
       // 画面の px → オフィスのドット
-      const scale = (canvas.clientWidth / scene.world.view.width) * scene.zoom;
+      const scale = (canvas.clientWidth / scene.view.width) * scene.zoom;
       if (e.shiftKey && dx === 0) [dx, dy] = [dy, 0];
       const moved = scene.scrollBy(dx / scale, dy / scale);
       // 表示枠で使い切れなかった分（端に着いた残り）は、同じイベントのうちにページへ回す。

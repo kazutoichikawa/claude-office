@@ -1,5 +1,5 @@
 import type { Agent } from '@/game/objects/Agent';
-import { LOBBY_ID, lobbyWalk, roomWalk, type Box, type WorldLayout } from '@/game/world/officeLayout';
+import { LOBBY_ID, roomWalk, type Box, type WorldLayout } from '@/game/world/officeLayout';
 
 /** 向かい合って立つ間隔（ドット）。会話中の短い名札（style.css の .chat）が重ならない広さ */
 const APART = 34;
@@ -23,7 +23,7 @@ const between = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
 /**
- * 手の空いている Claude 2人が、ときどき近寄って話す（部屋・広場ごとに1組まで）。
+ * 手の空いている Claude 2人が、ときどき近寄って話す（部屋ごとと、通路で1組まで）。
  * 吹き出しは利用者の対応が要るときだけのものなので使わず、口元の点と、うなずく動きで表す。
  */
 export class Chats {
@@ -44,9 +44,11 @@ export class Chats {
   private start(zoneId: string, list: Agent[], now: number, world: WorldLayout): void {
     this.nextAt.set(zoneId, now + between(WAIT_MIN, WAIT_MAX)); // 相手がいなければ、また少しあとで
     const zone = world.zones.find((z) => z.dept.id === zoneId);
-    const area: Box | null = zoneId === LOBBY_ID ? lobbyWalk(world.lobby) : zone ? roomWalk(zone) : null;
     const a = list[Math.floor(Math.random() * list.length)];
-    const near = list.filter((b) => b !== a && Math.hypot(b.x - a.x, b.y - a.y) < NEAR);
+    // 通路では、同じ段の通路にいる相手とだけ話す（部屋を横切らない。すきまにいる人は除く）
+    const inside = (p: Agent, h: Box) => p.y >= h.y && p.y <= h.y + h.height;
+    const area: Box | undefined = zoneId === LOBBY_ID ? world.halls.find((h) => inside(a, h)) : zone && roomWalk(zone);
+    const near = list.filter((b) => b !== a && (zoneId !== LOBBY_ID || (area && inside(b, area))) && Math.hypot(b.x - a.x, b.y - a.y) < NEAR);
     const b = near[Math.floor(Math.random() * near.length)];
     if (!area || !b) return;
     const [left, right] = a.x <= b.x ? [a, b] : [b, a];

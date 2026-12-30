@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  floorColumns,
   formatYen,
   cellOf,
   nextFreeCell,
@@ -169,12 +168,4 @@ test('validateProductInput の docPath', () => {
   assert.deepEqual(validateProductInput({ docPath: '' }, true), { ok: true, value: { docPath: null } });
   const untouched = validateProductInput({ name: 'x' }, true);
   assert.ok(untouched.ok && !('docPath' in untouched.value));
-});
-
-test('floorColumns は枠の幅で2列・3列を決め、境目では今の列を保つ', () => {
-  assert.equal(floorColumns(530, 2), 2);
-  assert.equal(floorColumns(839, 2), 2);
-  assert.equal(floorColumns(840, 2), 3);
-  assert.equal(floorColumns(820, 3), 3);
-  assert.equal(floorColumns(799, 3), 2);
 });

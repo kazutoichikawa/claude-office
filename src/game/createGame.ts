@@ -8,8 +8,8 @@ export function createGame(parent: HTMLElement, world: WorldLayout): Promise<Off
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent,
-      width: world.view.width,
-      height: world.view.height,
+      width: world.width,
+      height: world.height,
       backgroundColor: '#161a33',
       pixelArt: true,
       roundPixels: true,

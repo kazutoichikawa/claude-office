@@ -71,12 +71,12 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
 
     const next = new Map(sessions.map((s) => [s.id, s]));
     for (const id of p.sessions.keys()) if (!next.has(id)) scene.removeAgent(agentIdOf(id));
-    // セッション → 部署の部屋を歩く Claude（名前と体の色はセッションに保存したもの）。部署が無ければ広場を歩く
+    // セッション → 部署の部屋を歩く Claude（名前と体の色はセッションに保存したもの）。部署が無ければ部屋の外の通路を歩く
     const placed = new Set<string>();
     for (const s of sessions) {
       const before = p.sessions.get(s.id);
       if (before && before.departmentId === s.departmentId) continue;
-      if (before) scene.removeAgent(agentIdOf(s.id)); // 広場や別の部署から移る
+      if (before) scene.removeAgent(agentIdOf(s.id)); // 通路や別の部署から移る
       placed.add(s.id);
       const a = scene.addAgent({ id: agentIdOf(s.id), name: s.title, color: s.color, zoneId: s.departmentId ?? LOBBY_ID, sessionId: s.id });
       if (!a) dispatch({ type: 'toast/show', text: `「${s.title}」は満席のため部署に入れませんでした` });

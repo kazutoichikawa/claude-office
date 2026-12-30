@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { botTexKey, type Outfit } from '@/game/world/sprites';
-import { createAgentFx, FURNITURE_RECT, type AgentFx, type Box } from '@/game/world/officeLayout';
+import type { Point } from '@/domain/hallWalk';
+import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/world/officeLayout';
 
 /**
  * 仕草。still=歩き回る / raise=立ち止まって跳ねる（承認待ち）/ ponder=立ち止まってゆっくり上下（回答待ち）
@@ -25,6 +26,9 @@ export type Speech = 'talk' | 'listen' | 'laugh';
 /** 足の色 */
 const FOOT = 0x141824;
 
+/** いまの位置から次に歩く道順（通る点の並び。最後が行き先） */
+export type Route = (from: Point) => Point[];
+
 export interface AgentOptions {
   id: string;
   name: string;
@@ -36,14 +40,14 @@ export interface AgentOptions {
   x: number;
   y: number;
   sessionId?: string;
-  /** 歩き回る範囲（部署の部屋か、未配属の広場） */
+  /** 歩き回る範囲（部署の部屋か、通路の持ち場） */
   walkArea: Box;
-  /** 部署の部屋の左上（家具の位置の基準）。広場なら無し */
-  room?: { x: number; y: number };
+  /** 部署の部屋の左上（家具の位置の基準）。未配属なら無し */
+  room?: { x: number; y: number; width: number };
 }
 
 /**
- * 部署の部屋（未配属なら広場）を歩き回る Claude。(x, y) は胴体の下端。
+ * 部署の部屋（未配属なら、部屋の外の通路）を歩き回る Claude。(x, y) は胴体の下端。
  * 作業の台本で家具を使うあいだは、その家具の前まで行って立つ。
  */
 export class Agent {
@@ -61,8 +65,11 @@ export class Agent {
   /** 状態に応じた仕草 */
   pose: Pose = 'still';
   private walkArea: Box;
-  private room?: { x: number; y: number };
+  private room?: { x: number; y: number; width: number };
   private target: { x: number; y: number } | null = null;
+  /** 通路を歩くときの、次の道順を決める関数と、その残り */
+  private route: Route | null = null;
+  private path: Point[] = [];
   private restUntil = 0;
   private lastNow = 0;
   /** つまみ上げられている */
@@ -119,7 +126,7 @@ export class Agent {
   hold(x: number, y: number): void {
     this.endMeeting();
     this.held = true;
-    this.target = null;
+    this.stopWalking();
     this.x = x;
     this.y = y + this.height - 3;
   }
@@ -156,6 +163,7 @@ export class Agent {
 
   /** 会話のために (x, y) へ行き、着いたら相手のほうを向く */
   meetAt(x: number, y: number, faceLeft: boolean): void {
+    this.stopWalking();
     this.meet = { x, y, faceLeft, speech: null };
   }
 
@@ -194,7 +202,7 @@ export class Agent {
   private furnitureSpot(): { x: number; y: number } | null {
     const key = this.fx.highlight;
     if (!key || !this.room) return null;
-    const [x, , w] = FURNITURE_RECT[key];
+    const [x, , w] = furnitureRect(this.room.width)[key];
     return { x: this.room.x + x + w / 2, y: this.walkArea.y };
   }
 
@@ -208,12 +216,15 @@ export class Agent {
       return;
     }
     const spot = this.furnitureSpot();
-    if (this.pose === 'raise' || this.pose === 'ponder') this.target = null;
+    if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
     else if (this.meet) this.target = this.met ? null : { x: this.meet.x, y: this.meet.y };
     else if (spot) this.target = spot.x === this.x && spot.y === this.y ? null : spot;
     else if (!this.target && now >= this.restUntil) {
       const area = this.walkArea;
-      this.target = { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
+      if (this.route) {
+        this.path = this.route({ x: this.x, y: this.y });
+        this.target = this.path.shift() ?? null;
+      } else this.target = { x: area.x + Math.random() * area.width, y: area.y + Math.random() * area.height };
     }
     let lift = 0;
     let step = -1;
@@ -227,9 +238,9 @@ export class Agent {
       if (len <= move) {
         this.x = this.target.x;
         this.y = this.target.y;
-        this.target = null;
+        this.target = this.path.shift() ?? null;
         this.hurrying = false;
-        this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
+        if (!this.target) this.restUntil = now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
       } else {
         this.x += (dx / len) * move;
         this.y += (dy / len) * move;
@@ -274,7 +285,7 @@ export class Agent {
   }
 
   /** 部屋が動いた・広さが変わった（部署の増減や並び替え）→ 部屋の中の位置を保って移し、範囲に収める */
-  setWalkArea(area: Box, room?: { x: number; y: number }): void {
+  setWalkArea(area: Box, room?: { x: number; y: number; width: number }): void {
     this.endMeeting();
     const x = this.x + area.x - this.walkArea.x;
     const y = this.y + area.y - this.walkArea.y;
@@ -286,15 +297,22 @@ export class Agent {
   }
 
   /** 歩く範囲だけを変える。もう歩いていれば今いる場所から歩いて移り、登場する前か jump なら範囲の中から始める */
-  roam(area: Box, jump = false): void {
+  roam(area: Box, route: Route, jump = false): void {
     this.endMeeting();
     this.walkArea = area;
+    this.route = route;
     if (jump || this.lastNow === 0) {
       this.x = area.x + Math.random() * area.width;
       this.y = area.y + Math.random() * area.height;
     }
-    this.target = null;
+    this.stopWalking();
     this.restUntil = 0;
+  }
+
+  /** 行き先と、残りの道順を捨てる（次に歩き出すとき、いまの位置から決め直す） */
+  private stopWalking(): void {
+    this.target = null;
+    this.path = [];
   }
 
   private parts() {

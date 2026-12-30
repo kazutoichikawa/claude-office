@@ -33,6 +33,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .tag{display:inline-flex;align-items:center;gap:4px;background:rgba(18,21,46,.9);color:#fff;font-size:max(9px,calc(5.4px*var(--u,2)));line-height:1;padding:3px 7px 3px 5px;border-radius:999px;white-space:nowrap}
 .tag .dot{width:6px;height:6px}
 .av.lob:not(.sel) .tag span{max-width:calc(36px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
+.av.nar:not(.sel) .tag span{max-width:calc(46px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
 .av.chat:not(.sel) .tag span{max-width:calc(17px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
 /* 吹き出し（ドット絵）。--p=枠と点の1マス、--g=中の印の1マス。枠は上下左右へ1マスずつずらした影で、角が1マス欠ける */
 .em,.upd{--p:max(2px,round(calc(1px*var(--u,2)),.5px));--g:max(1.5px,round(calc(.8px*var(--u,2)),.5px));--fill:#fff;--edge:#141824;position:relative;pointer-events:auto;cursor:pointer;border:0;border-radius:0;background:var(--fill);margin-bottom:calc(3*var(--p) + 1px);box-shadow:0 calc(-1*var(--p)) var(--edge),0 var(--p) var(--edge),calc(-1*var(--p)) 0 var(--edge),var(--p) 0 var(--edge)}
@@ -62,7 +63,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .sbar[hidden]{display:none}
 .toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(18,21,46,.92);color:#fff;font-size:12px;padding:6px 12px;border-radius:8px;opacity:0;transition:opacity .2s;white-space:nowrap}
 .toast.show{opacity:1}
-.obar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.obar{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .zadd{background:transparent;border:1px dashed var(--line);border-radius:999px;color:var(--sub);font:inherit;font-size:12px;font-weight:600;padding:5px 14px;cursor:pointer}
 .zadd:hover{background:var(--panel);color:var(--ink);border-color:var(--acc)}
 .zcode{font-style:normal}

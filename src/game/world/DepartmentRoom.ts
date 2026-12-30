@@ -1,5 +1,5 @@
 import { K } from '@/game/world/sprites';
-import { FURNITURE_RECT, RH, RW, type ZoneLayout } from '@/game/world/officeLayout';
+import { furnitureRect, RH, type ZoneLayout } from '@/game/world/officeLayout';
 import { drawDecor } from '@/game/world/furniture';
 import { fillRect, hex, type G } from '@/game/world/paint';
 import { roomDecor, type RoomDecor } from '@/domain/roomDecor';
@@ -16,7 +16,7 @@ export class DepartmentRoom {
   private readonly decor: RoomDecor;
 
   constructor(private readonly g: G, readonly zone: ZoneLayout) {
-    this.decor = roomDecor(zone.dept.id);
+    this.decor = roomDecor(zone.dept.id, zone.width, RH);
   }
 
   get zoneId(): string {
@@ -29,7 +29,11 @@ export class DepartmentRoom {
   /** 部屋（床・壁・家具）を描く。Claude 本体は別のスプライト */
   draw(agents: Agent[], now: number): void {
     const z = this.zone;
-    const { ox, oy } = z;
+    const { ox, oy, width: w } = z;
+    /** 入口（手前の壁の中央）の左端と右端 */
+    const doorL = w / 2 - 12;
+    const doorR = w / 2 + 12;
+    const at = furnitureRect(w);
     const color = z.dept.color;
     const r = (x: number, y: number, w: number, h: number, k: string, a = 1) => this.R(ox + x, oy + y, w, h, k, a);
     const any = (act: string) => agents.some((a) => a.fx.act === act);
@@ -37,63 +41,74 @@ export class DepartmentRoom {
     // カーペット
     const floorBottom = RH - 4;
     for (let y = 32; y < floorBottom; y += 16)
-      for (let x = 4; x < 180; x += 16)
-        r(x, y, Math.min(16, 180 - x), Math.min(16, floorBottom - y), (((x - 4) >> 4) + ((y - 32) >> 4)) & 1 ? '#4e5a7e' : '#4a5578');
+      for (let x = 4; x < w - 4; x += 16)
+        r(x, y, Math.min(16, w - 4 - x), Math.min(16, floorBottom - y), (((x - 4) >> 4) + ((y - 32) >> 4)) & 1 ? '#4e5a7e' : '#4a5578');
     // 奥の壁
-    r(0, 0, RW, 32, '#56628f'); r(0, 0, RW, 3, '#3a4268'); r(0, 22, RW, 10, '#4d5984'); r(0, 30, RW, 2, color);
+    r(0, 0, w, 32, '#56628f'); r(0, 0, w, 3, '#3a4268'); r(0, 22, w, 10, '#4d5984'); r(0, 30, w, 2, color);
     // 側面と手前の壁（入口は中央）
-    r(0, 0, 4, RH, '#2c3352'); r(RW - 4, 0, 4, RH, '#2c3352');
-    r(0, RH - 4, 80, 4, '#2c3352'); r(104, RH - 4, RW - 104, 4, '#2c3352');
-    r(78, RH - 4, 2, 4, color); r(104, RH - 4, 2, 4, color);
-    r(0, RH, 80, 2, '#000000', 0.18); r(104, RH, RW - 104, 2, '#000000', 0.18);
+    r(0, 0, 4, RH, '#2c3352'); r(w - 4, 0, 4, RH, '#2c3352');
+    r(0, RH - 4, doorL, 4, '#2c3352'); r(doorR, RH - 4, w - doorR, 4, '#2c3352');
+    r(doorL - 2, RH - 4, 2, 4, color); r(doorR, RH - 4, 2, 4, color);
+    r(0, RH, doorL, 2, '#000000', 0.18); r(doorR, RH, w - doorR, 2, '#000000', 0.18);
     // 入口マット
-    r(80, RH - 14, 24, 10, color, 0.6);
-    // 窓
-    r(54, 14, 26, 14, '#e8e0cc'); r(56, 16, 22, 10, '#9fd6ff');
-    const cx = 56 + Math.floor((now / 700) % 14);
-    r(cx, 19, 6, 2, '#ffffff'); r(cx + 1, 18, 3, 1, '#ffffff');
-    r(66, 16, 2, 10, '#e8e0cc'); r(56, 24, 22, 1, '#cfc6ae');
-    // 時計
-    r(86, 16, 12, 12, K); r(87, 17, 10, 10, '#ffffff');
-    const ang = now / 4000 + z.index;
-    this.g.lineStyle(1, hex(K), 1);
-    this.g.lineBetween(ox + 92.5, oy + 22.5, ox + 92.5 + Math.sin(ang) * 4, oy + 22.5 - Math.cos(ang) * 4);
+    r(doorL, RH - 14, 24, 10, color, 0.6);
+    // 窓と時計は、本棚とホワイトボードのあいだに入るだけ（1カラムの部屋には無い）
+    for (let x = 54; x + 32 <= at.board[0]; x += x === 54 ? 52 : 34) this.drawWindow(ox + x, oy + 14, now);
+    if (at.board[0] >= 100) this.drawClock(ox + 86, oy + 16, now);
     // 本棚
-    r(10, 14, 36, 18, '#6b4423');
+    const sx = at.shelf[0] + 2;
+    r(sx, 14, 36, 18, '#6b4423');
     for (let k = 0; k < 2; k++) {
       const y = 16 + k * 8;
-      r(12, y, 32, 7, '#3a2410');
+      r(sx + 2, y, 32, 7, '#3a2410');
       for (let b = 0; b < 7; b++) {
         const hh = 4 + ((b * 5 + k * 3) % 3);
         let by = y + 7 - hh;
         if (any('read') && k === 1 && b === 3) by += 2;
-        r(13 + Math.round(b * 4.4), by, 3, hh, BOOKS[(b + k * 2) % 6]);
+        r(sx + 3 + Math.round(b * 4.4), by, 3, hh, BOOKS[(b + k * 2) % 6]);
       }
-      r(12, y + 7, 32, 1, '#8b5a2b');
+      r(sx + 2, y + 7, 32, 1, '#8b5a2b');
     }
     // ホワイトボード
-    r(106, 13, 42, 19, '#9aa3b8'); r(108, 15, 38, 15, '#f4f6fa'); r(112, 32, 30, 1, '#7d869b');
+    const bx = at.board[0] + 2;
+    r(bx, 13, 42, 19, '#9aa3b8'); r(bx + 2, 15, 38, 15, '#f4f6fa'); r(bx + 6, 32, 30, 1, '#7d869b');
     const t = this.boardTicks(agents, now);
     for (let k = 0; k < 3; k++) {
       const y = 16 + k * 5;
-      r(109, y, 4, 4, '#d4d9e6'); r(115, y + 1, 26, 1, '#c0c7d8');
-      if (k < t) for (const [px, py] of CHECK) r(109 + px, y + py, 1, 1, '#2f9e6e');
+      r(bx + 3, y, 4, 4, '#d4d9e6'); r(bx + 9, y + 1, 26, 1, '#c0c7d8');
+      if (k < t) for (const [px, py] of CHECK) r(bx + 3 + px, y + py, 1, 1, '#2f9e6e');
     }
     // キャビネット
-    r(156, 14, 20, 24, '#6e7788');
+    const cx = at.cab[0] + 2;
+    r(cx, 14, 20, 24, '#6e7788');
     for (let k = 0; k < 3; k++) {
       const y = 16 + k * 7;
       if (any('file') && k === 1) {
-        r(158, y, 16, 6, '#2b3040'); r(158, y + 3, 16, 6, '#c3cad6'); r(160, y + 1, 12, 2, '#ffffff'); r(164, y + 6, 4, 1, '#4a5568');
+        r(cx + 2, y, 16, 6, '#2b3040'); r(cx + 2, y + 3, 16, 6, '#c3cad6'); r(cx + 4, y + 1, 12, 2, '#ffffff'); r(cx + 8, y + 6, 4, 1, '#4a5568');
       } else {
-        r(158, y, 16, 6, '#aab3c2'); r(164, y + 2, 4, 1, '#4a5568');
+        r(cx + 2, y, 16, 6, '#aab3c2'); r(cx + 8, y + 2, 4, 1, '#4a5568');
       }
     }
     // 観葉植物
     this.plant(ox + 6, oy + RH - 24);
-    this.plant(ox + 166, oy + RH - 24);
+    this.plant(ox + w - 18, oy + RH - 24);
     // 飾りの家具とラグ
     drawDecor(r, this.decor, now);
+  }
+
+  private drawWindow(x: number, y: number, now: number): void {
+    const R = this.R;
+    R(x, y, 26, 14, '#e8e0cc'); R(x + 2, y + 2, 22, 10, '#9fd6ff');
+    const cloud = x + 2 + Math.floor((now / 700) % 14);
+    R(cloud, y + 5, 6, 2, '#ffffff'); R(cloud + 1, y + 4, 3, 1, '#ffffff');
+    R(x + 12, y + 2, 2, 10, '#e8e0cc'); R(x + 2, y + 10, 22, 1, '#cfc6ae');
+  }
+
+  private drawClock(x: number, y: number, now: number): void {
+    this.R(x, y, 12, 12, K); this.R(x + 1, y + 1, 10, 10, '#ffffff');
+    const ang = now / 4000 + this.zone.index;
+    this.g.lineStyle(1, hex(K), 1);
+    this.g.lineBetween(x + 6.5, y + 6.5, x + 6.5 + Math.sin(ang) * 4, y + 6.5 - Math.cos(ang) * 4);
   }
 
   private boardTicks(agents: Agent[], now: number): number {
@@ -119,7 +134,7 @@ export class DepartmentRoom {
     const z = this.zone;
     const key = a.fx.highlight;
     if (!key) return;
-    const [qx, qy, qw, qh] = FURNITURE_RECT[key];
+    const [qx, qy, qw, qh] = furnitureRect(z.width)[key];
     const x = z.ox + qx, y = z.oy + qy;
     const alpha = 0.55 + 0.45 * Math.sin(now / 180);
     const c = '#ffe14a';

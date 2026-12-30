@@ -3,7 +3,7 @@ import type { OfficeScene } from '@/game/scenes/OfficeScene';
 
 /** これだけ動かしたらドラッグ（それまでに離せばクリック） */
 const DRAG_FROM = 5;
-/** 表示枠の端からこの幅（px）に入ったら、その向きに動かす */
+/** 表示枠の上下の端からこの幅（px）に入ったら、その向きに動かす */
 const EDGE = 48;
 /** 端での動く速さ（ドット/フレーム） */
 const EDGE_SPEED = 4;
@@ -35,11 +35,8 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
     /** 画面上の位置 → フロアの中の位置。表示枠の外なら inside=false */
     const locate = () => {
       const r = wrap.getBoundingClientRect();
-      const { width, height } = scene.visibleSize;
-      const s = scene.scrollPos;
       return {
-        x: s.x + ((at.x - r.left) / r.width) * width,
-        y: s.y + ((at.y - r.top) / r.height) * height,
+        ...scene.toWorld((at.x - r.left) / r.width, (at.y - r.top) / r.height),
         inside: at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom,
         fromTop: at.y - r.top,
         fromBottom: r.bottom - at.y,

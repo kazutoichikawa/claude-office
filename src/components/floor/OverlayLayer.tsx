@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import { FURNITURE_RECT, LOBBY_ID } from '@/game/world/officeLayout';
+import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
 import { useApp, useWorld } from '@/app/AppContext';
 import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
 import { pixelMark } from '@/components/floor/pixelMarks';
@@ -67,6 +67,8 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     () => (scene ? [...scene.agents.values()] : []),
     [scene, version],
   );
+  /** 1カラムの部屋。名札が隣の部屋にはみ出さないよう短くする */
+  const narrow = new Set(zones.filter((z) => z.span === 1).map((z) => z.dept.id));
   const titleOf = useMemo(() => new Map(sessions.map((s) => [s.id, s.title])), [sessions]);
 
   // ---------- 毎フレームの位置合わせ ----------
@@ -114,11 +116,12 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       el.style.visibility = z ? '' : 'hidden';
       if (z) Object.assign(el.style, pct(z.ox + 6, z.oy + 3));
     }
-    const [sx, sy, sw, sh] = FURNITURE_RECT.shelf;
     for (const [id, el] of shelfEls) {
       const z = scene.zone(id);
       el.style.visibility = z ? '' : 'hidden';
-      if (z) Object.assign(el.style, pctRect(z.ox + sx, z.oy + sy, sw, sh));
+      if (!z) continue;
+      const [sx, sy, sw, sh] = furnitureRect(z.width).shelf;
+      Object.assign(el.style, pctRect(z.ox + sx, z.oy + sy, sw, sh));
     }
 
     // 表示枠より広いときだけ出す細いスクロールバー（縦・横）
@@ -141,7 +144,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     }
 
     // 拡大率・オフィスの幅が変わったら文字の大きさも変える
-    const unitKey = `${scene.zoom}|${scene.world.view.width}`;
+    const unitKey = `${scene.zoom}|${scene.view.width}`;
     if (unitKey !== lastUnitKey.current) {
       lastUnitKey.current = unitKey;
       updateUnit(scene, wrap);
@@ -278,7 +281,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       {agents.map((a) => {
         const name = (a.sessionId && titleOf.get(a.sessionId)) || a.name;
         return (
-          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID ? ' lob' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
+          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID ? ' lob' : narrow.has(a.zoneId) ? ' nar' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
             {/* biome-ignore lint/a11y/useSemanticElements: 吹き出しの見た目（表示の切り替え・三角）を div で作っているため。role=button・tabIndex・Enter/Space で同じ働きにしている */}
             <div
@@ -323,5 +326,5 @@ const agentFrame = (a: Agent) => ({ x: a.x - 9, y: a.y - a.height - 3, width: 18
 
 /** --u（1ドットあたりの px）を表示枠の幅と拡大率から決める */
 function updateUnit(scene: OfficeScene, wrap: HTMLElement): void {
-  wrap.style.setProperty('--u', ((wrap.clientWidth / scene.world.view.width) * scene.zoom).toFixed(3));
+  wrap.style.setProperty('--u', ((wrap.clientWidth / scene.view.width) * scene.zoom).toFixed(3));
 }

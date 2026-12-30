@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
 import { Floor, type FlowLink } from '@/game/world/Floor';
-import { LOBBY_ID, lobbyCells, RH, roomWalk, RW, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
+import { LOBBY_ID, RH, roomWalk, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, paintRows, SPRITE_W, type Outfit } from '@/game/world/sprites';
+import { hallCells, hallRoute } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import type { SessionKind } from '@/domain/sessionState';
 import { bus } from '@/core/EventBus';
@@ -33,6 +34,8 @@ export class OfficeScene extends Phaser.Scene {
   readonly agents = new Map<string, Agent>();
 
   private floor!: Floor;
+  /** 未配属の Claude が歩く通路（段の番号）。人数が変わっても、いる人の段は変えない */
+  private hallOf = new Map<string, number>();
   private readonly chats = new Chats();
   private onReady?: (scene: OfficeScene) => void;
   private frameListeners = new Set<(scene: OfficeScene) => void>();
@@ -73,32 +76,25 @@ export class OfficeScene extends Phaser.Scene {
    * 残る部署の Claude は部屋の中の位置を保って移し、無くなった部署の Claude は退席させる。
    */
   setWorld(world: WorldLayout): void {
-    const from = this.world.lobby;
+    const from = JSON.stringify(this.world.halls);
     this.world = world;
     this.floor.setWorld(world);
     for (const a of [...this.agents.values()]) {
       if (a.zoneId === LOBBY_ID) continue;
       const z = this.zone(a.zoneId);
-      if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy });
+      if (z) a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy, width: z.width });
       else this.removeAgent(a.id);
     }
-    // 列の数が変わって広場ごと動いたら、歩いて移らずにその場で並び直す
-    this.spreadLobby(world.lobby.y !== from.y || world.lobby.width !== from.width);
+    // 通路の形が変わったら、部屋を横切って歩かないよう、その場で並び直す
+    const changed = JSON.stringify(world.halls) !== from;
+    if (changed) this.hallOf.clear();
+    this.spreadHalls(changed);
     this.fitView();
   }
 
-  /** 表示枠の高さ（ドット）。null なら部署の数で決まるいつもの高さ */
-  private viewHeight: number | null = null;
-
-  /** 表示枠の大きさ（ドット）。高さはドラッグで変えられる */
+  /** 表示枠の大きさ（ドット）。どの部署も隠れないよう、オフィス全体をそのまま入れる */
   get view(): { width: number; height: number } {
-    return { width: this.world.view.width, height: this.viewHeight ?? this.world.view.height };
-  }
-
-  setViewHeight(height: number | null): void {
-    if (this.viewHeight === height) return;
-    this.viewHeight = height;
-    this.fitView();
+    return { width: this.world.width, height: this.world.height };
   }
 
   /** 表示枠の大きさが変わったあと、キャンバスとカメラを合わせ直す */
@@ -107,7 +103,7 @@ export class OfficeScene extends Phaser.Scene {
     this.scale.setGameSize(width, height);
     this.scale.refresh(); // 表示枠（#stage）の縦横比が変わったので、キャンバスを枠に合わせ直す
     this.cameras.main.setSize(width, height);
-    this.cameras.main.setZoom(Phaser.Math.Clamp(this.zoom, this.minZoom, OfficeScene.MAX_ZOOM));
+    this.cameras.main.setZoom(Phaser.Math.Clamp(this.zoom, 1, OfficeScene.MAX_ZOOM));
     this.scrollBy(0, 0); // 表示枠をオフィスの内側に収め直す
   }
 
@@ -125,16 +121,9 @@ export class OfficeScene extends Phaser.Scene {
 
   static readonly MAX_ZOOM = 4;
 
-  /** 拡大率（1＝標準） */
+  /** 拡大率（1＝標準。すべての部屋が見える） */
   get zoom(): number {
     return this.cameras.main.zoom;
-  }
-
-  /** 縮小の下限：オフィス全体が表示枠に収まるまで（標準より広い場合のみ縮小できる） */
-  get minZoom(): number {
-    const { width, height } = this.world;
-    const { view } = this;
-    return Math.min(1, view.width / width, view.height / height);
   }
 
   /** 表示枠に映るオフィスの広さ（ドット） */
@@ -143,12 +132,19 @@ export class OfficeScene extends Phaser.Scene {
     return { width: this.view.width / z, height: this.view.height / z };
   }
 
+  /** 表示枠の中の位置（0〜1）→ オフィス全体の座標 */
+  toWorld(fx: number, fy: number): { x: number; y: number } {
+    const { width, height } = this.visibleSize;
+    const s = this.scrollPos;
+    return { x: s.x + fx * width, y: s.y + fy * height };
+  }
+
   /**
    * 拡大率を変える。(fx, fy) は表示枠の中の基準点（0〜1）で、その点の下にあるものが動かないように拡縮する。
    */
   zoomTo(zoom: number, fx = 0.5, fy = 0.5): void {
     const cam = this.cameras.main;
-    const next = Phaser.Math.Clamp(zoom, this.minZoom, OfficeScene.MAX_ZOOM);
+    const next = Phaser.Math.Clamp(zoom, 1, OfficeScene.MAX_ZOOM);
     if (next === cam.zoom) return;
     const before = this.visibleSize;
     const wx = cam.scrollX + fx * before.width;
@@ -194,7 +190,7 @@ export class OfficeScene extends Phaser.Scene {
 
   /** その位置にある部屋の部署 */
   zoneAt(x: number, y: number): string | undefined {
-    return this.world.zones.find((z) => x >= z.ox && x < z.ox + RW && y >= z.oy && y < z.oy + RH)?.dept.id;
+    return this.world.zones.find((z) => x >= z.ox && x < z.ox + z.width && y >= z.oy && y < z.oy + RH)?.dept.id;
   }
 
   /** ドラッグ中の Claude を落とす先として光らせる部屋 */
@@ -212,12 +208,11 @@ export class OfficeScene extends Phaser.Scene {
     return [...this.agents.values()].filter((a) => a.zoneId === zoneId);
   }
 
-  /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋ではなく広場を歩かせる */
+  /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋の外の通路を歩かせる */
   addAgent(req: SeatRequest): Agent | null {
     if (req.zoneId === LOBBY_ID) {
-      const n = this.agentsIn(LOBBY_ID).length;
-      const agent = this.place({ ...req, seat: n, walkArea: lobbyCells(this.world.lobby, n + 1)[n] });
-      this.spreadLobby();
+      const agent = this.place({ ...req, seat: this.agentsIn(LOBBY_ID).length, walkArea: this.world.halls[0] });
+      this.spreadHalls();
       return agent;
     }
     const z = this.zone(req.zoneId);
@@ -226,14 +221,25 @@ export class OfficeScene extends Phaser.Scene {
     const taken = new Set(this.agentsIn(req.zoneId).map((a) => a.seat));
     const seat = [...Array(SEATS_PER_DEPARTMENT).keys()].find((s) => !taken.has(s));
     if (seat === undefined) return null;
-    return this.place({ ...req, seat, walkArea: roomWalk(z), room: { x: z.ox, y: z.oy } });
+    return this.place({ ...req, seat, walkArea: roomWalk(z), room: { x: z.ox, y: z.oy, width: z.width } });
   }
 
-  /** 広場にいる人数が変わったら、歩く範囲を分け直す */
-  private spreadLobby(jump = false): void {
-    const list = this.agentsIn(LOBBY_ID);
-    const cells = lobbyCells(this.world.lobby, list.length);
-    for (const [i, a] of list.entries()) a.roam(cells[i], jump);
+  /** 未配属の人数や通路の形が変わったら、通路の持ち場を分け直す。新しく来た人は、いちばん空いている段へ */
+  private spreadHalls(jump = false): void {
+    const { halls } = this.world;
+    const groups: Agent[][] = halls.map(() => []);
+    const fresh: Agent[] = [];
+    for (const a of this.agentsIn(LOBBY_ID)) (groups[this.hallOf.get(a.id) ?? -1] ?? fresh).push(a);
+    for (const a of fresh) {
+      const row = groups.reduce((best, g, i) => (g.length < groups[best].length ? i : best), 0);
+      groups[row].push(a);
+      this.hallOf.set(a.id, row);
+    }
+    for (const [row, group] of groups.entries()) {
+      const hall = halls[row];
+      const cells = hallCells(hall, group.length);
+      for (const [i, a] of group.entries()) a.roam(cells[i], (from) => hallRoute(from, cells[i], hall), jump || fresh.includes(a));
+    }
   }
 
   private place(req: Omit<AgentOptions, 'x' | 'y'>): Agent {
@@ -276,7 +282,10 @@ export class OfficeScene extends Phaser.Scene {
     if (!a) return;
     a.destroy();
     this.agents.delete(id);
-    if (a.zoneId === LOBBY_ID) this.spreadLobby();
+    if (a.zoneId === LOBBY_ID) {
+      this.hallOf.delete(id);
+      this.spreadHalls();
+    }
     bus.emit('agent:removed', { agentId: id, zoneId: a.zoneId });
   }
 }
