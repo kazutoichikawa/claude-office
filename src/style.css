@@ -4,14 +4,13 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .app{max-width:1330px;margin:0 auto;padding:12px 12px 20px}
 .online{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
-.main{display:grid;--slw:198px;grid-template-columns:minmax(0,1fr) 12px clamp(120px,var(--slw),max(120px,100% - 252px));align-items:start}
-.slist{position:sticky;top:12px;display:flex;flex-direction:column;max-height:calc(100vh - 24px);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-/* 上（配属済み）と下（未配属）は別々にスクロールする。多いほうが場所を多く取る */
-.slsec{display:flex;flex-direction:column;flex:0 1 auto;min-height:min(140px,30vh)}
-.slsec+.slsec{border-top:1px solid var(--line);margin-top:6px}
-.slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;justify-content:space-between}
+.slist{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.sldepts{display:grid;border-bottom:1px solid var(--line);padding-bottom:6px}
+.sldepts .slsec{min-width:0;border-top:3px solid var(--zc);margin:8px 8px 0;border-radius:4px}
+.slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;gap:8px}
+.slhead i{color:var(--sub);font-weight:400}
 .slhead span{color:var(--sub);font-weight:400}
-.slist ul{list-style:none;margin:0;padding:0 6px;overflow:auto;min-height:0}
+.slist ul{list-style:none;margin:0;padding:0 6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:0 4px}
 .slitem{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:8px;align-items:center;width:100%;padding:6px;border:2px solid transparent;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .slitem:hover{background:var(--panel2)}
 .slitem:focus-visible{outline:2px solid #fff;outline-offset:-2px}
@@ -23,7 +22,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .slempty,.slhint{margin:0;padding:8px 12px;color:var(--sub);font-size:11px}
 .slhint{border-top:1px solid var(--line);margin-top:6px}
 .slhint kbd{font:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
-@media(max-width:640px){.main{--slw:140px}}
 .wrap{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#000}
 /* aspect-ratio は Area でオフィスの大きさから設定 */
 .stage{position:relative;width:100%}
@@ -236,15 +234,6 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .shelfpn{font-weight:600;overflow-wrap:anywhere}
 .shelfpp{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
 .shelfpempty{color:var(--sub);font-size:13px;padding:10px 8px}
-/* 枠の境目のつまみ（ドラッグで大きさを変える） */
-.rsz{display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
-.rsz.x{align-self:stretch;cursor:col-resize;align-items:flex-start}
-.rsz.y{height:14px;cursor:row-resize}
-.rsz .rszgrip{background:var(--line);border-radius:999px}
-.rsz.x .rszgrip{position:sticky;top:45vh;width:4px;height:44px;margin-top:80px}
-.rsz.y .rszgrip{width:44px;height:4px}
-.rsz:hover .rszgrip,.rsz:active .rszgrip{background:var(--acc)}
-.rsz:focus-visible .rszgrip{background:#fff}
 /* 部署のモーダル */
 .ddlg{width:min(440px,calc(100vw - 32px))}
 .ddlg .dtitle{align-items:center;flex-wrap:wrap}

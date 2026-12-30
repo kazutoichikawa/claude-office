@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { useApp, useWorld } from '@/app/AppContext';
 import { useSeatOrder } from '@/app/useOfficeScene';
-import { LOBBY_ID } from '@/game/world/officeLayout';
+import { LOBBY_ID, type ZoneLayout } from '@/game/world/officeLayout';
 import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK, type SessionKind } from '@/domain/sessionState';
 import { nextSelection, switchStep } from '@/domain/sessionSwitch';
 import type { Session } from '@/domain/types';
@@ -12,7 +12,7 @@ const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャッ
 const KEEP_MS = 2000;
 
 /**
- * 右に並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上が部署にいるもの（部署・席の順）、下が未配属。
+ * フロアの下に、画面の幅に合わせた列数で並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上に部署ごとの枠（フロアの部屋と同じ並びと幅、中は席の順）、いちばん下に未配属。
  * ⌘Tab のように、control を押したまま ] で下へ・[ で上へ選び、control を離すとそのセッションを開く。
  * Mac アプリではオフィスが手前に残るので、続けて選べる。次は、いま開いたセッションの続きから始まる。
  * 選んでいる・開いた Claude は、フロアでも枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
@@ -20,7 +20,7 @@ const KEEP_MS = 2000;
 export function SessionList() {
   const { state, dispatch, actions } = useApp();
   const { sessions, unread, selectedAgentId: selected } = state;
-  const { zones } = useWorld();
+  const { zones, cols } = useWorld();
   const { byZone } = useSeatOrder();
   const listRef = useRef<HTMLElement>(null);
 
@@ -89,43 +89,40 @@ export function SessionList() {
 
   const sub = (s: Session) => (s.claudeCodeConnected ? STATE_LOOK[agentStateOf(s)].label : KIND_LABEL[sessionKindOf(s)]);
 
-  const sections = [
-    { title: '配属済み', empty: '部署にいるセッションはまだありません', list: items.filter((i) => i.dept.id !== LOBBY_ID) },
-    { title: '未配属', empty: '未配属のセッションはありません', list: items.filter((i) => i.dept.id === LOBBY_ID) },
-  ];
+  const row = ({ agentId, session }: (typeof items)[number]) => (
+    <li key={agentId}>
+      <button
+        type="button"
+        className="slitem"
+        aria-current={selected === agentId ? 'true' : undefined}
+        title={`「${session.title}」を Claude Desktop で開く`}
+        onClick={() => actions.openSession(session)}
+      >
+        <i className="slcolor" style={{ background: session.color }} />
+        <span className="slname">{session.title}</span>
+        {unread[session.id] ? <i className="slnew" role="img" aria-label="未読の返答があります" title="未読の返答があります" /> : null}
+        <span className="slsub">{sub(session)}</span>
+      </button>
+    </li>
+  );
+  const section = (id: string, title: string, zone?: ZoneLayout) => {
+    const list = items.filter((i) => i.dept.id === id);
+    return (
+      <section key={id} className="slsec" aria-label={title} style={zone ? ({ '--zc': zone.dept.color, gridColumn: `span ${zone.span}` } as CSSProperties) : undefined}>
+        <h2 className="slhead">
+          {zone ? <i className="zcode">{zone.code}</i> : null}
+          {title}
+          <span>{list.length}</span>
+        </h2>
+        {list.length ? <ul>{list.map(row)}</ul> : <p className="slempty">セッションはありません</p>}
+      </section>
+    );
+  };
 
   return (
     <aside className="slist" aria-label="連携セッション" ref={listRef}>
-      {sections.map(({ title, empty, list }) => (
-        <section key={title} className="slsec" aria-label={title}>
-          <h2 className="slhead">
-            {title}
-            <span>{list.length}</span>
-          </h2>
-          {list.length === 0 ? (
-            <p className="slempty">{empty}</p>
-          ) : (
-            <ul>
-              {list.map(({ agentId, session, dept }) => (
-                <li key={agentId}>
-                  <button
-                    type="button"
-                    className="slitem"
-                    aria-current={selected === agentId ? 'true' : undefined}
-                    title={`「${session.title}」を Claude Desktop で開く`}
-                    onClick={() => actions.openSession(session)}
-                  >
-                    <i className="slcolor" style={{ background: session.color }} />
-                    <span className="slname">{session.title}</span>
-                    {unread[session.id] ? <i className="slnew" role="img" aria-label="未読の返答があります" title="未読の返答があります" /> : null}
-                    <span className="slsub">{dept.id === LOBBY_ID ? sub(session) : `${dept.name}・${sub(session)}`}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
+      <div className="sldepts" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{zones.map((z) => section(z.dept.id, z.dept.name, z))}</div>
+      {section(LOBBY_ID, '未配属')}
       <p className="slhint">
         <kbd>control</kbd> を押したまま <kbd>]</kbd> で下、<kbd>[</kbd> で上へ選び、離すと開く
       </p>

@@ -1,8 +1,7 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect } from 'react';
 import type { Scenario } from '@/domain/types';
 import { useApp } from '@/app/AppContext';
 import { Area } from '@/components/floor/Area';
-import { ResizeHandle, useStoredSize } from '@/components/ResizeHandle';
 import { SessionList } from '@/components/SessionList';
 import { OfficeBar } from '@/components/OfficeBar';
 import { DepartmentDialog } from '@/components/dialogs/DepartmentDialog';
@@ -11,19 +10,12 @@ import { ProductDialog } from '@/components/dialogs/ProductDialog';
 import { FlowDialog } from '@/components/dialogs/FlowDialog';
 import { Bookshelf } from '@/components/Bookshelf';
 
-/** 一覧の幅の下限と、フロアに残す幅（px）。style.css の .main と合わせる */
-const LIST_MIN = 120;
-const FLOOR_MIN = 240;
-
 /**
- * 画面全体。フロアの表示枠（Area）と人数・部署の追加の行、連携セッションの一覧。
+ * 画面全体。上から、フロアの表示枠（Area）と人数・部署の追加の行、連携セッションの一覧。
  * モーダル（部署／Claude のメニューなど／プロダクト／フロー）と本棚パネルは最後に置く。
  */
 export function App({ scenarios }: { scenarios: Scenario[] }) {
   const { scene, state, actions } = useApp();
-
-  const [listWidth, setListWidth] = useStoredSize('session-list-width');
-  const mainRef = useRef<HTMLDivElement>(null);
 
   // 開発時はコンソールからシーン・ストア・操作を触れるようにする（常に最新に差し替える）
   useEffect(() => {
@@ -33,25 +25,9 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
   return (
     <>
       <div className="app">
-        <div className="main" ref={mainRef} style={listWidth ? ({ '--slw': `${listWidth}px` } as CSSProperties) : undefined}>
-          <section>
-            <Area scenarios={scenarios} />
-            <OfficeBar />
-          </section>
-          <ResizeHandle
-            axis="x"
-            grow={-1}
-            label="連携セッションの幅を変える"
-            min={LIST_MIN}
-            value={listWidth}
-            measure={() => ({
-              size: mainRef.current?.querySelector('.slist')?.getBoundingClientRect().width ?? LIST_MIN,
-              max: Math.max(LIST_MIN, (mainRef.current?.clientWidth ?? 0) - FLOOR_MIN - 12),
-            })}
-            onResize={setListWidth}
-          />
-          <SessionList />
-        </div>
+        <Area scenarios={scenarios} />
+        <OfficeBar />
+        <SessionList />
       </div>
       <DepartmentDialog />
       <OfficeDialog />
