@@ -3,6 +3,7 @@ import AppKit
 
 private let dot: CGFloat = 4 // ドット絵の1マス（pt）
 private let hopRoom: CGFloat = 16 // 跳ねるための頭の上の余白
+private let sideRoom: CGFloat = 4 * dot // 横に浮かぶハートのための左右の余白
 private let walkSpeed: CGFloat = 36 // 1秒に進む量（pt）
 
 @MainActor
@@ -10,6 +11,9 @@ private final class PetView: NSView {
     struct Look: Equatable {
         var legs = Sprite.stand
         var blinking = false
+        var smiling = false
+        /// ハートの浮かび具合（0〜1。nil は出していない）
+        var heart: CGFloat?
         var facingLeft = false
         var lift: CGFloat = 0
     }
@@ -22,14 +26,23 @@ private final class PetView: NSView {
     override func mouseDown(with event: NSEvent) { onClick() }
 
     override func draw(_ dirtyRect: NSRect) {
-        let rows = Sprite.head + (look.blinking ? Sprite.blink : Sprite.eyes) + Sprite.chinAndBody + look.legs
-        for (y, row) in rows.enumerated() {
-            // 元の絵は右を見ているので、左へ歩くときは左右を返す
-            for (x, c) in (look.facingLeft ? Array(row.reversed()) : Array(row)).enumerated() {
-                guard let color = Sprite.colors[c] else { continue }
-                color.setFill()
-                NSRect(x: CGFloat(x) * dot, y: hopRoom - look.lift + CGFloat(y) * dot, width: dot, height: dot).fill()
+        func paint(_ rows: [String], left: CGFloat, top: CGFloat, dot: CGFloat, alpha: CGFloat = 1) {
+            for (y, row) in rows.enumerated() {
+                for (x, c) in row.enumerated() {
+                    guard let color = Sprite.colors[c] else { continue }
+                    color.withAlphaComponent(alpha).setFill()
+                    // 元の絵は右を見ているので、左を向くときは左右を返す
+                    let px = left + CGFloat(x) * dot
+                    NSRect(x: look.facingLeft ? bounds.width - px - dot : px, y: top + CGFloat(y) * dot, width: dot, height: dot).fill()
+                }
             }
+        }
+        let face = look.smiling ? Sprite.smile : look.blinking ? Sprite.blink : Sprite.eyes
+        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: sideRoom, top: (hopRoom - look.lift).rounded(), dot: dot)
+        if let t = look.heart {
+            // 顔の横から頭の上まで浮かび、終わりのほうで消えていく
+            let left = sideRoom + CGFloat(Sprite.width) * dot
+            paint(Sprite.heart, left: left, top: ((hopRoom + 3 * dot) * (1 - t)).rounded(), dot: 3, alpha: min(1, (1 - t) * 2.5))
         }
     }
 
@@ -55,16 +68,18 @@ final class Pet {
     private var x: CGFloat = 0
     private var hopStart: Date?
     private var last = Date()
+    /// マウスが乗り始めた時刻（乗っていなければ nil）
+    private var hoverStart: Date?
 
     /// 体の見えている範囲（オフィスが広がり始める・縮んでいく先）
     var bodyFrame: NSRect {
-        var f = panel.frame
+        var f = panel.frame.insetBy(dx: sideRoom, dy: 0)
         f.size.height -= hopRoom
         return f
     }
 
     init(menu: NSMenu, onClick: @escaping () -> Void) {
-        let size = NSSize(width: CGFloat(Sprite.width) * dot, height: CGFloat(Sprite.rows) * dot + hopRoom)
+        let size = NSSize(width: CGFloat(Sprite.width) * dot + sideRoom * 2, height: CGFloat(Sprite.rows) * dot + hopRoom)
         view = PetView(frame: NSRect(origin: .zero, size: size))
         view.onClick = onClick
         view.menu = menu // 右クリック
@@ -87,6 +102,7 @@ final class Pet {
 
     func show(hopping: Bool = false) {
         last = Date()
+        hoverStart = nil
         if hopping { hop() }
         step()
         panel.orderFrontRegardless()
@@ -117,6 +133,16 @@ final class Pet {
         let now = Date()
         let dt = CGFloat(min(now.timeIntervalSince(last), 0.1))
         last = now
+        // 自分のほうが歩いて動くので、出入りの通知ではなく毎回マウスの位置を見る（許可は要らない）
+        if panel.isVisible, bodyFrame.contains(NSEvent.mouseLocation) {
+            if hoverStart == nil {
+                hoverStart = now
+                hop()
+            }
+            modeEnds = now.addingTimeInterval(0.6) // 乗っているあいだは立ち止まり、離れたら少しして歩き出す
+        } else {
+            hoverStart = nil
+        }
         if now >= modeEnds {
             // 歩く・立ち止まるをでたらめな長さで繰り返す。立ち止まったあとは、ときどき向きを変える
             if mode == .walk {
@@ -144,6 +170,17 @@ final class Pet {
 
         look.facingLeft = direction < 0
         look.blinking = clock.truncatingRemainder(dividingBy: 3.4) < 0.14
+        if let start = hoverStart {
+            look.smiling = true
+            // その場で足踏みして弾みながら、ハートを浮かべる。置きっぱなしでずっと続かないよう、3つ浮かべたら笑って待つ
+            let t = now.timeIntervalSince(start)
+            if t < 3 {
+                look.heart = CGFloat(t.truncatingRemainder(dividingBy: 1))
+                let up = Int(t / 0.15) % 2 == 0
+                look.legs = up ? Sprite.stepClosed : Sprite.stand
+                look.lift = up ? dot : 0
+            }
+        }
         if let start = hopStart {
             let t = now.timeIntervalSince(start) / 0.3
             if t >= 1 { hopStart = nil } else { look.lift = sin(t * .pi) * (hopRoom - 2) }
