@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, attachmentText, inScope, levelOf, mergeSync, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
+import { adfText, attachmentText, childrenJql, epicKeys, epicProgress, inScope, levelOf, mergeSync, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
 import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
@@ -158,4 +158,25 @@ test('mergeSync は、いちばん古い時刻を出し、いくつもあれば�
   const two = mergeSync([at('ABC', 5), at('XYZ', 3, 'だめ')]);
   assert.deepEqual([two.syncedAt, two.error, two.spaces.map((s) => s.key)], [3, 'XYZ：だめ', ['ABC', 'XYZ']]);
   assert.equal(mergeSync([at('ABC', 5), at('XYZ', null)]).syncedAt, null);
+});
+
+test('epicProgress は、エピックの下のタスクとサブタスクを、担当を問わずに数える', () => {
+  const at = (key: string, level: number, up: string | null, category = 'new', duedate: string | null = null): JiraIssue => ({
+    id: key, key, fields: { duedate, issuetype: { hierarchyLevel: level }, status: { statusCategory: { key: category } }, parent: up ? { key: up, fields: { issuetype: { hierarchyLevel: level + 1 } } } : null },
+  });
+  // 自分の担当のエピックと、自分のタスクの親のエピック。サブタスクの親は数えない
+  assert.deepEqual(epicKeys([at('E-1', 1, null), at('T-9', 0, 'E-2'), at('T-8', 0, 'E-2'), at('S-9', -1, 'T-7')]), ['E-1', 'E-2']);
+  const all = [
+    at('E-1', 1, null, 'indeterminate', '2027-01-15'), at('T-1', 0, 'E-1', 'done'), at('T-2', 0, 'E-1'), at('S-1', -1, 'T-1', 'done'), at('S-2', -1, 'T-2', 'done'), at('S-3', -1, 'T-2'),
+    at('E-2', 1, null), at('X-1', 0, 'E-3', 'done'), at('L-1', 0, 'L-2'), at('L-2', 0, 'L-1'),
+  ];
+  const found = epicProgress(['E-1', 'E-2'], [...all, all[1]]); // 重なって返っても1つに数える
+  assert.deepEqual(found.get('E-1'), { dueDate: '2027-01-15', tasks: { done: 1, total: 2 }, subtasks: { done: 2, total: 3 } });
+  assert.deepEqual(found.get('E-2'), { dueDate: null, tasks: { done: 0, total: 0 }, subtasks: { done: 0, total: 0 } });
+  // 自分のエピックにも、一覧に無い親のエピックにも付く
+  const parent = { key: 'E-1', fields: { issuetype: { hierarchyLevel: 1 } } };
+  assert.equal(toTicketTask(link, issue({ parent }), conn, found).ticket?.parent?.epic?.tasks.total, 2);
+  assert.equal(toTicketTask(link, { ...issue(), key: 'E-1' }, conn, found).ticket?.epic?.subtasks.done, 2);
+  assert.equal(childrenJql(['E-1', 'E"2'], true), 'key in ("E-1", "E\\"2") OR parent in ("E-1", "E\\"2") ORDER BY created ASC');
+  assert.equal(childrenJql(['T-1'], false), 'parent in ("T-1") ORDER BY created ASC');
 });

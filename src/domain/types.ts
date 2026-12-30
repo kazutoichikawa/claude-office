@@ -162,6 +162,16 @@ export interface TicketInfo {
   level: TicketLevel;
   /** 親のチケット（サブタスクなら親のタスク、タスクならエピック）。無ければ null */
   parent: TicketParent | null;
+  /** エピックなら付く。まだ数えられていなければ無い */
+  epic?: EpicProgress;
+}
+
+/** エピックの進み具合。タスクとサブタスクは、ほかの人の担当も数える */
+export interface EpicProgress {
+  /** 期日（YYYY-MM-DD）。無ければ null */
+  dueDate: string | null;
+  tasks: { done: number; total: number };
+  subtasks: { done: number; total: number };
 }
 
 /** チケットの階層：epic の下に task、その下に subtask */
@@ -173,4 +183,6 @@ export interface TicketParent {
   title: string;
   url: string;
   level: TicketLevel;
+  /** エピックなら付く。まだ数えられていなければ無い */
+  epic?: EpicProgress;
 }

@@ -1,6 +1,6 @@
 import { dayInfo, isDate, spanLabel, spanOf, TASK_KINDS } from '@/domain/taskPlan';
 import type { Check } from '@/domain/rules';
-import type { Task, TaskKind, TaskStatus, TicketLevel } from '@/domain/types';
+import type { EpicProgress, Task, TaskKind, TaskStatus, TicketLevel } from '@/domain/types';
 
 /**
  * 外部のチケット（Jira Cloud）。中身は DB に持たず、取得したものをタスクと同じ形（Task の ticket 付き）にして画面に出す。
@@ -129,9 +129,10 @@ export function spaceStatuses(types: { statuses?: JiraStatus[] }[]): SpaceStatus
   return [...found.values()].sort((a, b) => order.indexOf(a.auto) - order.indexOf(b.auto));
 }
 
+const q = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
+
 /** 自分が担当の、完了していないチケット */
 export function ticketJql(c: Pick<TicketConnection, 'spaceId' | 'accountId'>): string {
-  const q = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
   return `project = ${q(c.spaceId)} AND assignee = ${q(c.accountId)} AND statusCategory != Done ORDER BY created ASC`;
 }
 
@@ -151,8 +152,56 @@ export function levelOf(type: JiraIssueType | undefined): TicketLevel {
   return level > 0 ? 'epic' : level < 0 || type?.subtask ? 'subtask' : 'task';
 }
 
+// ---------- エピックの進み具合 ----------
+
+/** 進み具合を数えるために取得する項目 */
+export const EPIC_FIELDS = ['status', 'duedate', 'issuetype', 'parent'];
+
+/** 画面に出すエピックのキー（自分の担当のものと、自分のチケットの親） */
+export function epicKeys(issues: Iterable<JiraIssue>): string[] {
+  const keys = new Set<string>();
+  for (const { key, fields } of issues) {
+    if (levelOf(fields.issuetype) === 'epic') keys.add(key);
+    if (fields.parent?.key && levelOf(fields.parent.fields?.issuetype) === 'epic') keys.add(fields.parent.key);
+  }
+  return [...keys];
+}
+
+/** 子のチケット（担当も完了も問わない）。withSelf なら、そのチケット自身も */
+export function childrenJql(keys: string[], withSelf: boolean): string {
+  const list = keys.map(q).join(', ');
+  return `${withSelf ? `key in (${list}) OR ` : ''}parent in (${list}) ORDER BY created ASC`;
+}
+
+/** エピックごとに、下にあるタスクとサブタスクを数える。issues は、エピック自身と、その子・孫 */
+export function epicProgress(epics: string[], issues: Iterable<JiraIssue>): Map<string, EpicProgress> {
+  const byKey = new Map([...issues].map((i) => [i.key, i]));
+  const out = new Map<string, EpicProgress>();
+  for (const key of epics) {
+    const due = byKey.get(key)?.fields.duedate;
+    out.set(key, { dueDate: isDate(due) ? due : null, tasks: { done: 0, total: 0 }, subtasks: { done: 0, total: 0 } });
+  }
+  for (const { key, fields } of byKey.values()) {
+    const level = levelOf(fields.issuetype);
+    if (level === 'epic') continue;
+    // いちばん近いエピックまでたどる
+    const seen = new Set([key]);
+    let up = fields.parent?.key;
+    while (up && !out.has(up) && !seen.has(up)) {
+      seen.add(up);
+      up = byKey.get(up)?.fields.parent?.key;
+    }
+    const at = up ? out.get(up) : undefined;
+    if (!at) continue;
+    const count = level === 'subtask' ? at.subtasks : at.tasks;
+    count.total++;
+    if (statusOfCategory(fields.status?.statusCategory?.key) === 'done') count.done++;
+  }
+  return out;
+}
+
 /** チケット → 画面のタスク。issue が無い（まだ取得できていない）ときは、キーだけを出す */
-export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: Pick<TicketConnection, 'siteUrl' | 'startDateFieldId' | 'statusMap'>): Task {
+export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: Pick<TicketConnection, 'siteUrl' | 'startDateFieldId' | 'statusMap'>, epics?: Map<string, EpicProgress>): Task {
   const key = issue?.key ?? link.issueKey;
   const due = isDate(issue?.fields.duedate) ? issue.fields.duedate : null;
   const from = c.startDateFieldId ? issue?.fields[c.startDateFieldId] : null;
@@ -160,6 +209,10 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
   const start = due && isDate(from) && from <= due ? from : due;
   const url = ticketUrl(c.siteUrl, key);
   const parent = issue?.fields.parent;
+  const epicOf = (k: string) => {
+    const epic = epics?.get(k);
+    return epic ? { epic } : {};
+  };
   return {
     id: link.id,
     title: issue?.fields.summary?.trim() || key,
@@ -182,8 +235,9 @@ export function toTicketTask(link: TicketLink, issue: JiraIssue | undefined, c: 
       hasStartDate: !!c.startDateFieldId,
       level: levelOf(issue?.fields.issuetype),
       parent: parent?.key
-        ? { key: parent.key, title: parent.fields?.summary?.trim() || parent.key, url: ticketUrl(c.siteUrl, parent.key), level: levelOf(parent.fields?.issuetype), status: stageOf(parent.fields?.status, c.statusMap) }
+        ? { key: parent.key, title: parent.fields?.summary?.trim() || parent.key, url: ticketUrl(c.siteUrl, parent.key), level: levelOf(parent.fields?.issuetype), status: stageOf(parent.fields?.status, c.statusMap), ...epicOf(parent.key) }
         : null,
+      ...epicOf(key),
     },
   };
 }

@@ -8,10 +8,10 @@ import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
 import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch';
 import { useTaskDrag, type Drop, type Grab } from '@/components/tasks/useTaskDrag';
-import { boardGroups, boardRows, dayInfo, dueLabel, dueOf, monthStart, shownTasks, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, ticketStatuses, toIso, type BoardGroup, type DayInfo, type Span } from '@/domain/taskPlan';
+import { boardGroups, boardRows, dayInfo, dueLabel, dueOf, monthStart, shownTasks, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, ticketStatuses, toDay, toIso, type BoardGroup, type DayInfo, type Span } from '@/domain/taskPlan';
 import { taskAction } from '@/domain/taskWork';
 import { ticketFamily } from '@/domain/ticketFamily';
-import type { Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
+import type { EpicProgress, Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
 /** ふつうのチケットには付けない */
 const LEVEL_LABEL: Record<TicketLevel, string | null> = { epic: 'エピック', task: null, subtask: 'サブ' };
@@ -201,9 +201,9 @@ export function TaskBoard() {
     </div>
   );
 
-  /** 1行目の、ステータスの丸・名前・期日・削除 */
+  /** 1行目の、ステータスの丸・名前・期日・削除。エピックの期日は、下の epicSummary に出す */
   const nameLine = (t: Task) => {
-    const due = dueOf(t, today);
+    const due = t.ticket?.level === 'epic' ? null : dueOf(t, today);
     return (
       <div className="tkline">
         {t.ticket ? (
@@ -301,6 +301,26 @@ export function TaskBoard() {
     </div>
   );
 
+  /** エピックの期日と、下にあるタスク・サブタスクの完了数 */
+  const epicSummary = (deadline: Pick<Task, 'status' | 'endDate'>, progress: EpicProgress | undefined) => {
+    const day = deadline.endDate ? toDay(deadline.endDate) : null;
+    const late = dueLabel(deadline, today);
+    const { tasks: a, subtasks: b } = progress ?? { tasks: { done: 0, total: 0 }, subtasks: { done: 0, total: 0 } };
+    const [done, total] = [a.done + b.done, a.total + b.total];
+    return (
+      <div className="tkepicsum">
+        <span className="tkepicdue" title={day === null ? undefined : `期日 ${dayInfo(day).year}/${spanLabel(day, day)}`}>{day === null ? '期日なし' : `期日 ${spanLabel(day, day)}`}</span>
+        {late ? <span className="tkdue">{late}</span> : null}
+        {progress ? (
+          <span className="tkepicdone" title={`タスク ${a.done}/${a.total}・サブタスク ${b.done}/${b.total} が完了（ほかの人の担当も含む）`}>
+            {total ? <><b>{done}/{total}</b> 完了</> : 'タスクなし'}
+          </span>
+        ) : null}
+        {total ? <i className="tkepicbar" style={{ '--p': `${(done / total) * 100}%` } as CSSProperties} /> : null}
+      </div>
+    );
+  };
+
   /** 左のエピックの欄。自分の担当なら操作でき、そうでなければ Jira へのリンクだけ */
   const epicCell = ({ epic, label }: BoardGroup) => {
     if (!epic) return <div className="tkepic none"><div className="tkepicin">{label}</div></div>;
@@ -312,17 +332,20 @@ export function TaskBoard() {
             {levelTag('epic')}
             {nameLine(t)}
             {infoLine(t)}
+            {t.ticket?.loaded ? epicSummary(t, t.ticket.epic) : null}
           </div>
         </div>
       );
+    const deadline = { status: p.status, endDate: p.epic?.dueDate ?? null };
     return (
-      <div className="tkepic">
+      <div className="tkepic" data-due={dueOf(deadline, today) ?? undefined}>
         <div className="tkepicin">
           {levelTag('epic')}
           <span className="tkepicname" title={`${p.title}（自分の担当ではありません）`}>{p.title}</span>
           <a className="tkkey" href={p.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
             {p.key}
           </a>
+          {p.epic ? epicSummary(deadline, p.epic) : null}
         </div>
       </div>
     );

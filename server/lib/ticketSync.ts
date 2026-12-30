@@ -1,7 +1,8 @@
 import * as repo from '@server/repository';
 import { JiraError, getIssue, myAccountId, searchIssues } from '@server/lib/jiraClient';
 import { publish } from '@server/lib/liveEvents';
-import { inScope, mergeSync, ticketFields, ticketJql, toTicketTask, type JiraIssue, type TicketConnection, type TicketList } from '@/domain/ticket';
+import { childrenJql, EPIC_FIELDS, epicKeys, epicProgress, inScope, levelOf, mergeSync, ticketFields, ticketJql, toTicketTask, type JiraIssue, type TicketConnection, type TicketList } from '@/domain/ticket';
+import type { EpicProgress } from '@/domain/types';
 import { errorForLog } from '@/domain/secrets';
 
 /**
@@ -11,10 +12,14 @@ import { errorForLog } from '@/domain/secrets';
 const EVERY_MS = 15 * 60_000;
 /** 変えたばかりのチケットが、検索の結果に正しく出るまでの時間（公式には「数秒から数分」） */
 const FRESH_MS = 10 * 60_000;
+/** 1回の検索に書くキーの数 */
+const KEYS_AT_ONCE = 50;
 
 /** 1つのスペースの、取得した中身と様子 */
 interface SpaceCache {
   issues: Map<string, JiraIssue>;
+  /** エピックのキー → 進み具合 */
+  epics: Map<string, EpicProgress>;
   syncedAt: number | null;
   error: string | null;
   /** チケットの ID → このアプリから変えた時刻 / 消した時刻 */
@@ -26,7 +31,7 @@ const caches = new Map<string, SpaceCache>();
 function cacheOf(connectionId: string): SpaceCache {
   let cache = caches.get(connectionId);
   if (!cache) {
-    cache = { issues: new Map(), syncedAt: null, error: null, touched: new Map(), deleted: new Map() };
+    cache = { issues: new Map(), epics: new Map(), syncedAt: null, error: null, touched: new Map(), deleted: new Map() };
     caches.set(connectionId, cache);
   }
   return cache;
@@ -51,7 +56,9 @@ export async function ticketList(): Promise<TicketList> {
   return {
     tickets: links.flatMap((l) => {
       const c = byId.get(l.connectionId);
-      return c ? [toTicketTask(l, cacheOf(c.id).issues.get(l.issueId), c)] : [];
+      if (!c) return [];
+      const { issues, epics } = cacheOf(c.id);
+      return [toTicketTask(l, issues.get(l.issueId), c, epics)];
     }),
     sync: mergeSync(
       connections.map((c) => {
@@ -103,6 +110,23 @@ async function fetchSpace(c: TicketConnection, sameSite: TicketConnection[]): Pr
   cache.issues = next;
 }
 
+/** 出しているエピックの子と孫を、担当も完了も問わずに集めて数える */
+async function fetchEpics(c: TicketConnection): Promise<void> {
+  const cache = cacheOf(c.id);
+  const epics = epicKeys(cache.issues.values());
+  const touched = recent(cache.touched);
+  const gone = new Set(recent(cache.deleted));
+  const search = async (keys: string[], withSelf: boolean) => {
+    const found: JiraIssue[] = [];
+    for (let i = 0; i < keys.length; i += KEYS_AT_ONCE) found.push(...(await searchIssues(c, childrenJql(keys.slice(i, i + KEYS_AT_ONCE), withSelf), EPIC_FIELDS, touched)));
+    return found.filter((i) => !gone.has(i.id));
+  };
+  const near = await search(epics, true);
+  const known = new Set(epics);
+  const parents = near.filter((i) => !known.has(i.key) && levelOf(i.fields.issuetype) !== 'subtask').map((i) => i.key);
+  cache.epics = epicProgress(epics, [...near, ...(await search(parents, false))]);
+}
+
 /**
  * inTurn の中から呼ぶ取得。only があればそのスペースだけ、無ければすべて。changed は、このアプリから変えたチケットの ID。
  * 失敗しても投げず、わけを画面に出す（前に取得した中身は残し、ほかのスペースは続ける）
@@ -116,6 +140,11 @@ export async function refresh(only?: TicketConnection, changed?: string): Promis
     try {
       await fetchSpace(c, all.filter((o) => o.id !== c.id && o.cloudId === c.cloudId && o.accountId === c.accountId));
       Object.assign(cache, { syncedAt: Date.now(), error: null });
+      // 数えられなくても、チケットの一覧はそのまま使う（進み具合は、前に数えたものが残る）
+      await fetchEpics(c).catch((e) => {
+        if (!(e instanceof JiraError)) console.error('[tickets] エピックの進み具合を取得できませんでした', c.spaceKey, errorForLog(e));
+        cache.error = `エピックの進み具合を取得できませんでした${e instanceof JiraError ? `（${e.message}）` : ''}`;
+      });
     } catch (e) {
       if (!(e instanceof JiraError)) console.error('[tickets] チケットを取得できませんでした', c.spaceKey, errorForLog(e));
       cache.error = e instanceof JiraError ? e.message : 'チケットを取得できませんでした';
