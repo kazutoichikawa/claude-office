@@ -24,6 +24,8 @@ export async function startTask(ctx: RouterContext): Promise<void> {
   const task = await repo.updateTask(found.id, { sessionId: session.id, ...(found.status === 'todo' ? { status: 'doing' as const } : {}) });
   if (!task || task === 'no-parent') return sendError(ctx, 409, 'タスクか担当の Claude が見つかりません。画面を読み込み直してください');
 
+  if (job === 'steps') await repo.markStepsAsked(task.id);
+
   // 既にあるセッションには、リンクで文章を渡せない。指示は画面がコピーして、貼り付けて送ってもらう
   const token = isUnsent(session) ? await repo.ensureLinkToken(session.id) : undefined;
   if (token) watchOpened(token, kind);

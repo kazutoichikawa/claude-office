@@ -22,7 +22,7 @@ export interface TaskStart {
 const DONE_MARK = '[作業完了]';
 
 /**
- * Claude に送る指示。返答を受け取れるのは Code だけなので、保存の形と終わったしるしは Code にだけ頼む。
+ * Claude に送る指示。終わったしるしを確実に受け取れるのは Code だけなので、Code にだけ頼む。
  * 新しいセッションなら、結びつけるための一文（目印の token）を、長くて切れても残るよう先頭のほうに置く
  */
 export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind; token?: string }): string {
@@ -45,7 +45,7 @@ export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind;
           `まだ作業は始めずに、手順だけを具体的にしてください。手書きの手順をもとに、必要なら参照URL${code ? 'や作業フォルダ' : ''}を確かめて、1つずつそのまま実行できる細かさにします。分からないことがあれば、先に質問してください。`,
           code
             ? '決まったら、返答の最後に、手順だけを次の形で書いてください（この部分がタスクに保存されます）。\n<手順>\n1. …\n2. …\n</手順>'
-            : '決まったら、返答の最後に、手順だけを番号付きでコードブロックに書いてください（コピーしてタスクに貼り付けます）。',
+            : '決まったら、返答の最後に、手順だけを「1. …」から始まる番号付きで、コードブロックに書いてください（この部分がタスクに保存されます）。',
         ]
       : [
           '下の手順のとおりに作業を進めてください。判断に迷うところは質問してください。',
@@ -57,6 +57,18 @@ export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind;
     ...facts,
     `${job === 'steps' ? '手書きの手順' : '手順'}：\n${steps || '（まだありません。タスク名から考えてください）'}`,
   ].join('\n\n');
+}
+
+/** チャット・Cowork の返答から、できた手順（最後のコードブロックで、「1.」から始まるもの）。質問などで、まだ無ければ null */
+export function stepsFromReply(reply: string): string | null {
+  const last = [...reply.matchAll(/^[ \t]*```[^\n]*\n([\s\S]*?)\n[ \t]*```[ \t]*$/gm)].at(-1)?.[1].trim();
+  return last && /^1[.．)）]/.test(last) ? [...last].slice(0, TASK_STEPS_MAX).join('') : null;
+}
+
+/** チャット・Cowork に手順を頼んだタスクで、できた手順を貼り付けて保存した → TODO に進める（Code は返答を直接受け取るので、手では進めない） */
+export function stepsPasted(before: Task, after: Pick<Task, 'status' | 'steps'>, session: Session | undefined): boolean {
+  if (before.status !== 'backlog' || after.status !== 'backlog' || !session || isUnsent(session) || targetKind(before, session) === 'code') return false;
+  return !!after.steps.trim() && after.steps !== before.steps;
 }
 
 /** Claude の返答から、タスクをどう進めるか。手順か、作業が終わったしるしがあれば、その変更。無ければ null */

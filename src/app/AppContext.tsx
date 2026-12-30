@@ -61,6 +61,7 @@ export function AppProvider(props: {
     });
     events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
     events.addEventListener('unread', (ev) => h.unread(parse<{ unread: UnreadMap }>(ev).unread));
+    events.addEventListener('task-changed', (ev) => h.taskChanged(parse<{ task: Task }>(ev).task));
     events.addEventListener('task-updated', (ev) => h.taskUpdated(parse<{ task: Task }>(ev).task));
     events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
     return () => events.close();

@@ -234,6 +234,8 @@ export const tasks = pgTable(
     steps: text('steps').notNull().default(''),
     /** 担当の Claude */
     sessionId: text('session_id'),
+    /** 手順の具体化を頼んだ時刻。これよりあとの返答から手順を受け取る。バックログを出たら null */
+    stepsAskedAt: timestamp('steps_asked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

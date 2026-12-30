@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { idFromUrl } from '@/domain/desktopSync';
 import { cellOf } from '@/domain/rules';
 import { createLinkToken } from '@/domain/sessionState';
@@ -558,7 +558,7 @@ async function toTasks(rows: (typeof tasks.$inferSelect)[]): Promise<Task[]> {
   const files = await db.select().from(taskFiles).where(inArray(taskFiles.taskId, rows.map((t) => t.id))).orderBy(asc(taskFiles.createdAt), asc(taskFiles.id));
   const byTask = new Map<string, TaskFile[]>();
   for (const f of files) byTask.set(f.taskId, [...(byTask.get(f.taskId) ?? []), toTaskFile(f)]);
-  return rows.map(({ createdAt: _createdAt, ...t }) => ({ ...t, files: byTask.get(t.id) ?? [] }));
+  return rows.map(({ createdAt: _createdAt, stepsAskedAt: _stepsAskedAt, ...t }) => ({ ...t, files: byTask.get(t.id) ?? [] }));
 }
 const toTask = async (row: typeof tasks.$inferSelect): Promise<Task> => (await toTasks([row]))[0];
 
@@ -592,13 +592,38 @@ export async function createTask(input: TaskInput): Promise<Task | 'no-parent'> 
 export async function updateTask(id: string, patch: Partial<TaskInput>): Promise<Task | null | 'no-parent'> {
   try {
     const [row] = Object.keys(patch).length
-      ? await db.update(tasks).set(patch).where(eq(tasks.id, id)).returning()
+      ? await db.update(tasks).set({ ...patch, ...(patch.status && patch.status !== 'backlog' ? { stepsAskedAt: null } : {}) }).where(eq(tasks.id, id)).returning()
       : await db.select().from(tasks).where(eq(tasks.id, id));
     return row ? await toTask(row) : null;
   } catch (e) {
     if (isMissingParent(e)) return 'no-parent';
     throw e;
   }
+}
+
+/** 手順の具体化を頼んだ */
+export async function markStepsAsked(id: string): Promise<void> {
+  await db.update(tasks).set({ stepsAskedAt: new Date() }).where(eq(tasks.id, id));
+}
+
+/** 手順ができるのを待っている、チャット・Cowork のタスク */
+export async function listTasksAwaitingSteps(): Promise<{ id: string; url: string; askedAt: Date }[]> {
+  const rows = await db
+    .select({ id: tasks.id, url: sessions.url, askedAt: tasks.stepsAskedAt })
+    .from(tasks)
+    .innerJoin(sessions, eq(tasks.sessionId, sessions.id))
+    .where(and(eq(tasks.status, 'backlog'), isNotNull(tasks.stepsAskedAt), isNotNull(sessions.url), isNull(sessions.claudeCodeSessionId)));
+  return rows.flatMap(({ id, url, askedAt }) => (url && askedAt ? [{ id, url, askedAt }] : []));
+}
+
+/** できた手順を保存して TODO に進める。待っているあいだに利用者が進めていたら、何もせず null */
+export async function finishSteps(id: string, steps: string): Promise<Task | null> {
+  const [row] = await db
+    .update(tasks)
+    .set({ steps, status: 'todo', stepsAskedAt: null })
+    .where(and(eq(tasks.id, id), eq(tasks.status, 'backlog'), isNotNull(tasks.stepsAskedAt)))
+    .returning();
+  return row ? await toTask(row) : null;
 }
 
 /** タスクを削除し、消したタスクを返す。無ければ null */

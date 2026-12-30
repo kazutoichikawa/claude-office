@@ -306,9 +306,7 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkdel:hover{background:#c9483b;color:#fff}
 .tkact{flex:none;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;font-size:11px;font-weight:600;line-height:1.3;padding:3px 9px;cursor:pointer}
 .tkact:hover{background:#8d7fff}
-.tkwho{flex:1;min-width:0;display:flex;align-items:center;gap:4px;color:var(--sub);font-size:11px}
 .tkwhoc{flex:none;width:8px;height:8px;border-radius:2px}
-.tkwhon{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkmin{flex:none;margin-left:auto;padding-right:6px;color:var(--sub);font-size:11px}
 .tkbar{position:absolute;top:11px;height:28px;display:flex;align-items:center;padding:0 9px;border-radius:6px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 42%,var(--panel2));cursor:grab;touch-action:none}
 .tkbar:hover{z-index:1;filter:brightness(1.15)}

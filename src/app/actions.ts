@@ -93,13 +93,15 @@ export function makeActions(
     if (shell) shell.postMessage(url);
     else openUrl(url);
   };
+  /** 知らせに出す Claude の名前。「タスク」のタブでは、受け持つタスクの名前 */
+  const nameOf = (session: Session) => (getState().view === 'tasks' && crewOf(getState().tasks).get(session.id)?.title) || session.title;
   const openSession = (session: Session, behind = false) => {
     const { [session.id]: unread, ...rest } = getState().unread;
     const url = sessionOpenUrl(session, unread?.url);
     if (!url) return false;
     dispatch({ type: 'unread/set', unread: rest });
     void source.markRead(session.id).catch(() => {}); // 届かなくても、Desktop で読めば消える
-    toast(`「${session.title}」のセッションを開きます`);
+    toast(`「${nameOf(session)}」のセッションを開きます`);
     (behind ? openBehind : openUrl)(url);
     return true;
   };
@@ -521,6 +523,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
         id: s.id,
         patch: { status: d.status, claudeCodeConnected: true, ...(d.claudeDesktopSessionId ? { claudeDesktopSessionId: d.claudeDesktopSessionId } : {}) },
       });
+    },
+    /** タスクが、別の画面などで変わった */
+    taskChanged(task: Task): void {
+      if (getState().tasks) dispatch({ type: 'tasks/upsert', task });
     },
     /** タスクの Claude が、手順を書き終えた・作業を終えた */
     taskUpdated(task: Task): void {

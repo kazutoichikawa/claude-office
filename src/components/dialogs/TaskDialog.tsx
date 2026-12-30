@@ -7,7 +7,7 @@ import { type FileRow, TaskFiles, taskFileUrl } from '@/components/tasks/TaskFil
 import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { checkTaskFile, TASK_FILES_MAX } from '@/domain/taskFiles';
-import { isUnsent, taskAction } from '@/domain/taskWork';
+import { isUnsent, stepsPasted, taskAction } from '@/domain/taskWork';
 import type { Task, TaskInput } from '@/domain/types';
 
 const TITLE_ID = 'tkdlg-title';
@@ -121,7 +121,13 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (task) return void submit((input) => actions.updateTask(task.id, input));
+          if (task)
+            return void submit(async (input) => {
+              const ready = stepsPasted(task, input, session);
+              const res = await actions.updateTask(task.id, ready ? { ...input, status: 'todo' } : input);
+              if (ready && res.ok) actions.toast(`「${input.title}」の手順ができたので、TODO にしました`);
+              return res;
+            });
           void submit(
             (input) => actions.createTask({ ...input, sessionId: null }, picked.map((p) => p.file)),
             // 送れなかった資料があれば、できたタスクの編集画面で知らせる（選び直せる）
@@ -143,7 +149,7 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
             <button type="button" className="dbtn primary" disabled={busy} title="いまの内容を保存してから開きます" onClick={() => void submit((input) => actions.runTask(task.id, input), () => {})}>
               {action.label}
             </button>
-            <span>{session ? `担当：${session.title}` : `${TASK_KIND_LOOK[v.kind].sessionLabel} で始めます`}</span>
+            <span>{TASK_KIND_LOOK[v.kind].sessionLabel} {action.run === 'open' ? 'のセッションを開きます' : kindFixed ? 'のセッションに頼みます' : 'で始めます'}</span>
           </div>
         ) : null}
         <label className="dfield">

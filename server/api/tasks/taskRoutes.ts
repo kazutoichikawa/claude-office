@@ -30,6 +30,7 @@ export async function updateTask(ctx: RouterContext): Promise<void> {
   const res = await repo.updateTask(ctx.params.id, check.value);
   if (res === 'no-parent') return sendError(ctx, 409, NO_PARENT);
   if (!res) return sendError(ctx, 404, 'タスクが見つかりません');
+  publish({ type: 'task-changed', task: res });
   ctx.body = res;
 }
 
