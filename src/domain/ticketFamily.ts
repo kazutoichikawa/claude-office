@@ -42,6 +42,17 @@ export function ticketFamily(tasks: Task[] | null): TicketFamily {
   return { parents: [...parents.values()], links, colors: new Map(roots.map((r, i) => [r, COLORS[i % COLORS.length]])) };
 }
 
+/** 絞り込みで残ったタスクの親子。隠した親は、線ごと出さない。色は、絞り込んでも変わらない */
+export function shownFamily(all: Task[] | null, shown: Task[] | null): TicketFamily {
+  const { parents, links, colors } = ticketFamily(all);
+  const keys = new Set((shown ?? []).flatMap((t) => t.ticket?.key ?? []));
+  const kept = links.filter((l) => keys.has(l.child));
+  const needed = new Set(kept.map((l) => l.parent));
+  const rest = parents.filter((p) => needed.has(p.key));
+  for (const p of rest) keys.add(p.key);
+  return { parents: rest, links: kept.filter((l) => keys.has(l.parent)), colors };
+}
+
 /** 一覧に無い親の持ち場。完了していても、子が残っているあいだは出しておく */
 export const parentStation = (p: TicketParent): JobKind => (p.status === 'done' ? 'review' : p.status);
 

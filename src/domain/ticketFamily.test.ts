@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parentStation, placeOf, ticketFamily } from '@/domain/ticketFamily';
+import { parentStation, placeOf, shownFamily, ticketFamily } from '@/domain/ticketFamily';
 import type { Task, TicketLevel, TicketParent } from '@/domain/types';
 
 const up = (key: string, level: TicketLevel, status: TicketParent['status'] = 'doing'): TicketParent => ({ key, title: key, url: '', level, status });
@@ -28,4 +28,15 @@ test('parentStation は、完了した親も、子が残っているあいだは
 
 test('placeOf は、エピックだけを持ち場の横の休憩スペースに置く', () => {
   assert.deepEqual([placeOf('epic', 'doing'), placeOf('task', 'doing'), placeOf('subtask', 'todo'), placeOf(undefined, 'review')], ['lounge', 'doing', 'todo', 'review']);
+});
+
+test('shownFamily は、隠したチケットの線と、子のいなくなった親を外し、色は変えない', () => {
+  const all = [ticket('A-2', up('A-1', 'epic')), ticket('A-3', up('A-2', 'task')), ticket('A-5', up('A-4', 'epic'))];
+  const show = (...ids: string[]) => shownFamily(all, all.filter((t) => ids.includes(t.id)));
+  assert.deepEqual(show('A-2', 'A-3', 'A-5'), ticketFamily(all));
+  // 自分の担当の親を隠しても、「担当ではない親」としては出さない
+  const f = show('A-3', 'A-5');
+  assert.deepEqual([f.links.map((l) => l.child), f.parents.map((p) => p.key)], [['A-5'], ['A-4']]);
+  assert.deepEqual(f.colors, ticketFamily(all).colors);
+  assert.deepEqual(show().parents, []);
 });

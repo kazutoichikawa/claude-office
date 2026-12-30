@@ -10,8 +10,8 @@ import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { computeWorld, type WorldLayout } from '@/game/world/officeLayout';
 import { computeFactory, tierCounts, type JobKind } from '@/game/world/factoryLayout';
 import { factoryCrew, taskOnlyIds } from '@/domain/taskWork';
-import { TASK_STATUSES } from '@/domain/taskPlan';
-import { parentStation, placeOf, ticketFamily, tierOf } from '@/domain/ticketFamily';
+import { shownTasks, TASK_STATUSES } from '@/domain/taskPlan';
+import { parentStation, placeOf, shownFamily, tierOf, type TicketFamily } from '@/domain/ticketFamily';
 import { makeActions, makeEventHandlers, type Actions } from '@/app/actions';
 
 interface AppValue {
@@ -108,13 +108,23 @@ export function useWorld(): WorldLayout {
   return useMemo(() => computeWorld(departments, floorCols, people ? people.split(',').map(Number) : [], waiting, ratio, fixed), [departments, floorCols, people, waiting, ratio, fixed]);
 }
 
+/** 工場に出すタスクと親子。一覧の絞り込みで隠したチケットは、工場にも出さない */
+export function useFactoryTasks(): { shown: Task[] | null; family: TicketFamily } {
+  const { tasks, hiddenStatuses } = useApp().state;
+  return useMemo(() => {
+    const shown = tasks && shownTasks(tasks, hiddenStatuses);
+    return { shown, family: shownFamily(tasks, shown) };
+  }, [tasks, hiddenStatuses]);
+}
+
 /** いまフロアに見せる配置。セッションのタブでは部署の部屋、タスクのタブでは工場 */
 export function useFloorWorld(): WorldLayout {
   const office = useWorld();
-  const { view, tasks, sessions, floorSize, officeHeight } = useApp().state;
+  const { view, sessions, floorSize, officeHeight } = useApp().state;
+  const { shown, family } = useFactoryTasks();
   const crew = [
-    ...factoryCrew(tasks, sessions).map(({ task }) => ({ kind: placeOf(task.ticket?.level, task.status as JobKind), level: task.ticket?.level })),
-    ...ticketFamily(tasks).parents.map((p) => ({ kind: placeOf(p.level, parentStation(p)), level: p.level })),
+    ...factoryCrew(shown, sessions).map(({ task }) => ({ kind: placeOf(task.ticket?.level, task.status as JobKind), level: task.ticket?.level })),
+    ...family.parents.map((p) => ({ kind: placeOf(p.level, parentStation(p)), level: p.level })),
   ];
   const watchers = crew.filter((c) => c.kind === 'lounge').length;
   // 中身が同じなら配置を計算し直さないよう、文字にして比べる

@@ -57,6 +57,8 @@ export interface AppState {
   products: Product[];
   /** タスクと、Jira のチケット（ticket が付いたもの）。null はまだ読めていない */
   tasks: Task[] | null;
+  /** 「タスク」の絞り込みで隠している、Jira のステータスの名前。一覧と工場の両方に効く */
+  hiddenStatuses: string[];
   /** チケットの取得の様子。null はまだ読めていない */
   ticketSync: TicketSync | null;
   flowEdges: Record<string, FlowEdge[]>;
@@ -105,6 +107,7 @@ export type Action =
   | ({ type: 'tickets/set' } & TicketList)
   | { type: 'tasks/upsert'; task: Task }
   | { type: 'tasks/remove'; id: string }
+  | { type: 'tasks/hide-statuses'; names: string[] }
   | { type: 'flowEdges/set'; zoneId: string; edges: FlowEdge[] }
   | { type: 'flowRun/received'; run: FlowRun }
   | { type: 'request/set'; zoneId: string; text: string }
@@ -127,6 +130,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     sessions: data.sessions,
     products: data.products,
     tasks: null,
+    hiddenStatuses: [],
     ticketSync: null,
     flowEdges: {},
     runningSessions: [],
@@ -237,6 +241,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, tasks: action.tasks };
     case 'tickets/set':
       return { ...state, ticketSync: action.sync, tasks: state.tasks && [...state.tasks.filter((t) => !t.ticket), ...action.tickets] };
+    case 'tasks/hide-statuses':
+      return { ...state, hiddenStatuses: action.names };
     case 'tasks/upsert':
       return { ...state, tasks: upsertById(state.tasks ?? [], action.task) };
     case 'tasks/remove':

@@ -2,9 +2,8 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
-import { useApp, useFloorWorld } from '@/app/AppContext';
+import { useApp, useFactoryTasks, useFloorWorld } from '@/app/AppContext';
 import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
-import { ticketFamily } from '@/domain/ticketFamily';
 import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
 import { exitArea, FACTORY_ID } from '@/game/world/factoryLayout';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
@@ -76,13 +75,14 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   /** 1カラムの部屋。名札が隣の部屋にはみ出さないよう短くする */
   const narrow = new Set(zones.filter((z) => z.span === 1).map((z) => z.dept.id));
   // 工場では、セッションではなく受け持つタスクの名前を出す（タスク名を変えると、すぐ書き換わる）
-  const crew = useMemo(() => new Map(factoryCrew(state.tasks, sessions).map((c) => [crewIdOf(c), c.task])), [sessions, state.tasks]);
+  const { shown, family } = useFactoryTasks();
+  const crew = useMemo(() => new Map(factoryCrew(shown, sessions).map((c) => [crewIdOf(c), c.task])), [sessions, shown]);
   const titleOf = useMemo(() => {
     const titles = new Map(sessions.map((s) => [agentIdOf(s.id), s.title]));
     if (stations) for (const [id, t] of crew) titles.set(id, t.title);
-    if (stations) for (const p of ticketFamily(state.tasks).parents) titles.set(parentIdOf(p), p.title);
+    if (stations) for (const p of family.parents) titles.set(parentIdOf(p), p.title);
     return titles;
-  }, [sessions, crew, state.tasks, stations]);
+  }, [sessions, crew, family, stations]);
 
   // ---------- 毎フレームの位置合わせ ----------
 

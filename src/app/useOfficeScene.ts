@@ -8,9 +8,9 @@ import { Director, type DirectorView } from '@/services/Director';
 import { agentStateOf, sessionKindOf } from '@/domain/sessionState';
 import type { Department, Scenario, TicketLevel, TicketParent } from '@/domain/types';
 import { bus } from '@/core/EventBus';
-import { useApp, useFloorWorld } from '@/app/AppContext';
+import { useApp, useFactoryTasks, useFloorWorld } from '@/app/AppContext';
 import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
-import { parentStation, placeOf, ticketFamily, tierOf } from '@/domain/ticketFamily';
+import { parentStation, placeOf, tierOf } from '@/domain/ticketFamily';
 import { JIRA_BLUE, type Hat } from '@/game/world/sprites';
 import { useToday } from '@/app/useToday';
 import { boardRows, dueOf } from '@/domain/taskPlan';
@@ -31,7 +31,7 @@ const NOT_MINE = '#9aa3b8';
  * - departments が変わる → scene.setWorld（新しく増えた部署があれば、その部屋へ視点を動かす）
  * - sessions が増える・減る → scene.addAgent / removeAgent
  * - セッションが変わる → 名前・見た目（種類）・状態（Director）
- * - タスクのタブでは、部屋の代わりに工場。完了していないタスクの担当と Jira のチケットが、ステータスの持ち場にいる
+ * - タスクのタブでは、部屋の代わりに工場。完了していないタスクの担当と Jira のチケットが、ステータスの持ち場にいる（一覧の絞り込みで隠したものは出さない）
  * - flowEdges・runningSessions → フロアの矢印
  * あわせて、Claude のクリック（bus の agent:click）で Claude のメニューを開く。
  */
@@ -40,8 +40,9 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
   const { departments, sessions, tasks, flowEdges, runningSessions } = state;
   const world = useFloorWorld();
   const today = useToday();
-  const latest = useRef({ tasks, sessions });
-  latest.current = { tasks, sessions };
+  const { shown, family } = useFactoryTasks();
+  const latest = useRef({ shown, family, sessions });
+  latest.current = { shown, family, sessions };
 
   // フロアは最初の描画のときの部署で作られる（Area）。そこからの差分を送る
   const initialDepartments = useRef(departments).current;
@@ -64,9 +65,9 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     setDirector(d);
     // Claude をクリック → 部署では Claude のメニュー、工場ではそのタスク
     const off = bus.on('agent:click', ({ agentId }) => {
-      const parent = scene.world.stations && ticketFamily(latest.current.tasks).parents.find((p) => parentIdOf(p) === agentId);
+      const parent = scene.world.stations && latest.current.family.parents.find((p) => parentIdOf(p) === agentId);
       if (parent) return void window.open(parent.url, '_blank', 'noopener');
-      const task = scene.world.stations ? factoryCrew(latest.current.tasks, latest.current.sessions).find((c) => crewIdOf(c) === agentId)?.task : undefined;
+      const task = scene.world.stations ? factoryCrew(latest.current.shown, latest.current.sessions).find((c) => crewIdOf(c) === agentId)?.task : undefined;
       dispatch({ type: 'dialog/open', dialog: task ? { kind: 'taskForm', taskId: task.id } : { kind: 'agentMenu', agentId } });
     });
     return () => {
@@ -101,11 +102,10 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     // セッション → 部署の部屋を歩く Claude（名前と体の色はセッションに保存したもの）。部署が無ければ部屋の外の通路を歩く。
     // 工場には、完了していないタスクの担当と、Jira のチケット（担当のセッションがまだ無くても出す）。タスクのための（部署の無い）Claude は、オフィスには出さない
     const taskOnly = taskOnlyIds(tasks, sessions);
-    const family = ticketFamily(inFactory ? tasks : null);
     const here = new Map<string, Placed>(
       inFactory
         ? [
-            ...factoryCrew(tasks, sessions).map((c): [string, Placed] => [crewIdOf(c), { ...c, zoneId: FACTORY_ID }]),
+            ...factoryCrew(shown, sessions).map((c): [string, Placed] => [crewIdOf(c), { ...c, zoneId: FACTORY_ID }]),
             ...family.parents.map((parent): [string, Placed] => [parentIdOf(parent), { parent, zoneId: FACTORY_ID }]),
           ]
         : sessions.filter((s) => !taskOnly.has(s.id)).map((session) => [agentIdOf(session.id), { session, zoneId: session.departmentId ?? LOBBY_ID }]),
@@ -144,7 +144,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     }
     if (inFactory) {
       // 親子が近くに並ぶよう、一覧と同じ順にする
-      const order = new Map(boardRows((tasks ?? []).filter((t) => t.status !== 'done')).map((r, i) => [r.task?.id ?? r.parent?.key, i]));
+      const order = new Map(boardRows(shown ?? []).map((r, i) => [r.task?.id ?? r.parent?.key, i]));
       const at = ({ task, parent }: Placed) => order.get(task?.id ?? parent?.key) ?? 0;
       scene.setCrew(
         [...here].sort(([, a], [, b]) => at(a) - at(b)).flatMap(([agentId, { task, parent, session }]) => {
@@ -173,7 +173,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (drop && here.get(drop.agentId)?.zoneId !== p.here.get(drop.agentId)?.zoneId) scene.dropped = null;
 
     prev.current = { departments, here };
-  }, [scene, director, departments, sessions, tasks, world, today, dispatch]);
+  }, [scene, director, departments, sessions, tasks, shown, family, world, today, dispatch]);
 
   // フローの矢印（実行中の工程の矢印は光らせる）
   useEffect(() => {

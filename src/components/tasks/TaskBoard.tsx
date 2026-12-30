@@ -35,11 +35,9 @@ const WEEKDAYS = '日月火水木金土';
  */
 export function TaskBoard() {
   const { state, dispatch, actions } = useApp();
-  const { sessions, tasks, selectedAgentId: selected } = state;
+  const { sessions, tasks, hiddenStatuses: hiddenNames, selectedAgentId: selected } = state;
   const today = useToday();
   const [scale, setScale] = useState<keyof typeof DAY_W>('week');
-  /** 隠している Jira のステータスの名前 */
-  const [hiddenNames, setHiddenNames] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -364,7 +362,7 @@ export function TaskBoard() {
                 aria-pressed={!off}
                 title={off ? '押すと表示' : '押すと隠す'}
                 style={{ '--sc': TASK_STATUS_LOOK[status].color } as CSSProperties}
-                onClick={() => setHiddenNames(off ? hiddenNames.filter((n) => n !== name) : [...hiddenNames, name])}
+                onClick={() => dispatch({ type: 'tasks/hide-statuses', names: off ? hiddenNames.filter((n) => n !== name) : [...hiddenNames, name] })}
               >
                 <i className="tkdot" />
                 {name} <span className="tkcount">{count}</span>

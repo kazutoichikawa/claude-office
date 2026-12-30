@@ -5,7 +5,7 @@ import type { DepartmentFlow, FlowRun } from '@/domain/flow';
 import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe } from '@/domain/ticket';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
-import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
+import { shownTasks, TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { checkTaskFile } from '@/domain/taskFiles';
 import { crewOf, factoryCrew, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart, taskOnlyIds } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
@@ -484,8 +484,8 @@ export function makeActions(
       }
     },
     moveOnFactory: async (agentId, status) => {
-      const { tasks, sessions } = getState();
-      const task = factoryCrew(tasks, sessions).find((c) => crewIdOf(c) === agentId)?.task;
+      const { tasks, hiddenStatuses, sessions } = getState();
+      const task = factoryCrew(tasks && shownTasks(tasks, hiddenStatuses), sessions).find((c) => crewIdOf(c) === agentId)?.task;
       if (!task && ticketFamily(tasks).parents.some((p) => parentIdOf(p) === agentId)) return { ok: false, error: '自分の担当ではないチケットなので、Jira で変えてください' };
       if (!task) return { ok: false, error: 'この Claude のタスクが見つかりません' };
       if (task.ticket) {
