@@ -8,6 +8,7 @@ import { adfText, attachmentText, onlyMove, ticketFields, toMove, toTicketTask, 
 import { TASK_STEPS_MAX } from '@/domain/taskPlan';
 import { targetKind, taskPrompt } from '@/domain/taskWork';
 import type { Task, TaskStatus } from '@/domain/types';
+import { errorForLog } from '@/domain/secrets';
 
 /** いまのチケット。説明文と添付ファイルの名前は、指示に入れるためにその場で取得し、保存しない */
 async function readTicket(c: TicketConnection, link: TicketLink): Promise<Task> {
@@ -24,7 +25,7 @@ export async function tryMove(c: TicketConnection, issueId: string, to: TaskStat
     if (move) await doTransition(c, issueId, move.id);
     return !!move;
   } catch (e) {
-    console.warn('[tickets] ステータスを変えられませんでした', e instanceof JiraError ? e.message : e);
+    console.warn('[tickets] ステータスを変えられませんでした', e instanceof JiraError ? e.message : errorForLog(e));
     return false;
   }
 }

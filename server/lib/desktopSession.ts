@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import type { DesktopItem } from '@/domain/desktopSync';
 import type { DesktopUpdate } from '@/domain/unread';
-import { claudeCodeOpenUrl, isDesktopSessionId } from '@/domain/sessionState';
+import { claudeCodeOpenUrl, isClaudeCodeSessionId, isDesktopSessionId } from '@/domain/sessionState';
 
 /**
  * Claude Desktop がこの Mac に保存している Code のセッションの記録（…/claude-code-sessions/<a>/<b>/local_….json）。
@@ -35,7 +35,7 @@ const at = (...vs: unknown[]) => Math.max(...vs.map((v) => Number(v) || 0));
 export async function listDesktopSessions(): Promise<DesktopItem[]> {
   return (await readRecords()).flatMap((j) => {
     const { sessionId: id, cliSessionId: cc } = j;
-    if (!isDesktopSessionId(id) || typeof cc !== 'string') return [];
+    if (!isDesktopSessionId(id) || !isClaudeCodeSessionId(cc)) return [];
     return [{
       id,
       title: typeof j.title === 'string' ? j.title : '',

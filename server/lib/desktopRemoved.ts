@@ -8,6 +8,7 @@ import { listCodeRecordIds } from '@server/lib/desktopSession';
 import { publish } from '@server/lib/liveEvents';
 import { goneIds, listsFromCache, type SeenMap } from '@/domain/desktopRemoved';
 import type { Session } from '@/domain/types';
+import { errorForLog } from '@/domain/secrets';
 
 /**
  * Claude Desktop で消したセッションを、オフィスからも外す。外すのはオフィスを開いたときだけ。
@@ -65,5 +66,5 @@ export function checkDesktopRemoved(opened: boolean): void {
       if (opened) await removeGone();
       else await look();
     })
-    .catch((e) => console.error('[desktop] 消えたセッションを確かめられませんでした', e));
+    .catch((e) => console.error('[desktop] 消えたセッションを確かめられませんでした', errorForLog(e)));
 }

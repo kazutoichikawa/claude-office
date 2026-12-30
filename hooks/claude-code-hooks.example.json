@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }
@@ -58,7 +58,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }
@@ -68,7 +68,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -m 2 -X POST \"http://localhost:8787/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
+            "command": "curl -s -m 2 --unix-socket \"$HOME/Library/Application Support/claude-company/hooks.sock\" -X POST \"http://localhost/api/hooks?host_session=${CLAUDE_CODE_HOST_SESSION_ID:-}\" -H 'content-type: application/json' --data-binary @- >/dev/null 2>&1 || true"
           }
         ]
       }

@@ -9,6 +9,7 @@ import { removeTaskFolder } from '@server/lib/taskFiles';
 import { inTurn, refresh } from '@server/lib/ticketSync';
 import { taskDescription, type TicketConnection } from '@/domain/ticket';
 import type { Task } from '@/domain/types';
+import { errorForLog } from '@/domain/secrets';
 
 /** チケットを作る。作成画面に日付の項目が無いスペースでは、日付を付けずに作る（期間は説明文にも書いてある） */
 async function create(c: TicketConnection, task: Task): Promise<{ id: string; key: string; dated: boolean }> {
@@ -47,7 +48,7 @@ async function cancel(c: TicketConnection, issue: { id: string; key: string }, w
   const removed = await deleteIssue(c, issue.id).then(
     () => true,
     (e: unknown) => {
-      console.error('[tickets] 作りかけのチケットを消せませんでした', issue.key, e);
+      console.error('[tickets] 作りかけのチケットを消せませんでした', issue.key, errorForLog(e));
       return false;
     },
   );
@@ -78,11 +79,11 @@ export async function moveTaskToTicket(ctx: RouterContext): Promise<void> {
     try {
       link = await repo.replaceTaskWithLink(task.id, c.id, issue, files.map((f) => f.id));
     } catch (e) {
-      console.error('[tickets] 作ったチケットを紐付けられませんでした', issue.key, e);
+      console.error('[tickets] 作ったチケットを紐付けられませんでした', issue.key, errorForLog(e));
       throw new JiraError(`Jira に ${issue.key} を作りましたが、このアプリのタスクを置き換えられませんでした。もう一度移すと二重になるので、タスクを手で削除してください`, 500, 0);
     }
     if (link === 'files-changed') return cancel(c, issue, '移しているあいだに参照資料が足されました');
-    await removeTaskFolder(task.id).catch((e) => console.error('[tickets] 移したタスクの資料の写しを消せませんでした', e));
+    await removeTaskFolder(task.id).catch((e) => console.error('[tickets] 移したタスクの資料の写しを消せませんでした', errorForLog(e)));
     // 進めていたタスクは、チケットも進行中にする
     if (task.status === 'doing' || task.status === 'review') await tryMove(c, issue.id, 'doing');
     await refresh(c, issue.id);

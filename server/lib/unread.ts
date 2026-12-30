@@ -9,6 +9,7 @@ import { listCodeUpdates } from '@server/lib/desktopSession';
 import { publish } from '@server/lib/liveEvents';
 import { latestRunsOf, type LatestRuns } from '@/domain/latestRun';
 import { unreadOf, updatesFromCache, type UnreadMap } from '@/domain/unread';
+import { errorForLog } from '@/domain/secrets';
 
 /**
  * まだ読んでいない返答。Claude Desktop の記録（見た時刻・未読フラグ）から決めるので、Desktop で直接読んでも消える。
@@ -99,7 +100,7 @@ async function check(): Promise<void> {
 /** 数秒ごとに確かめ、変わったら画面に知らせる */
 export function watchUnread(): void {
   const loop = async () => {
-    await check().catch((e) => console.error('[unread] 未読を確かめられませんでした', e));
+    await check().catch((e) => console.error('[unread] 未読を確かめられませんでした', errorForLog(e)));
     setTimeout(loop, CHECK_EVERY_MS);
   };
   void loop();

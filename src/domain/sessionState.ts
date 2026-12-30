@@ -146,6 +146,9 @@ export function newSessionUrl(kind: NewSessionKind, q: string): string {
 /** Claude Desktop の Code セッション ID（local_…）の形。Desktop のリンクが受け付ける形と同じ */
 export const isDesktopSessionId = (v: unknown): v is string => typeof v === 'string' && /^local_[A-Za-z0-9-]{1,64}$/.test(v);
 
+/** Claude Code のセッション ID（UUID）の形。claude コマンドに渡すので、オプション（--…）になる値を通さない */
+export const isClaudeCodeSessionId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+
 /**
  * Claude Code のセッションを Claude Desktop で開く URL。
  * Desktop の Code セッション ID があれば直接開き、無ければ（ターミナルのセッション）Desktop に取り込んで開く。

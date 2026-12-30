@@ -6,6 +6,7 @@ import {
   claudeCodeOpenUrl,
   createLinkToken,
   desktopOpenUrl,
+  isClaudeCodeSessionId,
   findLinkToken,
   isDesktopSessionId,
   linkMarker,
@@ -96,4 +97,11 @@ test('autoSessionTitle は Desktop のタイトル、無ければフォルダ名
   const long = autoSessionTitle('あ'.repeat(30), null);
   assert.equal([...long].length, 20);
   assert.ok(long.endsWith('…'));
+});
+
+test('isClaudeCodeSessionId: UUID だけを通し、claude のオプションになる値を断る', () => {
+  assert.equal(isClaudeCodeSessionId('0b9d4c1e-1a2b-4c3d-8e4f-0123456789ab'), true);
+  for (const v of ['--dangerously-skip-permissions', '--version', '', 'abc', ' 0b9d4c1e-1a2b-4c3d-8e4f-0123456789ab', '0b9d4c1e-1a2b-4c3d-8e4f-0123456789ab\n', null, 1]) {
+    assert.equal(isClaudeCodeSessionId(v), false, String(v));
+  }
 });

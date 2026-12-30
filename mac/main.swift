@@ -11,7 +11,8 @@ let webPort = 5273
 let pageURL = URL(string: "http://localhost:\(webPort)/")!
 let healthURL = URL(string: "http://localhost:\(webPort)/api/health")!
 let apiURL = URL(string: "http://localhost:8787/api/health")!
-let apiBase = "http://localhost:8787/api"
+/// API は、画面のサーバーが鍵を付けて中継する（直接は使えない）
+let apiBase = "http://localhost:\(webPort)/api"
 let attentionURL = URL(string: "\(apiBase)/attention")!
 let pinnedKey = "alwaysOnTop"
 

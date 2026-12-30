@@ -2,6 +2,7 @@ import * as repo from '@server/repository';
 import { JiraError, getIssue, myAccountId, searchIssues } from '@server/lib/jiraClient';
 import { publish } from '@server/lib/liveEvents';
 import { inScope, mergeSync, ticketFields, ticketJql, toTicketTask, type JiraIssue, type TicketConnection, type TicketList } from '@/domain/ticket';
+import { errorForLog } from '@/domain/secrets';
 
 /**
  * Jira のチケットの取得。15分ごとと、このアプリから Jira を変えたあと（そのスペースだけ）に行う。
@@ -116,7 +117,7 @@ export async function refresh(only?: TicketConnection, changed?: string): Promis
       await fetchSpace(c, all.filter((o) => o.id !== c.id && o.cloudId === c.cloudId && o.accountId === c.accountId));
       Object.assign(cache, { syncedAt: Date.now(), error: null });
     } catch (e) {
-      if (!(e instanceof JiraError)) console.error('[tickets] チケットを取得できませんでした', c.spaceKey, e);
+      if (!(e instanceof JiraError)) console.error('[tickets] チケットを取得できませんでした', c.spaceKey, errorForLog(e));
       cache.error = e instanceof JiraError ? e.message : 'チケットを取得できませんでした';
     }
   }
@@ -156,7 +157,7 @@ export async function removeSpace(connectionId: string): Promise<void> {
 }
 
 export function watchTickets(): void {
-  const run = () => void syncTickets().catch((e) => console.error('[tickets] 取得に失敗しました', e));
+  const run = () => void syncTickets().catch((e) => console.error('[tickets] 取得に失敗しました', errorForLog(e)));
   run();
   setInterval(run, EVERY_MS);
 }

@@ -98,10 +98,13 @@ npm run db:migrate
 
 ### アクセスできる範囲
 
-この Mac の中からだけ使える。画面・Mac アプリ・Claude Code のフック・Claude の拡張機能（MCP）は `localhost` で届き、同じ Wi-Fi のほかの端末からは届かない。
+この Mac の中からだけ使える。画面・Mac アプリ・Claude の拡張機能（MCP）は `localhost`、Claude Code のフックは Unix ソケットで届き、同じ Wi-Fi のほかの端末からは届かない。
 
 - API は `127.0.0.1` と `::1` だけで待ち受ける（`server/index.ts`）。さらに、接続元か Host がこの Mac でないとき、Origin が Host と違うときは 403 で断る（`src/domain/localAccess.ts`）。ブラウザで開いたよそのサイトや、この Mac の別のポートのページからの呼び出しも、これで断る。
-- Mac の中のアプリどうしは区別しない。
+- API には鍵が要る（`requireKey`）。鍵はサーバーが `~/Library/Application Support/claude-company/api-key`（自分だけが読める）に作り、画面のサーバー（Vite）が中継するときに付ける。鍵なしで使えるのは、`GET /api/health`・`POST /api/tasks`（MCP のタスクの追加）・トークン付きの工程の Webhook だけ（`isOpenRoute`）。
+- フックは、同じフォルダの Unix ソケット（`hooks.sock`、自分だけが開ける）だけで受ける。会話やツールの中身が入るので、ポートを先に使ったほかのプログラムに渡らないようにしている。
+- 画面のサーバー（5173・5273）は、この Mac の中のどのアプリからでも使える。そこを通せば、フック以外の API は使えてしまう。
+- 画面と API は、よそのサイトの枠の中に出せない（`frame-ancestors 'none'`）。
 - Postgres も、手順2のように `127.0.0.1:5432:5432` で公開する。`5432:5432` と書くと、ほかの端末からも接続できる。
 
 ## 連携セッションの一覧（フロアの下の「オフィス」タブ）
@@ -251,10 +254,10 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 
 ## API（`server/`、Koa + pg）
 
-- `server/index.ts` … Koa アプリ（ログ・エラー処理・JSON ボディ・ルーター）
+- `server/index.ts` … Koa アプリ（ログ・エラー処理・アクセスの確認・JSON ボディ・ルーター）。フックは `server/lib/hookServer.ts` が別に受ける
 - `server/router.ts` … 親ルーター（`/api`）。下の2つを統合する
   - `server/routes/api_router.ts` … 画面向けの API（実装は `server/api/**`、1ファイル1関数）
-  - `server/routes/webhook_router.ts` … Claude Code のフックなど外部からの Webhook（実装は `server/webhooks/**`）
+  - `server/routes/webhook_router.ts` … フローの工程の Webhook と、Claude Code のフック（実装は `server/webhooks/**`）
 - `server/lib/` … 共有部品（SSE の配信ハブ、フックのログ、レスポンスの補助）
 
 | メソッド | パス | 内容 |
@@ -285,7 +288,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
-| POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
+| POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る。Unix ソケット `hooks.sock` だけで、ポートでは受けない）。状態を更新して画面に通知 |
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す。`{ opened: true }`（オフィスを開いたとき）なら、Desktop で消えたセッションも外す |
 | GET | `/api/attention` | Claude くんのまわりに出す吹き出し `{ items }`。利用者の対応を待っているセッション（急ぐ順）と、未読の返答があるセッション（新しい順） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
@@ -328,11 +331,11 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 - フックの対象は `?session=` → 連携した Claude Code のセッション ID → `session_id` を URL に含むセッション、の順に探す。
 - フックのイベントを一度でも受け取ったセッションは「連携済み」（`sessions.last_hook_at`）になり、以降は上の状態どおりに動く。
 - 部署のモーダルの Claude の一覧にも状態を表示する（未連携は「セッション未紐づけ」または「Claude Code 未連携」）。
-- 直近に届いたフックは `GET /api/hooks/recent` で確認できる（デバッグ用）。
+- 直近に届いたフックは `GET /api/hooks/recent` で確認できる（デバッグ用。画面のポートから開く：`http://localhost:5273/api/hooks/recent`）。
 - chat にはフックがなく、Cowork は `~/.claude/settings.json` を読まない（VM 内で動く）ため、状態を送れるのは Claude Code のセッションだけ。
 - フックの設定例は `hooks/claude-code-hooks.example.json`。Claude Code の設定（`~/.claude/settings.json` やプロジェクトの `.claude/settings.json`）の `hooks` に入れると、各イベントの JSON が `POST /api/hooks` に届く。
-- どの Claude の状態かは、フックの `session_id` を URL に含むセッションで決める。合わない場合は `http://localhost:8787/api/hooks?session=<このアプリのセッション ID>` のように明示する。
-- 試すとき: `curl -X POST 'localhost:8787/api/hooks?session=planning-1' -H 'content-type: application/json' -d '{"hook_event_name":"PermissionRequest"}'`
+- どの Claude の状態かは、フックの `session_id` を URL に含むセッションで決める。合わない場合は フックの URL を `http://localhost/api/hooks?session=<このアプリのセッション ID>` のように変えて明示する。
+- 試すとき: `curl --unix-socket ~/Library/Application\ Support/claude-company/hooks.sock -X POST 'http://localhost/api/hooks?session=planning-1' -H 'content-type: application/json' -d '{"hook_event_name":"PermissionRequest"}'`
 
 ## 吹き出し（利用者の対応が要るときだけ）
 

@@ -8,7 +8,8 @@ import * as repo from '@server/repository';
 import { readTranscriptReply } from '@server/lib/transcript';
 import { buildStepPrompt, detectSkillUse, outputDirName, type FlowRun, type FlowTrigger } from '@/domain/flow';
 import { parseResultLine, type StepResult } from '@/domain/claudeCodeOutput';
-import { withoutSecrets } from '@/domain/secrets';
+import { errorForLog, withoutSecrets } from '@/domain/secrets';
+import { isClaudeCodeSessionId } from '@/domain/sessionState';
 
 /** アプリのフォルダ（outputs/ をここに作る） */
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,7 +99,7 @@ export class FlowRunner {
     }
     this.running.add(job.sessionId);
     void this.execute(job)
-      .catch((e) => console.error('[flow] 実行に失敗しました', e))
+      .catch((e) => console.error('[flow] 実行に失敗しました', errorForLog(e)))
       .finally(() => {
         this.running.delete(job.sessionId);
         const next = this.queues.get(job.sessionId)?.shift();
@@ -126,7 +127,7 @@ export class FlowRunner {
 
     let result: StepResult | null = null;
     let error: string | null = null;
-    if (!session.claudeCodeSessionId || !session.claudeCodeCwd) {
+    if (!isClaudeCodeSessionId(session.claudeCodeSessionId) || !session.claudeCodeCwd) {
       error = 'Claude Code のセッションと連携していない（または作業フォルダが分からない）ため実行できません';
     } else {
       ({ result, error } = await this.spawnClaude(session.claudeCodeSessionId, session.claudeCodeCwd, prompt, abs));

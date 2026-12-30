@@ -118,16 +118,16 @@ test('obsidianFolderUrl はフォルダを Obsidian の検索（path:）で開�
 
 test('validateDocPath は Mac のフルパスから保管庫の中のパスを取り出す', () => {
   const want = { ok: true, value: 'Claude Company/副業' };
-  assert.deepEqual(validateDocPath('/Users/kazuto.ichikawa/Documents/Obsidian Vault/Claude Company/副業'), want);
-  assert.deepEqual(validateDocPath('Users/kazuto.ichikawa/Documents/Obsidian Vault/Claude Company/副業/'), want);
+  assert.deepEqual(validateDocPath('/Users/me/Documents/Obsidian Vault/Claude Company/副業'), want);
+  assert.deepEqual(validateDocPath('Users/me/Documents/Obsidian Vault/Claude Company/副業/'), want);
   assert.deepEqual(validateDocPath('~/Documents/Obsidian Vault/Claude Company/副業'), want);
   assert.deepEqual(validateDocPath('Obsidian Vault/Claude Company/副業'), want);
-  assert.equal(validateDocPath('/Users/kazuto.ichikawa/Documents/Obsidian Vault').ok, false);
+  assert.equal(validateDocPath('/Users/me/Documents/Obsidian Vault').ok, false);
 });
 
 test('obsidianFolderUrl は保存済みのフルパス（先頭の / が取れたもの）も保管庫の中のパスにして開く', () => {
   assert.equal(
-    obsidianFolderUrl('Users/kazuto.ichikawa/Documents/Obsidian Vault/Claude Company/副業'),
+    obsidianFolderUrl('Users/me/Documents/Obsidian Vault/Claude Company/副業'),
     obsidianFolderUrl('Claude Company/副業'),
   );
 });
@@ -156,7 +156,7 @@ test('obsidianFolderUrl は保存済みの Obsidian の URL を包まずにそ�
 test('docPathLabel は URL を読みやすいパスにして見せる', () => {
   assert.equal(docPathLabel('Claude Company/副業'), 'Claude Company/副業');
   assert.equal(docPathLabel(COPIED), 'Claude Company/副業/無題のファイル');
-  assert.equal(docPathLabel('Users/kazuto.ichikawa/Documents/Obsidian Vault/Claude Company/副業'), 'Claude Company/副業');
+  assert.equal(docPathLabel('Users/me/Documents/Obsidian Vault/Claude Company/副業'), 'Claude Company/副業');
   assert.equal(docPathLabel('obsidian://open?vault=Work&file=notes%2Fa'), 'Work：notes/a');
 });
 

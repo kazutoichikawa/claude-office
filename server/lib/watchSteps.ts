@@ -3,6 +3,7 @@ import { readDesktopQueries } from '@server/lib/desktopCache';
 import { publish } from '@server/lib/liveEvents';
 import { replyFromCache } from '@/domain/chatReply';
 import { stepsFromReply } from '@/domain/taskWork';
+import { errorForLog } from '@/domain/secrets';
 
 /**
  * チャット・Cowork で頼んだ手順ができたら、タスクに保存する（Code はフックで受け取る。taskProgress.ts）。
@@ -26,7 +27,7 @@ async function check(): Promise<void> {
 
 export function watchSteps(): void {
   const loop = async () => {
-    await check().catch((e) => console.error('[task] できた手順を確かめられませんでした', e));
+    await check().catch((e) => console.error('[task] できた手順を確かめられませんでした', errorForLog(e)));
     setTimeout(loop, CHECK_EVERY_MS);
   };
   void loop();

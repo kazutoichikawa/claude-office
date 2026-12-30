@@ -4,6 +4,7 @@ import { publish } from '@server/lib/liveEvents';
 import { readDesktopQueries } from '@server/lib/desktopCache';
 import { itemsFromCache, openedItem, type DesktopItem, type Opened } from '@/domain/desktopSync';
 import type { NewSessionKind } from '@/domain/types';
+import { errorForLog } from '@/domain/secrets';
 
 /**
  * チャット・Cowork を、URL を貼らずに紐づける。始まった会話を Claude Desktop の一覧から見つける（一覧に載るまで裏で待つ）。
@@ -52,5 +53,5 @@ export function watchOpened(token: string, kind: NewSessionKind): void {
   const now = Date.now();
   opened = [...opened.filter((o) => now - o.at < OPEN_LIMIT_MS), { token, kind, at: now }];
   const until = () => Math.max(0, ...opened.filter((o) => o.token === token).map((o) => o.at)) + OPEN_LIMIT_MS;
-  void poll(`open:${token}`, token, until, (items, _, taken) => openedItem(items, { token, opened, taken })).catch((e) => console.error('[link] 紐づけに失敗しました', e));
+  void poll(`open:${token}`, token, until, (items, _, taken) => openedItem(items, { token, opened, taken })).catch((e) => console.error('[link] 紐づけに失敗しました', errorForLog(e)));
 }
