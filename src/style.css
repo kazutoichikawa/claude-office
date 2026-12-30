@@ -330,6 +330,8 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkghost{position:absolute;top:11px;height:28px;z-index:2;border:2px dashed #fff;border-radius:6px;background:rgba(124,108,255,.45);pointer-events:none;font-size:11px;font-weight:700;line-height:24px}
 .tkghostd{padding:0 6px;white-space:nowrap;text-shadow:0 0 3px #000}
 .tkscroll.dragging,.tkscroll.dragging *{cursor:grabbing}
+.tkgo{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;background:rgba(124,108,255,.16);color:var(--sub);font-size:12px}
+.tkgo .dbtn{flex:none;padding:10px 20px;font-size:14px;font-weight:700}
 .tkpair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tkpair .dfield{min-width:0}
 .tkpair .dinput{color-scheme:dark;height:38px}

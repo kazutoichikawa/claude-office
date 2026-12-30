@@ -85,6 +85,14 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
           void submit((input) => (task ? actions.updateTask(task.id, input) : actions.createTask({ ...input, sessionId: null })));
         }}
       >
+        {task && action ? (
+          <div className="tkgo">
+            <button type="button" className="dbtn primary" disabled={busy} title="いまの内容を保存してから開きます" onClick={() => void submit((input) => actions.runTask(task.id, input), () => {})}>
+              {action.label}
+            </button>
+            <span>{session ? `担当：${session.title}` : `${TASK_KIND_LOOK[v.kind].sessionLabel} で始めます`}</span>
+          </div>
+        ) : null}
         <label className="dfield">
           <span className="dfieldname">タスク名</span>
           <input ref={inputRef} className="dinput" type="text" autoComplete="off" maxLength={TASK_TITLE_MAX} value={v.title} disabled={busy} onChange={(e) => set({ title: e.target.value })} />
@@ -139,11 +147,6 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
           <button type="button" className="dbtn" disabled={busy} onClick={() => (task ? nav.go({ kind: 'deleteTask', taskId: task.id }) : nav.close())}>
             {task ? '削除…' : 'キャンセル'}
           </button>
-          {task && action ? (
-            <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから始めます" onClick={() => void submit((input) => actions.runTask(task.id, input), () => {})}>
-              {action.label}
-            </button>
-          ) : null}
           <button type="submit" className="dbtn primary" disabled={busy}>
             {busy ? '保存しています…' : task ? '保存する' : '追加する'}
           </button>
