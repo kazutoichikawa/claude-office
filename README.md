@@ -114,9 +114,9 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | 処理中 | UserPromptSubmit / PreToolUse / PostToolUse | 部屋を歩き回り、部署の台本に合わせて本棚・キャビネット・ホワイトボードの前へ行って使う |
 | 承認待ち | PermissionRequest、Notification の permission_prompt | 🙋 立ち止まって、ときどき跳ねる |
 | 回答待ち | Notification の elicitation_dialog / agent_needs_input | ❓ 立ち止まって、ゆっくり上下する |
-| 待機中 | Stop / SessionStart | 💻 部屋を歩き回る |
+| 待機中 | Stop / SessionStart | 部屋を歩き回る |
 | セッション未作成 | セッションの URL がない（Claude Code とも未連携） | 赤い ❗ の吹き出しで、ぴょんと跳ねる |
-| Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 💬 の吹き出しで、部屋を歩き回る |
+| Claude Code 未連携 | URL はあるが、フックのイベントをまだ受け取っていない | 部屋を歩き回る |
 
 - **Claude Code との連携**：Claude のメニュー（アバターか部署カードの Claude を押す）→「Claude Code と連携」で、直近にフックを送ってきた Claude Code のセッション（作業フォルダ・状態・時刻）から選ぶ。選んだセッションの `session_id` を `sessions.claude_code_session_id` に保存し、以降そのセッションのフックでこの Claude の見た目がリアルタイムに変わる。
   - フックが送る `session_id` はローカルの Claude Code のセッション ID で、claude.ai の URL（`/code/cshk_…`）には含まれないため、URL だけでは結びつけられない。
@@ -131,13 +131,16 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 - どの Claude の状態かは、フックの `session_id` を URL に含むセッションで決める。合わない場合は `http://localhost:8787/api/hooks?session=<このアプリのセッション ID>` のように明示する。
 - 試すとき: `curl -X POST 'localhost:8787/api/hooks?session=planning-1' -H 'content-type: application/json' -d '{"hook_event_name":"PermissionRequest"}'`
 
-## 吹き出し（押すと Claude Desktop のセッションへ）
+## 吹き出し（利用者の対応が要るときだけ）
+
+処理中・待機中など、対応の要らないときは吹き出しを出さない。
 
 | Claude | 吹き出し | 押したとき |
 | --- | --- | --- |
-| Claude Code 連携済み | 💻（承認待ちは 🙋、回答待ちは ❓） | その Code セッションを開く。Desktop のセッションなら `claude://code/continue?session=local_…`、ターミナルのセッションなら `claude://resume?session=<ID>` |
-| チャット / Cowork に紐づけ済み | 💬 | そのセッションを開く |
-| 未紐づけ | ❗（赤） | Claude のメニュー（紐づけ）を開く |
+| 承認待ち・回答待ち | 🙋・❓ | その Code セッションを開く。Desktop のセッションなら `claude://code/continue?session=local_…`、ターミナルのセッションなら `claude://resume?session=<ID>` |
+| セッション未紐づけ | ❗（赤） | Claude のメニュー（紐づけ）を開く |
+
+吹き出しが無いときにセッションを開くには、Claude を押して「作業を確認する」か、右の連携セッションの一覧から選ぶ。
 
 Desktop の Code セッション ID（`local_…`）は、フックの送信先 URL の `?host_session=${CLAUDE_CODE_HOST_SESSION_ID}` で届き、`sessions.claude_desktop_session_id` に保存する。
 

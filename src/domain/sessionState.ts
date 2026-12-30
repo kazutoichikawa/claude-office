@@ -37,14 +37,14 @@ export function stateFromHook(h: HookInput): SessionStatus | null {
   }
 }
 
-/** 状態ごとの見た目（絵文字・ラベル・色） */
-export const STATE_LOOK: Record<AgentState, { label: string; emoji: string; color: string }> = {
-  processing: { label: '処理中', emoji: '💻', color: '#3ddc84' },
+/** 状態ごとの見た目（ラベル・色・吹き出しの絵文字）。吹き出しは、利用者の対応が要る状態だけに出す（ほかは null） */
+export const STATE_LOOK: Record<AgentState, { label: string; emoji: string | null; color: string }> = {
+  processing: { label: '処理中', emoji: null, color: '#3ddc84' },
   awaiting_approval: { label: '承認待ち', emoji: '🙋', color: '#f2b84b' },
   awaiting_input: { label: '回答待ち', emoji: '❓', color: '#4aa3df' },
-  idle: { label: '待機中', emoji: '💻', color: '#9aa3d0' },
+  idle: { label: '待機中', emoji: null, color: '#9aa3d0' },
   unlinked: { label: 'セッション未紐づけ', emoji: '❗', color: '#e0705a' },
-  offline: { label: 'Claude Code 未連携', emoji: '💬', color: '#9aa3d0' },
+  offline: { label: 'Claude Code 未連携', emoji: null, color: '#9aa3d0' },
 };
 
 /** Claude の状態：Claude Code と連携済みならセッションの状態、未連携なら unlinked / offline */

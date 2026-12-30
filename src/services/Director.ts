@@ -24,10 +24,10 @@ const POSE: Record<AgentState, Pose> = {
 
 /**
  * Claude ごとの状態に合わせて動かす。
- * - 処理中：部署の台本（調べる・書く・確認する…）を繰り返す（吹き出しは 💻 のまま）
- * - 承認待ち=🙋 立ち止まって跳ねる、回答待ち=❓ 立ち止まって考える、待機中=💻 歩き回る
+ * - 処理中：部署の台本（調べる・書く・確認する…）を繰り返す
+ * - 承認待ち=🙋 立ち止まって跳ねる、回答待ち=❓ 立ち止まって考える、待機中=歩き回る
  * - セッション未作成（URL なし）：赤い ❗（仕草は POSE の unlinked）
- * - チャット / Cowork に紐づけ済みで Claude Code と未連携：💬 で、歩き回る
+ * - チャット / Cowork に紐づけ済みで Claude Code と未連携：歩き回る
  * - 吹き出しを押すと、紐づいたセッションを Claude Desktop で開く（OverlayLayer）
  */
 export class Director {
@@ -50,13 +50,8 @@ export class Director {
 
     a.resetFx();
     a.pose = POSE[state];
-    // 吹き出し：Claude Code 連携済みは 💻（承認待ち 🙋・回答待ち ❓ のときだけ状態の絵文字）、
-    // チャット / Cowork のセッションに紐づけ済みは 💬、未紐づけは赤い ❗
-    if (state === 'unlinked') {
-      this.view.emote(a, STATE_LOOK.unlinked.emoji, 'alert');
-    } else {
-      this.view.emote(a, STATE_LOOK[state].emoji);
-    }
+    // 吹き出しは利用者の対応が要るときだけ：承認待ち 🙋・回答待ち ❓・未紐づけ ❗（赤）
+    this.view.emote(a, STATE_LOOK[state].emoji, state === 'unlinked' ? 'alert' : undefined);
     if (state === 'processing') void this.loop(a, run);
   }
 

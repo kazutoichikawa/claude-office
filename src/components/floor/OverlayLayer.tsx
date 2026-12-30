@@ -180,7 +180,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   // ---------- クリック ----------
 
   // 吹き出しを押す → 紐づいたセッションを Claude Desktop で開く
-  //   Claude Code 連携済み（💻 など）→ その Code セッション / チャット・Cowork（💬）→ そのセッション / 未紐づけ（❗）→ Claude のメニュー
+  //   承認待ち 🙋・回答待ち ❓ → その Code セッション / 未紐づけ ❗ → Claude のメニュー
   const onBubble = (agentId: string) => {
     const a = scene?.agents.get(agentId);
     const session = sessions.find((s) => s.id === a?.sessionId);
