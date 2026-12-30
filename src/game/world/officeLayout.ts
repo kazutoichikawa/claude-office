@@ -21,11 +21,11 @@ export const LOBBY_ID = '__lobby__';
 
 export type Rect = [number, number, number, number];
 
-/** 家具の範囲（部屋内座標）。1カラムの部屋では、3つを詰めて並べる */
+/** 家具の範囲（部屋内座標）。1カラムの部屋では、3つを詰めて並べる。本棚は、左上の部署名の看板と重ならないよう、床に立てて低く置く */
 export const furnitureRect = (width: number): Record<FurnitureKey, Rect> => {
   const narrow = width <= CW;
   return {
-    shelf: [narrow ? 4 : 8, 12, 40, 22],
+    shelf: [narrow ? 4 : 8, 20, 40, 22],
     board: [narrow ? 45 : width - 80, 11, 46, 23],
     cab: [width - 30, 12, 24, 28],
   };

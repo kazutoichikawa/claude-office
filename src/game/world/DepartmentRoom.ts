@@ -57,9 +57,10 @@ export class DepartmentRoom {
     if (at.board[0] >= 100) this.drawClock(ox + 86, oy + 16, now);
     // 本棚
     const sx = at.shelf[0] + 2;
-    r(sx, 14, 36, 18, '#6b4423');
+    const sy = at.shelf[1] + 2;
+    r(sx, sy, 36, 18, '#6b4423');
     for (let k = 0; k < 2; k++) {
-      const y = 16 + k * 8;
+      const y = sy + 2 + k * 8;
       r(sx + 2, y, 32, 7, '#3a2410');
       for (let b = 0; b < 7; b++) {
         const hh = 4 + ((b * 5 + k * 3) % 3);
