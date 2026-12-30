@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useApp } from '@/app/AppContext';
 import type { View } from '@/app/store';
+import { viewKey } from '@/domain/sessionSwitch';
 import { SessionList } from '@/components/SessionList';
 import { TaskBoard } from '@/components/tasks/TaskBoard';
 
@@ -29,13 +30,28 @@ export function ListPanel() {
     if (tab === 'sessions') autoHeight.current = panelRef.current?.offsetHeight ?? 0;
     dispatch({ type: 'view/set', view: next });
   };
+
+  // ⌘1・⌘2 で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない
+  const latest = useRef({ pick, busy: false });
+  latest.current = { pick, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const next = viewKey(e);
+      if (!next) return;
+      e.preventDefault();
+      if (!latest.current.busy && !e.repeat) latest.current.pick(next);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const height = listHeight ?? (tab === 'tasks' ? Math.max(TASKS_MIN, autoHeight.current) : undefined);
-  const tabButton = (id: View, label: string, count?: number) => (
+  const tabButton = (id: View, label: string, keys: string, count?: number) => (
     <button
       type="button"
       role="tab"
       id={`sltab-${id}`}
       className="sltab"
+      title={`${label}（${keys}）`}
       aria-selected={tab === id}
       aria-controls={`slpanel-${id}`}
       tabIndex={tab === id ? 0 : -1}
@@ -59,8 +75,8 @@ export function ListPanel() {
           document.getElementById(`sltab-${next}`)?.focus();
         }}
       >
-        {tabButton('sessions', 'オフィス')}
-        {tabButton('tasks', 'タスク', open)}
+        {tabButton('sessions', 'オフィス', '⌘1')}
+        {tabButton('tasks', 'タスク', '⌘2', open)}
       </div>
       <div className="slbody" role="tabpanel" id="slpanel-sessions" aria-labelledby="sltab-sessions" hidden={tab !== 'sessions'}>
         <SessionList />

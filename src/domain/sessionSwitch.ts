@@ -18,6 +18,12 @@ export function switchStep(e: KeyPress): 1 | -1 | null {
   return e.key === ']' || e.key === '\u001d' ? 1 : null;
 }
 
+/** タブを切り替えるキー：⌘1 → オフィス、⌘2 → タスク、それ以外は null */
+export function viewKey(e: KeyPress): 'sessions' | 'tasks' | null {
+  if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
+  return e.key === '1' ? 'sessions' : e.key === '2' ? 'tasks' : null;
+}
+
 /** 次に選ぶ ID。何も選んでいなければ、下へは先頭・上へは最後。端まで行ったら反対の端に回る。一覧が空なら null */
 export function nextSelection(ids: string[], current: string | null, step: 1 | -1): string | null {
   if (ids.length === 0) return null;
