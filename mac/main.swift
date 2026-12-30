@@ -4,6 +4,7 @@
 // - 画面・API のサーバーが止まっていれば起動し、アプリの終了時に、自分で起動した分だけ止める
 // - claude:// や obsidian://、ほかのサイトへのリンクは、担当のアプリで開く
 import AppKit
+import Carbon.HIToolbox
 import WebKit
 
 /// 画面のポート。Vite の既定の 5173 はほかのプロジェクトも使うので、このアプリ専用の番号にする
@@ -89,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// 開く・閉じるアニメーションの途中（二重に始めない）
     private var zooming = false
     private var behind: BehindOpener!
+    private var switchKeys: SwitchKeys!
     /// 最後に閉じたときの画面の写し（次に開くアニメーションで使う）
     private var pageSnapshot: NSImage?
     private let background = NSColor(red: 0x16 / 255, green: 0x1a / 255, blue: 0x33 / 255, alpha: 1)
@@ -138,7 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         menu.addItem(withTitle: "Claude Office を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         pet = Pet(menu: menu, onClick: { [weak self] in self?.openOffice(nil) }, onBubble: { [weak self] in self?.bubbleClicked($0) })
         pet.show()
-        HotKey.register { [weak self] in self?.toggleOffice() }
+        _ = HotKey.register(id: 1, key: kVK_ANSI_C, modifiers: controlKey | optionKey) { [weak self] in self?.toggleOffice() }
+        switchKeys = SwitchKeys(
+            onStep: { [weak self] in self?.stepFromOutside($0) },
+            onRelease: { [weak self] in self?.sendKey("keyup", "Control", control: false) })
         connect()
         watchAttention()
     }
@@ -175,6 +180,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
             await refreshPet()
         }
+    }
+
+    // ---------- ほかのアプリを使っているときの control + ] / [ ----------
+
+    func applicationDidBecomeActive(_ notification: Notification) { updateSwitchKeys() }
+    func applicationDidResignActive(_ notification: Notification) { updateSwitchKeys() }
+    func applicationDidHide(_ notification: Notification) { updateSwitchKeys() }
+    func applicationDidUnhide(_ notification: Notification) { updateSwitchKeys() }
+
+    /// オフィスが閉じているあいだは、ほかのアプリのキーを取らない
+    private func updateSwitchKeys() { switchKeys?.set(window.isVisible && !NSApp.isHidden && !NSApp.isActive) }
+
+    /// 選んでいるところが見え、続きのキー（Esc など）も届くように、オフィスを手前に出す
+    private func stepFromOutside(_ key: String) {
+        guard window.isVisible, !zooming else { return }
+        sendKey("keydown", key, control: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(webView)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// 画面には、じかに押したときと同じキーとして渡す（src/components/useSessionSwitch.ts）
+    private func sendKey(_ type: String, _ key: String, control: Bool) {
+        webView.evaluateJavaScript("window.dispatchEvent(new KeyboardEvent('\(type)', { key: '\(key)', ctrlKey: \(control), cancelable: true })); 0")
     }
 
     func applicationWillTerminate(_ notification: Notification) { servers.stop() }
@@ -232,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 zooming = false
             }
             window.orderOut(nil)
+            updateSwitchKeys()
         }
     }
 
