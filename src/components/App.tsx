@@ -22,7 +22,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
 
   // 開発時はコンソールからシーン・ストア・操作を触れるようにする（常に最新に差し替える）
   useEffect(() => {
-    if (import.meta.env.DEV) Object.assign(window, { __claudeCompany: { scene, state, actions } });
+    if (import.meta.env.DEV) Object.assign(window, { __claudeOffice: { scene, state, actions } });
   }, [scene, state, actions]);
 
   return (

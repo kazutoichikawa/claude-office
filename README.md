@@ -1,4 +1,4 @@
-# claude-company
+# claude-office
 
 Claude の作業をドット絵の「会社」でビジュアライズするアプリ（Vite + TypeScript + Phaser 4）。
 
@@ -31,8 +31,8 @@ Mac を再起動したあとなど、止まっているときは `docker start p
 ### 3. インストールして起動する
 
 ```bash
-git clone https://github.com/kazutoichikawa/claude-company.git
-cd claude-company
+git clone https://github.com/kazutoichikawa/claude-office.git
+cd claude-office
 npm install
 cp .env.example .env      # DATABASE_URL の <password> を、手順2のものに書き換える（記号は %40 のように URL 用に置き換える）
 npm run db:setup          # DB claude_company を作成 → マイグレーション適用 → 初期データ投入
@@ -63,6 +63,8 @@ Claude くんが画面の下を歩き、クリックするとオフィスが開�
 - 本棚から資料フォルダを開くには Obsidian を使う。保管庫の名前が「Obsidian Vault」でなければ、`src/domain/rules.ts` の `OBSIDIAN_VAULT` を変える。
 
 ### 7. 前の PC のデータを引き継ぐ（任意）
+
+前の名前（claude-company）のままにしているもの：DB 名 `claude_company`、`~/Library` の保存先とログのフォルダ、画面の設定の保存キー、Mac アプリと拡張機能の ID。変えると、今あるデータや許可とのつながりが切れる。
 
 部署・セッション・タスクなどは Postgres にあり、Git には入らない。引き継ぐときは、手順3の `npm run db:setup` の代わりに次を行う。
 
@@ -148,7 +150,7 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 - Claude Code（ターミナル）：このフォルダで `claude mcp add --scope user claude-office -- /bin/bash "$PWD/claude/connector/run.sh"`。
 - 種別は Claude が内容から選ぶ。手順・期間・参照URL・会議・目安時間も入れられる。期間を言わなければ日程なし。
 - TODO・担当なしで入り、開いている画面にもすぐ出る（SSE の `task-changed`）。作業は始まらない。
-- アプリ（API）が動いている Mac だけで使える。接続先を変えるときは、環境変数 `CLAUDE_COMPANY_PORT`（既定は 8787）。つなげるのは、この Mac の中だけ。
+- アプリ（API）が動いている Mac だけで使える。接続先を変えるときは、環境変数 `CLAUDE_OFFICE_PORT`（既定は 8787）。つなげるのは、この Mac の中だけ。
 - 権限は、macOS のサンドボックスで必要な分に絞る（`run.sh` → `sandbox.sb`。書いていないことはすべて禁止）。できるのは、Node.js と自分のコードを読むことと、API のポートへの通信だけ。利用者のファイルの読み書き・ほかのプログラムの起動・インターネットへの通信はできず、環境変数も渡さない。絞れているかは `index.test.mjs` で確かめている。`index.mjs` を直接 `node` で動かすと、絞られない。
 - 一覧の取得・編集・削除、Jira への直接作成、参照資料の添付はできない。
 
@@ -349,7 +351,7 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 
 | 種類 | 開くリンク | 紐づけ（DB の `url`） |
 | --- | --- | --- |
-| Code | `claude://code/new?q=…` | 最初のメッセージの末尾に目印 `[claude-company:<token>]` を入れる。送信されると UserPromptSubmit のフックの `prompt` に目印が載るので、そのセッションに自動で紐づけ、`url` に `claude://code/continue?session=local_…`（Desktop の ID が無ければ `claude://resume?session=<session_id>`）を書き込む。連携（`claude_code_session_id` など）と状態も同時に設定し、画面には `session-linked` で通知する |
+| Code | `claude://code/new?q=…` | 最初のメッセージの末尾に目印 `[claude-office:<token>]` を入れる。送信されると UserPromptSubmit のフックの `prompt` に目印が載るので、そのセッションに自動で紐づけ、`url` に `claude://code/continue?session=local_…`（Desktop の ID が無ければ `claude://resume?session=<session_id>`）を書き込む。連携（`claude_code_session_id` など）と状態も同時に設定し、画面には `session-linked` で通知する |
 | チャット | `claude://claude.ai/new?q=…&surface=chat` | 送信されたら、Desktop の一覧から始まった会話を見つけて `url` に書き込む（下の「チャット・Cowork の紐づけ」）。だめなときの URL の貼り付け欄もある |
 | Cowork | `claude://cowork/new?q=…` | チャットと同じ |
 
@@ -572,4 +574,4 @@ claude/
 | API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
-開発時は `window.__claudeCompany.scene`（シーン）、`state`（ストアの今の状態）、`actions`（操作。`actions.toast('…')` など）を触れます。
+開発時は `window.__claudeOffice.scene`（シーン）、`state`（ストアの今の状態）、`actions`（操作。`actions.toast('…')` など）を触れます。

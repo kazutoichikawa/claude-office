@@ -110,7 +110,7 @@ export function sessionOpenUrl(
 }
 
 /** 始まったセッションを、作成した Claude に結びつける目印（最初のメッセージに入れる） */
-export const linkMarker = (token: string): string => `[claude-company:${token}]`;
+export const linkMarker = (token: string): string => `[claude-office:${token}]`;
 
 /** 目印の token（英小文字と数字 8 文字） */
 export function createLinkToken(): string {
@@ -119,10 +119,10 @@ export function createLinkToken(): string {
   return [...bytes].map((b) => chars[b % chars.length]).join('');
 }
 
-/** メッセージ（フックの prompt）に入っている目印の token。無ければ null */
+/** メッセージ（フックの prompt）に入っている目印の token。無ければ null。前の名前（claude-company）の目印も読む */
 export function findLinkToken(prompt: unknown): string | null {
   if (typeof prompt !== 'string') return null;
-  return /\[claude-company:([a-z0-9]{8})\]/.exec(prompt)?.[1] ?? null;
+  return /\[claude-(?:office|company):([a-z0-9]{8})\]/.exec(prompt)?.[1] ?? null;
 }
 
 /**

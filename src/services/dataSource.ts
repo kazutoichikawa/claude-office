@@ -450,7 +450,7 @@ export async function loadData(): Promise<LoadedData> {
   try {
     return { ...(await loadFrom(http)), source: http, fallback: false };
   } catch (e) {
-    console.warn('[claude-company] API に接続できないためモックデータを使います', e);
+    console.warn('[claude-office] API に接続できないためモックデータを使います', e);
     const mock = new MockDataSource();
     return { ...(await loadFrom(mock)), source: mock, fallback: true };
   }

@@ -60,7 +60,7 @@ export const sessions = pgTable(
     claudeCodeSessionId: text('claude_code_session_id'),
     /** 作成時に選んだ種類（code / chat / cowork）。紐づく前の見た目に使う。古いセッションは null */
     kind: text('kind').$type<NewSessionKind>(),
-    /** 紐づけ待ちの目印（最初のメッセージの [claude-company:<token>]）。紐づいたら null */
+    /** 紐づけ待ちの目印（最初のメッセージの [claude-office:<token>]）。紐づいたら null */
     linkToken: text('link_token'),
     /** Claude Code のセッションの作業フォルダ（フックの cwd）。フローで続きを裏実行するときに使う */
     claudeCodeCwd: text('claude_code_cwd'),

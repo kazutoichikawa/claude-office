@@ -35,7 +35,8 @@ test('linkMarker and findLinkToken round-trip; other text is ignored', () => {
   const token = createLinkToken();
   assert.match(token, /^[a-z0-9]{8}$/);
   assert.equal(findLinkToken(`作業します\n\n${linkMarker(token)}`), token);
-  assert.equal(findLinkToken('[claude-company:ab]'), null);
+  assert.equal(findLinkToken('[claude-office:ab]'), null);
+  assert.equal(findLinkToken('[claude-company:abcd1234]'), 'abcd1234');
   assert.equal(findLinkToken('no marker'), null);
   assert.equal(findLinkToken(undefined), null);
 });
@@ -44,7 +45,7 @@ test('newSessionOpenUrl builds the Desktop deep link for each kind', () => {
   const code = new URL(newSessionOpenUrl('code', { department: '企画部', name: 'Claude 2', token: 'abcd1234' }));
   assert.equal(`${code.protocol}//${code.host}${code.pathname}`, 'claude://code/new');
   assert.match(code.searchParams.get('q') ?? '', /企画部の「Claude 2」/);
-  assert.match(code.searchParams.get('q') ?? '', /\[claude-company:abcd1234\]$/);
+  assert.match(code.searchParams.get('q') ?? '', /\[claude-office:abcd1234\]$/);
 
   const chat = new URL(newSessionOpenUrl('chat', { department: '企画部', name: 'A', token: 'abcd1234' }));
   assert.equal(`${chat.protocol}//${chat.host}${chat.pathname}`, 'claude://claude.ai/new');
