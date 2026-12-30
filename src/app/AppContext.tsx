@@ -64,18 +64,21 @@ export function AppProvider(props: {
   useEffect(() => {
     if (fallback) return;
     let last = 0;
-    const sync = () => {
-      if (document.hidden || Date.now() - last < 5_000) return;
-      void actions.syncSessions(last === 0);
+    // opened=オフィスを開いた（画面が見えるようになった）。Desktop で消えたセッションを外すのは、このときだけ
+    const run = (opened: boolean) => {
+      if (document.hidden || (!opened && Date.now() - last < 5_000)) return;
+      void actions.syncSessions(last === 0, opened);
       last = Date.now();
     };
-    sync();
+    const sync = () => run(false);
+    const open = () => run(true);
+    open();
     const timer = window.setInterval(sync, 60_000);
-    document.addEventListener('visibilitychange', sync);
+    document.addEventListener('visibilitychange', open);
     window.addEventListener('focus', sync);
     return () => {
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', sync);
+      document.removeEventListener('visibilitychange', open);
       window.removeEventListener('focus', sync);
     };
   }, [actions, fallback]);

@@ -110,7 +110,7 @@ npm run app:install       # ~/Applications/Claudeのオフィス.app を作る�
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る）。状態を更新して画面に通知 |
 | GET | `/api/hooks/candidates` | 連携先として選べる Claude Code のセッション（直近にフックを送ってきたもの） |
-| POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す |
+| POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す。`{ opened: true }`（オフィスを開いたとき）なら、Desktop で消えたセッションも外す |
 | GET | `/api/attention` | Claude くんのまわりに出す吹き出し `{ items }`。利用者の対応を待っているセッション（急ぐ順）と、未読の返答があるセッション（新しい順） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
 | PUT | `/api/sessions/:id/department` | セッションを部署に入れる・別の部署へ移す `{ departmentId }`。満席・すでにその部署にいる・フローでつながっている・フローの実行中なら 409 |
@@ -263,8 +263,8 @@ product_costs（費用）・product_sales（売上実績）
 - 部署メニューの「セッションを増やす」で、名前を付けて Claude を追加する（体の色はランダム）。Claude のメニュー → 「名前を変更」で名前を変えられる。
 - Claude のメニュー → 「セッションを削除」で、確認のうえセッションを削除する（Claude も消える）。
   - Claude Desktop 側（chat / Cowork）のセッションは自動では削除できない（削除用のリンクがなく、claude.ai の削除にはログイン情報が必要なため）。紐づいていれば削除後に Claude Desktop でそのセッションを開くので、そこで手動で削除する。
-- 逆に、Claude Desktop で消したセッションは、オフィスからも20秒ほどで外れる（`server/lib/desktopRemoved.ts`）。
-  - Desktop の一覧に載っているのを一度見たものが、同じ一覧からいなくなったら外す。一覧が空・読めない・別のアカウントのときは何もしない。見たものは `~/Library/Application Support/claude-company/seen.json` に覚える（`DESKTOP_SEEN_FILE` で変えられる）。
+- 逆に、Claude Desktop で消したセッションは、次にオフィスを開いたときに外れる（画面が見えるようになってから数秒。`server/lib/desktopRemoved.ts`）。
+  - Desktop の一覧に載っているのを一度見たものが、同じ一覧からいなくなり、5秒後に読み直してもいなければ外す。一覧が空・読めない・別のアカウントのときは何もしない。見たものは `~/Library/Application Support/claude-company/seen.json` に覚える（`DESKTOP_SEEN_FILE` で変えられる）。
   - チャット・Cowork は Desktop の画面キャッシュから見るので、Desktop がそれを書き換えるまで遅れる。チャットはアーカイブしたときも外れる（削除と見分けられない）。Code はアーカイブしても残る。
   - クラウドの Code は、終わっただけでも一覧から消えるので対象にしない。
 - Claude（部屋のアバター、または部署カードの Claude の一覧）を押すとメニュー → 「作業を確認する」で、その Claude に紐づいた chat/cowork のセッションを Claude Desktop で開く。

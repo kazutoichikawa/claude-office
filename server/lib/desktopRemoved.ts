@@ -1,27 +1,32 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import * as repo from '../repository';
 import { readDesktopQueries } from './desktopCache';
 import { listCodeRecordIds } from './desktopSession';
 import { publish } from './liveEvents';
 import { goneIds, listsFromCache, type SeenMap } from '../../src/domain/desktopRemoved';
+import type { Session } from '../../src/domain/types';
 
 /**
- * Claude Desktop で消したセッションを、オフィスからも外す。
- * 一覧に載っているのを一度見たものだけを対象にし、いなくなった状態がしばらく続いたら外す。
+ * Claude Desktop で消したセッションを、オフィスからも外す。外すのはオフィスを開いたときだけ。
+ * 一覧に載っているのを一度見たものだけを対象にし、少し待って読み直してもいなければ外す。
  * Desktop に戻したとき（アーカイブの解除など）にまた同期できるよう、「削除したことがある」とは覚えない。
  */
 const FILE = process.env.DESKTOP_SEEN_FILE ?? path.join(homedir(), 'Library/Application Support/claude-company/seen.json');
-const CHECK_EVERY_MS = 5_000;
-/** いなくなってから外すまで（書き換えの途中を消えたと間違えないように） */
-const CONFIRM_MS = 15_000;
+/** いないのに気づいてから読み直すまで（書き換えの途中を消えたと間違えないように） */
+const CONFIRM_MS = 5_000;
 
 let seen: SeenMap | null = null;
-/** ID → いなくなったのに気づいた時刻 */
-const missingSince = new Map<string, number>();
 
-async function check(): Promise<void> {
+async function save(): Promise<void> {
+  await mkdir(path.dirname(FILE), { recursive: true });
+  await writeFile(FILE, JSON.stringify(seen));
+}
+
+/** Desktop の一覧を読み、オフィスにいるものを覚える。覚えていたのに一覧からいなくなったものを返す（ID → セッション） */
+async function look(): Promise<Map<string, Session[]>> {
   const [queries, codeIds, sessions] = await Promise.all([readDesktopQueries(), listCodeRecordIds(), repo.listSessions()]);
   seen ??= (await readFile(FILE, 'utf8').then(JSON.parse).catch(() => ({}))) as SeenMap;
   const before = JSON.stringify(seen);
@@ -31,35 +36,34 @@ async function check(): Promise<void> {
   ];
   const sessionsOf = (id: string) => sessions.filter((s) => s.claudeDesktopSessionId === id || (!!s.url && s.url.includes(id)));
 
-  // オフィスにいるものだけを覚える
   for (const id of Object.keys(seen)) if (!sessionsOf(id).length) delete seen[id];
   for (const l of lists) for (const [id, at] of Object.entries(l.items)) if (sessionsOf(id).length) seen[id] = { key: l.key, at };
+  if (JSON.stringify(seen) !== before) await save();
+  return new Map(goneIds(seen, lists).map((id) => [id, sessionsOf(id)]));
+}
 
-  const gone = new Set(goneIds(seen, lists));
-  for (const id of missingSince.keys()) if (!gone.has(id)) missingSince.delete(id);
-  for (const id of gone) {
-    const since = missingSince.get(id) ?? Date.now();
-    missingSince.set(id, since);
-    if (Date.now() - since < CONFIRM_MS) continue;
-    for (const session of sessionsOf(id)) {
+async function removeGone(): Promise<void> {
+  const first = await look();
+  if (!first.size) return;
+  await setTimeout(CONFIRM_MS);
+  for (const [id, sessions] of await look()) {
+    if (!first.has(id)) continue; // いま気づいたものは、次に開いたときに確かめる
+    for (const session of sessions) {
       if (!(await repo.removeSession(session.id))) continue;
       console.log('[desktop] Claude Desktop で消えたので、オフィスから外しました', JSON.stringify(session));
       publish({ type: 'session-removed', sessionId: session.id, title: session.title });
     }
-    delete seen[id];
-    missingSince.delete(id);
-  }
-
-  if (JSON.stringify(seen) !== before) {
-    await mkdir(path.dirname(FILE), { recursive: true });
-    await writeFile(FILE, JSON.stringify(seen));
   }
 }
 
-export function watchDesktopRemoved(): void {
-  const loop = async () => {
-    await check().catch((e) => console.error('[desktop] 消えたセッションを確かめられませんでした', e));
-    setTimeout(loop, CHECK_EVERY_MS);
-  };
-  void loop();
+let last: Promise<void> = Promise.resolve();
+
+/** 同期のあとに呼ぶ。opened=オフィスを開いたとき（いなくなったものを外す）。それ以外は、一覧に載っているものを覚えるだけ。重ならないように順に行う */
+export function checkDesktopRemoved(opened: boolean): void {
+  last = last
+    .then(async () => {
+      if (opened) await removeGone();
+      else await look();
+    })
+    .catch((e) => console.error('[desktop] 消えたセッションを確かめられませんでした', e));
 }

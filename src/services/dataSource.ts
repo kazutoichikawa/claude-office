@@ -51,8 +51,8 @@ export interface CompanyDataSource {
   linkSessionUrl(sessionId: string, url: string): Promise<Session>;
   /** セッションを削除する（このアプリの記録だけ。Claude Desktop 側は消えない） */
   deleteSession(sessionId: string): Promise<void>;
-  /** Claude Desktop の一覧と見比べて、いないセッションを足す。listRead は一覧を読めたか */
-  syncSessions(): Promise<{ added: Session[]; listRead: boolean }>;
+  /** Claude Desktop の一覧と見比べて、いないセッションを足す。listRead は一覧を読めたか。opened=オフィスを開いたとき（Desktop で消えたものも外す） */
+  syncSessions(opened: boolean): Promise<{ added: Session[]; listRead: boolean }>;
   /** このアプリから開いたセッションを、読んだことにする */
   markRead(sessionId: string): Promise<void>;
   /** 未配属のセッションを部署に入れる */
@@ -309,8 +309,12 @@ export class HttpDataSource implements CompanyDataSource {
     return rowId ? `${base}/${encodeURIComponent(rowId)}` : base;
   }
 
-  syncSessions() {
-    return this.request<{ added: Session[]; listRead: boolean }>('/sessions/sync', { method: 'POST' });
+  syncSessions(opened: boolean) {
+    return this.request<{ added: Session[]; listRead: boolean }>('/sessions/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ opened }),
+    });
   }
 
   markRead(sessionId: string) {
