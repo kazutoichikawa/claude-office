@@ -3,6 +3,17 @@ import { useApp, useWorld } from '@/app/AppContext';
 import { useSeatOrder } from '@/app/useOfficeScene';
 import { DepartmentCard } from '@/components/cards/DepartmentCard';
 
+const OPEN_KEY = 'claude-company.openDepartments';
+/** 開いている部署カードの ID（次に開いたときも同じにする。読めなければ全部閉じる） */
+function loadOpen(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * フロアの下に並ぶ部署カードの一覧と、最後の「部署を追加」。
  * カードの ⠿ をドラッグする（または ← → キー）と並び替え、フロアの部屋も同じ順に並ぶ
@@ -17,6 +28,16 @@ export function DepartmentCardList() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [mark, setMark] = useState<{ id: string; after: boolean } | null>(null);
   const saving = useRef(false);
+  const [openIds, setOpenIds] = useState(loadOpen);
+  const toggle = (id: string) => {
+    const next = openIds.includes(id) ? openIds.filter((x) => x !== id) : [...openIds, id];
+    setOpenIds(next);
+    try {
+      localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+    } catch {
+      /* 保存できなくても開閉はできる */
+    }
+  };
 
   const zones = useMemo(() => {
     if (!optimistic) return world.zones;
@@ -80,6 +101,8 @@ export function DepartmentCardList() {
             key={id}
             zone={z}
             agents={byZone[id] ?? []}
+            open={openIds.includes(id)}
+            onToggle={() => toggle(id)}
             dragging={draggingId === id}
             dropMark={mark?.id === id ? (mark.after ? 'after' : 'before') : null}
             onDragStart={(e) => {

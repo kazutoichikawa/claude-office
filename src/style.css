@@ -62,8 +62,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .sbar[hidden]{display:none}
 .toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(18,21,46,.92);color:#fff;font-size:12px;padding:6px 12px;border-radius:8px;opacity:0;transition:opacity .2s;white-space:nowrap}
 .toast.show{opacity:1}
-.zones{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
-.zadd{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;background:transparent;border:1px dashed var(--line);border-left:1px dashed var(--line);color:var(--sub);font:inherit;font-weight:600;cursor:pointer}
+.zones{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.zadd{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;background:transparent;border:1px dashed var(--line);border-left:1px dashed var(--line);color:var(--sub);font:inherit;font-weight:600;cursor:pointer}
 .zadd:hover{background:var(--panel);color:var(--ink);border-color:var(--acc)}
 .zadd:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .zaddicon{font-size:18px;line-height:1}
@@ -73,6 +73,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zcode{font-style:normal}
 .zname{overflow-wrap:anywhere;border:0;background:transparent;color:inherit;font:inherit;padding:0;text-align:left;cursor:pointer;border-radius:4px}
 .zname:hover{text-decoration:underline;text-underline-offset:3px}
+.zchev{display:inline-block;width:6px;height:6px;margin:0 3px 2px 8px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.zname[aria-expanded=true] .zchev{transform:rotate(45deg)}
+.zprodh.zagenth{margin-top:8px}
+@media(prefers-reduced-motion:reduce){.zchev{transition:none}}
 .padd:disabled{cursor:not-allowed;opacity:.55}
 .padd:disabled:hover{background:transparent;color:var(--sub);border-color:var(--line)}
 .zedit{border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:12px;line-height:1;padding:3px 5px;border-radius:5px}
@@ -82,7 +86,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zinput:disabled{opacity:.6}
 .zerr{flex-basis:100%;color:#ff9a8a;font-size:12px;font-weight:400}
 .zerr:empty{display:none}
-.zcount{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
 .zgrip{flex:none;align-self:center;border:0;background:transparent;color:var(--sub);cursor:grab;font:inherit;font-size:14px;line-height:1;padding:3px 4px;margin-left:-6px;border-radius:5px}
 .zgrip:hover{color:var(--ink);background:var(--panel2)}
 .zgrip:active{cursor:grabbing}
@@ -91,7 +94,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .zc.drop-after{box-shadow:4px 0 0 -1px var(--acc)}
 .zc[data-drop]{outline:3px solid #ffe14a;outline-offset:-1px}
 .zones.busy .zgrip{cursor:progress;opacity:.5}
-.zdel{flex:none;align-self:flex-start;border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:16px;line-height:1;padding:2px 6px;margin:-2px -6px 0 0;border-radius:6px}
+.zdel{flex:none;align-self:flex-start;border:0;background:transparent;color:var(--sub);cursor:pointer;font:inherit;font-size:16px;line-height:1;padding:2px 6px;margin:-2px -6px 0 auto;border-radius:6px}
 .zdel:hover{color:#ff9a8a;background:var(--panel2)}
 .zagents{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .zagent{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:12px;line-height:1;padding:5px 10px 5px 8px;border-radius:999px;cursor:pointer}

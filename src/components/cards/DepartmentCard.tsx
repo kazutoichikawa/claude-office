@@ -10,6 +10,9 @@ import { ProductCard } from '@/components/cards/ProductCard';
 export interface DepartmentCardProps {
   zone: ZoneLayout;
   agents: SeatedAgent[];
+  /** 詳細を開いている（閉じているあいだは部署名だけ） */
+  open: boolean;
+  onToggle: () => void;
   dragging: boolean;
   /** ドラッグ中にこのカードの前後どちらへ入れるかの印 */
   dropMark: 'before' | 'after' | null;
@@ -20,10 +23,10 @@ export interface DepartmentCardProps {
 }
 
 /**
- * 部署カード1枚。部署名を押すと部署の詳細、✎ で名前をその場で変更、右上の × で削除。
- * 下に依頼文・部署のプロダクト・Claude（セッション）の一覧と、それぞれの「＋ 追加」
+ * 部署カード1枚。ふだんは部署名だけで、押すと開く。開くと ✎ で名前をその場で変更、右上の × で削除。
+ * 下に部署の詳細・依頼文・部署のプロダクト・Claude（セッション）の一覧と、それぞれの「＋ 追加」
  */
-export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, onDragEnd, onMove }: DepartmentCardProps) {
+export function DepartmentCard({ zone, agents, open, onToggle, dragging, dropMark, onDragStart, onDragEnd, onMove }: DepartmentCardProps) {
   const { state, dispatch, actions } = useApp();
   const { dept } = zone;
   const zoneId = dept.id;
@@ -31,7 +34,7 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
   const request = state.requests[zoneId];
   const full = agents.length >= SEATS_PER_DEPARTMENT;
 
-  const open = (dialog: DialogState, returnTo: ReturnTarget) => dispatch({ type: 'dialog/open', dialog, returnTo });
+  const openDialog = (dialog: DialogState, returnTo: ReturnTarget) => dispatch({ type: 'dialog/open', dialog, returnTo });
 
   // ---------- 部署名のその場編集 ----------
   const [editing, setEditing] = useState(false);
@@ -126,11 +129,11 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
             type="button"
             className="zname"
             hidden={editing}
-            title="部署の詳細をみる"
-            aria-label={`${dept.name}の詳細をみる`}
-            onClick={() => open({ kind: 'departmentDetail', zoneId }, { zoneId })}
+            aria-expanded={open}
+            onClick={onToggle}
           >
             {dept.name}
+            <i className="zchev" aria-hidden="true" />
           </button>
           {editing ? (
             <>
@@ -174,7 +177,7 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
             ref={editRef}
             type="button"
             className="zedit"
-            hidden={editing}
+            hidden={editing || !open}
             title="部署名を変更"
             aria-label={`${dept.name}の名前を変更`}
             onClick={beginEdit}
@@ -182,93 +185,104 @@ export function DepartmentCard({ zone, agents, dragging, dropMark, onDragStart, 
             ✎
           </button>
         </b>
-        <span className="zcount">{`Claude ×${agents.length}`}</span>
         <button
           type="button"
           className="zdel"
+          hidden={!open}
           title="部署を削除"
           aria-haspopup="dialog"
           aria-label={`${dept.name}を削除`}
-          onClick={() => open({ kind: 'deleteDepartment', zoneId }, { zoneId })}
+          onClick={() => openDialog({ kind: 'deleteDepartment', zoneId }, { zoneId })}
         >
           ×
         </button>
       </div>
 
-      <div className="zr">{request !== undefined ? `依頼:「${request}」` : ''}</div>
+      {open ? (
+        <>
+          <button type="button" className="padd" aria-haspopup="dialog" onClick={() => openDialog({ kind: 'departmentDetail', zoneId }, { zoneId })}>
+            部署の詳細
+          </button>
 
-      <section className="zprod">
-        <h3 className="zprodh">
-          プロダクト<span className="pcount">{products.length}</span>
-        </h3>
-        <ul className="pitems" aria-label={`${dept.name}のプロダクト`}>
-          {products.length ? products.map((p) => <ProductCard key={p.id} product={p} />) : <li className="pempty">プロダクトはありません</li>}
-        </ul>
-        <button
-          type="button"
-          className="padd"
-          aria-haspopup="dialog"
-          data-zone-id={zoneId}
-          onClick={() => open({ kind: 'productForm', zoneId }, { zoneId })}
-        >
-          ＋ プロダクトを追加
-        </button>
-      </section>
+          <div className="zr">{request !== undefined ? `依頼:「${request}」` : ''}</div>
 
-      <ul className="zagents" aria-label={`${dept.name}の Claude`}>
-        {agents.map((a) => {
-          const session = state.sessions.find((s) => s.id === a.sessionId);
-          const agentState = agentStateOf(session);
-          const look = STATE_LOOK[agentState];
-          return (
-            <li key={a.id}>
-              <button
-                type="button"
-                className="zagent"
-                aria-haspopup="dialog"
-                title={look.label}
-                aria-label={`${a.name}（${look.label}）`}
-                data-state={agentState}
-                data-agent-id={a.id}
-                onClick={() => open({ kind: 'agentMenu', agentId: a.id }, { agentId: a.id })}
-              >
-                <i
-                  className="dot"
-                  style={{
-                    background: agentState === 'unlinked' ? 'transparent' : look.color,
-                    ...(agentState === 'unlinked' ? { boxShadow: `inset 0 0 0 1.5px ${look.color}` } : {}),
-                  }}
-                />
-                {a.name}
-                <span className="zstate">{look.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+          <section className="zprod">
+            <h3 className="zprodh">
+              プロダクト<span className="pcount">{products.length}</span>
+            </h3>
+            <ul className="pitems" aria-label={`${dept.name}のプロダクト`}>
+              {products.length ? products.map((p) => <ProductCard key={p.id} product={p} />) : <li className="pempty">プロダクトはありません</li>}
+            </ul>
+            <button
+              type="button"
+              className="padd"
+              aria-haspopup="dialog"
+              data-zone-id={zoneId}
+              onClick={() => openDialog({ kind: 'productForm', zoneId }, { zoneId })}
+            >
+              ＋ プロダクトを追加
+            </button>
+          </section>
 
-      <button
-        type="button"
-        className="padd"
-        aria-haspopup="dialog"
-        disabled={full}
-        data-zone-id={zoneId}
-        data-role="add-session"
-        onClick={() => open({ kind: 'addSession', zoneId }, { zoneId })}
-      >
-        {full ? `満席です（${SEATS_PER_DEPARTMENT}席）` : '＋ セッションを追加'}
-      </button>
+          <h3 className="zprodh zagenth">
+            Claude<span className="pcount">{agents.length}</span>
+          </h3>
+          <ul className="zagents" aria-label={`${dept.name}の Claude`}>
+            {agents.map((a) => {
+              const session = state.sessions.find((s) => s.id === a.sessionId);
+              const agentState = agentStateOf(session);
+              const look = STATE_LOOK[agentState];
+              return (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    className="zagent"
+                    aria-haspopup="dialog"
+                    title={look.label}
+                    aria-label={`${a.name}（${look.label}）`}
+                    data-state={agentState}
+                    data-agent-id={a.id}
+                    onClick={() => openDialog({ kind: 'agentMenu', agentId: a.id }, { agentId: a.id })}
+                  >
+                    <i
+                      className="dot"
+                      style={{
+                        background: agentState === 'unlinked' ? 'transparent' : look.color,
+                        ...(agentState === 'unlinked' ? { boxShadow: `inset 0 0 0 1.5px ${look.color}` } : {}),
+                      }}
+                    />
+                    {a.name}
+                    <span className="zstate">{look.label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
 
-      <button
-        type="button"
-        className="padd pflow"
-        data-role="flow"
-        aria-haspopup="dialog"
-        data-zone-id={zoneId}
-        onClick={() => open({ kind: 'flow', zoneId }, { zoneId })}
-      >
-        ⛓ フロー（セッションをつないでスキルを順に実行）
-      </button>
+          <button
+            type="button"
+            className="padd"
+            aria-haspopup="dialog"
+            disabled={full}
+            data-zone-id={zoneId}
+            data-role="add-session"
+            onClick={() => openDialog({ kind: 'addSession', zoneId }, { zoneId })}
+          >
+            {full ? `満席です（${SEATS_PER_DEPARTMENT}席）` : '＋ セッションを追加'}
+          </button>
+
+          <button
+            type="button"
+            className="padd pflow"
+            data-role="flow"
+            aria-haspopup="dialog"
+            data-zone-id={zoneId}
+            onClick={() => openDialog({ kind: 'flow', zoneId }, { zoneId })}
+          >
+            ⛓ フロー（セッションをつないでスキルを順に実行）
+          </button>
+        </>
+      ) : null}
     </div>
   );
 }

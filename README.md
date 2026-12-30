@@ -304,7 +304,8 @@ product_costs（費用）・product_sales（売上実績）
   - 費用合計・売上合計を押すと内訳。行は1行ずつ追加・編集・削除し、操作のたびに保存する。
   - DB に繋がらない（モック表示の）ときは保存できない。
 - 部屋の本棚を押すと、その部署の本棚（プロダクトの資料フォルダの一覧）が浮かんで開く。プロダクト名を押すと `obsidian://open?vault=Obsidian%20Vault&file=<資料フォルダ>` で Obsidian のそのフォルダを開く。プロダクトの詳細の「📂 資料を見る」でも同じ。
-- 部署カードの部署名を押すと部署の詳細として、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
+- 部署カードはふだん部署名だけを出し、部署名を押すと詳細が開く・閉じる（開いているカードはブラウザに覚える）。以下の操作は、カードを開いて行う。
+- 部署カードの「部署の詳細」を押すと、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
 - 部署メニューの「セッションを増やす」で、名前を付けて Claude を追加する（体の色はランダム）。Claude のメニュー → 「名前を変更」で名前を変えられる。
