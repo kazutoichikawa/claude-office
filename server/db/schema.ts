@@ -222,7 +222,7 @@ export const tasks = pgTable(
     title: text('title').notNull(),
     /** 種別：research=調査（チャット）/ work=作業（Cowork）/ build=実装（Code） */
     kind: text('kind').$type<TaskKind>().notNull().default('build'),
-    status: text('status').$type<TaskStatus>().notNull().default('backlog'),
+    status: text('status').$type<TaskStatus>().notNull().default('todo'),
     /** 期間（両端の日を含む）。日程なしなら両方 null */
     startDate: date('start_date', { mode: 'string' }),
     endDate: date('end_date', { mode: 'string' }),
@@ -234,8 +234,10 @@ export const tasks = pgTable(
     steps: text('steps').notNull().default(''),
     /** 担当の Claude */
     sessionId: text('session_id'),
-    /** 手順の具体化を頼んだ時刻。これよりあとの返答から手順を受け取る。バックログを出たら null */
+    /** 手順の具体化を頼んだ時刻。これよりあとの返答から手順を受け取る。できたか、TODO を出たら null */
     stepsAskedAt: timestamp('steps_asked_at', { withTimezone: true }),
+    /** 手順ができている（ボタンが「作業開始」になる） */
+    stepsReady: boolean('steps_ready').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

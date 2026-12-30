@@ -112,7 +112,7 @@ export function TaskBoard() {
     // 同じセッションのタスクがいくつもあれば、上の1つだけ
     if (jumps.some((j) => j.agentId === agentId)) continue;
     const start = taskAction(t, session);
-    jumps.push({ agentId, session, taskId: t.id, hint: `「${t.title}」はまだセッションが始まっていません${start ? `。「${start.label}」を押すと始まります` : ''}` });
+    jumps.push({ agentId, session, taskId: t.id, hint: `「${t.title}」はまだセッションが始まっていません${start?.run === 'start' ? `。「${start.label}」を押すと始まります` : ''}` });
   }
   useSessionSwitch(jumps, true);
   const picked = selected ? jumps.find((j) => j.agentId === selected)?.taskId : undefined;

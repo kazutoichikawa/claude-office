@@ -8,7 +8,7 @@ export type FlowInfo = DepartmentFlow & {
   webhooks: Record<string, string>;
   notify: boolean;
 };
-import type { TaskStart } from '@/domain/taskWork';
+import type { TaskJob, TaskStart } from '@/domain/taskWork';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
@@ -77,8 +77,8 @@ export interface CompanyDataSource {
   /** タスクに参照資料を1つ足す */
   addTaskFile(taskId: string, file: File): Promise<TaskFile>;
   deleteTaskFile(taskId: string, fileId: string): Promise<void>;
-  /** タスクを Claude に頼む（バックログなら手順の具体化、TODO なら作業）。担当がいなければセッションを発行する */
-  startTask(taskId: string): Promise<TaskStart>;
+  /** タスクを Claude に頼む（steps=手順の具体化 / work=作業）。担当がいなければセッションを発行する */
+  startTask(taskId: string, job: TaskJob): Promise<TaskStart>;
 }
 
 /** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く */
@@ -378,7 +378,7 @@ export class HttpDataSource implements CompanyDataSource {
     });
   }
   deleteTaskFile(taskId: string, fileId: string) { return this.remove(`/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(fileId)}`); }
-  startTask(taskId: string) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, {}); }
+  startTask(taskId: string, job: TaskJob) { return this.send<TaskStart>('POST', `/tasks/${encodeURIComponent(taskId)}/start`, { job }); }
 }
 
 export interface LoadedData {

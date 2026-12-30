@@ -6,7 +6,7 @@ import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { checkTaskFile } from '@/domain/taskFiles';
-import { crewOf, isUnsent, targetKind, taskAction, taskPrompt } from '@/domain/taskWork';
+import { crewOf, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
 import { agentIdOf } from '@/app/ids';
@@ -50,7 +50,7 @@ export interface Actions {
   /** 工場で Claude を持ち場（か出荷口）に落とした：受け持っているタスクのステータスを変える */
   moveOnFactory(agentId: string, status: TaskStatus): Promise<Result>;
   /** タスクのボタン（手順を作成・作業開始・作業確認）。patch があれば、先に保存する。始められたら、開いている編集画面は閉じる */
-  runTask(taskId: string, patch?: Partial<TaskInput>): Promise<Result>;
+  runTask(taskId: string, patch?: Partial<TaskInput>, action?: TaskAction | null): Promise<Result>;
   // フロー
   loadFlowEdges(zoneId: string): Promise<void>;
   getFlow(zoneId: string): Promise<FlowInfo>;
@@ -415,29 +415,30 @@ export function makeActions(
       }
     },
 
-    runTask: async (taskId, patch = {}) => {
+    runTask: async (taskId, patch = {}, chosen) => {
       const now = getState().tasks?.find((t) => t.id === taskId);
       if (!now) return { ok: false, error: 'タスクが見つかりません' };
       const task = { ...now, ...patch };
       const session = getState().sessions.find((s) => s.id === task.sessionId);
-      const action = taskAction(task, session);
-      const starts = action?.run === 'start';
+      const action = chosen ?? taskAction(task, session);
+      if (!action) return { ok: false, error: '完了したタスクです' };
+      const starts = action.run === 'start';
       const closeForm = () => {
         if (getState().dialog?.kind === 'taskForm') dispatch({ type: 'dialog/close' });
       };
       // すでにあるセッションには、リンクで文章を渡せない。指示をコピーして、貼り付けてもらう
       const paste = starts && !!session && !isUnsent(session);
       const kind = targetKind(task, session);
-      const copied = paste ? copyText(taskPrompt(task, task.status === 'backlog' ? 'steps' : 'work', { kind })) : null;
+      const copied = paste ? copyText(taskPrompt(task, action.job, { kind })) : null;
       try {
         if (Object.keys(patch).length) dispatch({ type: 'tasks/upsert', task: await source.updateTask(taskId, patch) });
         if (!starts) {
-          if (session) openSession(session);
+          if (!session || !openSession(session)) return { ok: false, error: 'まだ送信していないので、開けるセッションがありません。下書きを閉じていたら、タスクの編集画面の「下書きを開き直す」を押してください' };
           closeForm();
           return { ok: true };
         }
         if (copied && !(await copied)) return { ok: false, error: '指示をコピーできませんでした。もう一度押してください' };
-        const started = await source.startTask(taskId);
+        const started = await source.startTask(taskId, action.job);
         dispatch({ type: 'sessions/upsert', session: started.session });
         dispatch({ type: 'tasks/upsert', task: started.task });
         closeForm();

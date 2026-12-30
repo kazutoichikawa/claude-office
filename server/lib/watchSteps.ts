@@ -5,9 +5,9 @@ import { replyFromCache } from '@/domain/chatReply';
 import { stepsFromReply } from '@/domain/taskWork';
 
 /**
- * チャット・Cowork で頼んだ手順ができたら、タスクに保存して TODO に進める（Code はフックで受け取る。taskProgress.ts）。
+ * チャット・Cowork で頼んだ手順ができたら、タスクに保存する（Code はフックで受け取る。taskProgress.ts）。
  * フックが無いので、Claude Desktop の画面キャッシュに残った会話から読む。読むのは、手順を頼んだタスクの会話だけ。
- * Desktop が会話をキャッシュに残すとは限らない。残らなければ、手順を貼り付けて保存したときに進む（stepsPasted）
+ * Desktop が会話をキャッシュに残すとは限らない。残らなければ、手順を貼り付けて保存したときに、できたことにする（stepsPasted）
  */
 const CHECK_EVERY_MS = 5_000;
 

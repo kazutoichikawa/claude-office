@@ -63,7 +63,7 @@ test('未配属のセッションは、届いたら足され、部署に入れ�
 
 test('updateTask は、先に画面を変え、保存できなければ変えた項目だけを元に戻す', async () => {
   const task: Task = {
-  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], sessionId: 'a',
+  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], stepsState: 'ready', sessionId: 'a',
   };
   let fail = (_e: Error) => {};
   const { actions, get } = setup({
@@ -81,7 +81,7 @@ test('updateTask は、先に画面を変え、保存できなければ変えた
 
 test('runTask は、つながっているセッションなら指示をコピーして開き、いなければ発行された下書きを開く', async () => {
   const task: Task = {
-    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '1. 直す', files: [], sessionId: 'a',
+    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '1. 直す', files: [], stepsState: 'none', sessionId: 'a',
   };
   const opened: string[] = [];
   const copied: string[] = [];
@@ -92,18 +92,24 @@ test('runTask は、つながっているセッションなら指示をコピー
     getTasks: async () => [task],
     linkSessionUrl: async () => linked,
     markRead: async () => {},
-    startTask: async () => ({ task: { ...task, status: 'doing' }, session: linked, openUrl: 'claude://code/new?q=x' }),
+    startTask: async () => ({ task: { ...task, stepsState: 'asked' }, session: linked, openUrl: 'claude://code/new?q=x' }),
   });
   await actions.loadTasks();
   assert.deepEqual(await actions.runTask('t'), { ok: true }); // まだ送信していないセッション → 下書き
   assert.deepEqual([opened, copied], [['claude://code/new?q=x'], []]);
-  assert.equal(get().tasks?.[0].status, 'doing');
+  assert.equal(get().tasks?.[0].stepsState, 'asked');
 
-  await actions.loadTasks(); // TODO に戻す
+  // 送信していないあいだの「作業確認」は、頼み直さずに知らせるだけ
+  const waiting = setup({ getTasks: async () => [{ ...task, stepsState: 'asked' }], startTask: async () => assert.fail('頼み直している') });
+  await waiting.actions.loadTasks();
+  assert.equal((await waiting.actions.runTask('t')).ok, false);
+  assert.equal(opened.length, 1);
+
+  await actions.loadTasks(); // 頼む前に戻す
   await actions.runTask('t'); // 発行の結果で URL が付いた → コピーして開く
   assert.match(copied[0], /1\. 直す/);
   assert.equal(opened[1], 'claude://claude.ai/code/session_1');
-  await actions.runTask('t'); // 進行中 → 開くだけ
+  await actions.runTask('t'); // 作業確認 → 開くだけ
   assert.equal(copied.length, 1);
   assert.equal(opened.length, 3);
 });
@@ -111,8 +117,8 @@ test('runTask は、つながっているセッションなら指示をコピー
 test('moveOnFactory は、その Claude のいちばん進んでいるタスクのステータスを変える', async () => {
   const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: 'a', kind: 'build' } as const;
   const tasks: Task[] = [
-    { ...base, files: [], id: 't1', title: '下書き', status: 'todo' },
-    { ...base, files: [], id: 't2', title: '見積もり', status: 'review' },
+    { ...base, files: [], stepsState: 'ready', id: 't1', title: '下書き', status: 'todo' },
+    { ...base, files: [], stepsState: 'ready', id: 't2', title: '見積もり', status: 'review' },
   ];
   const sent: unknown[] = [];
   const { actions, get } = setup({ getTasks: async () => tasks, updateTask: async (id, patch) => { sent.push([id, patch]); return tasks[1]; } });
@@ -125,7 +131,7 @@ test('moveOnFactory は、その Claude のいちばん進んでいるタスク�
 
 test('createTask は、参照資料を続けて送り、送れなかったものだけを知らせてタスクは残す', async () => {
   const task: Task = {
-    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], sessionId: null,
+    id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], stepsState: 'ready', sessionId: null,
   };
   const { actions, get } = setup({
     getTasks: async () => [],

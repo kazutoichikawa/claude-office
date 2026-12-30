@@ -7,7 +7,7 @@ import { type FileRow, TaskFiles, taskFileUrl } from '@/components/tasks/TaskFil
 import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { checkTaskFile, TASK_FILES_MAX } from '@/domain/taskFiles';
-import { isUnsent, stepsPasted, taskAction } from '@/domain/taskWork';
+import { isUnsent, otherAction, type TaskAction, taskAction } from '@/domain/taskWork';
 import type { Task, TaskInput } from '@/domain/types';
 
 const TITLE_ID = 'tkdlg-title';
@@ -61,6 +61,9 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
   };
   const session = state.sessions.find((s) => s.id === task?.sessionId);
   const action = task && taskAction({ ...task, ...v }, session);
+  const other = task && otherAction({ ...task, ...v }, session);
+  /** いまの内容を保存してから、頼むか開く */
+  const run = (a: TaskAction) => task && void submit((input) => actions.runTask(task.id, input, a), () => {});
   /** セッションが始まったら、種類は変えられない */
   const kindFixed = !!session && !isUnsent(session);
 
@@ -121,13 +124,7 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (task)
-            return void submit(async (input) => {
-              const ready = stepsPasted(task, input, session);
-              const res = await actions.updateTask(task.id, ready ? { ...input, status: 'todo' } : input);
-              if (ready && res.ok) actions.toast(`「${input.title}」の手順ができたので、TODO にしました`);
-              return res;
-            });
+          if (task) return void submit((input) => actions.updateTask(task.id, input));
           void submit(
             (input) => actions.createTask({ ...input, sessionId: null }, picked.map((p) => p.file)),
             // 送れなかった資料があれば、できたタスクの編集画面で知らせる（選び直せる）
@@ -146,9 +143,14 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
       >
         {task && action ? (
           <div className="tkgo">
-            <button type="button" className="dbtn primary" disabled={busy} title="いまの内容を保存してから開きます" onClick={() => void submit((input) => actions.runTask(task.id, input), () => {})}>
+            <button type="button" className="dbtn primary" disabled={busy} title="いまの内容を保存してから開きます" onClick={() => run(action)}>
               {action.label}
             </button>
+            {other ? (
+              <button type="button" className="dbtn" disabled={busy} onClick={() => run(other)}>
+                {other.label}
+              </button>
+            ) : null}
             <span>{TASK_KIND_LOOK[v.kind].sessionLabel} {action.run === 'open' ? 'のセッションを開きます' : kindFixed ? 'のセッションに頼みます' : 'で始めます'}</span>
           </div>
         ) : null}
@@ -181,7 +183,7 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
         </fieldset>
         <label className="dfield">
           <span className="dfieldname">手順</span>
-          <textarea className="dinput" rows={6} maxLength={TASK_STEPS_MAX} placeholder={'1. …\n2. …\n（おおまかで大丈夫です。バックログのタスクは「手順を作成」で Claude が具体化します）'} value={v.steps} disabled={busy} onChange={(e) => set({ steps: e.target.value })} />
+          <textarea className="dinput" rows={6} maxLength={TASK_STEPS_MAX} placeholder={'1. …\n2. …\n（おおまかで大丈夫です。「手順を作成」で Claude が具体化します）'} value={v.steps} disabled={busy} onChange={(e) => set({ steps: e.target.value })} />
         </label>
         <label className="dfield">
           <span className="dfieldname">参照URL</span>

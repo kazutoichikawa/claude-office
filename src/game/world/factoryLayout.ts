@@ -10,7 +10,7 @@ export type JobKind = Exclude<TaskStatus, 'done'>;
 export interface Station extends Box {
   kind: JobKind;
 }
-const KINDS: JobKind[] = ['backlog', 'todo', 'doing', 'review'];
+const KINDS: JobKind[] = ['todo', 'doing', 'review'];
 
 /** 持ち場の大きさの下限と、奥の壁・手前のベルトコンベアの高さ */
 const W = 104;
@@ -26,12 +26,12 @@ const AUTO_RATIO = 0.45;
 const linesOf = (width: number, count: number) => Math.ceil(count / Math.max(1, Math.floor((width - 12) / CELL)));
 
 /**
- * タスクの工場の配置。持ち場を進む順に並べる（横に4つか、2つずつ2段。枠に大きく映るほう）。
+ * タスクの工場の配置。持ち場を進む順に並べる（横に3つか、縦に3つ。枠に大きく映るほう）。
  * crowd はいちばん混んでいる持ち場の人数。ratio と fixed は computeWorld と同じ
  */
 export function computeFactory(ratio: number, fixed: boolean, crowd = 0): WorldLayout {
-  const plan = [4, 2]
-    .map((cols) => ({ cols, rows: 4 / cols, width: M * 2 + cols * W, height: M * 2 + (4 / cols) * (H + Math.max(0, linesOf(W, crowd) - 2) * LINE) }))
+  const plan = [KINDS.length, 1]
+    .map((cols) => ({ cols, rows: KINDS.length / cols, width: M * 2 + cols * W, height: M * 2 + (KINDS.length / cols) * (H + Math.max(0, linesOf(W, crowd) - 2) * LINE) }))
     .reduce((a, b) => {
       const r = Math.max(ratio, fixed ? 0 : AUTO_RATIO);
       const scale = (p: { width: number; height: number }) => Math.min(1 / p.width, r / p.height);

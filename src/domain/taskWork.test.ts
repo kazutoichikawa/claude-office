@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findLinkToken } from '@/domain/sessionState';
-import { crewOf, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
+import { crewOf, otherAction, progressFromReply, stepsFromReply, stepsPasted, targetKind, taskAction, taskOnlyIds, taskPrompt, taskSessionTitle } from '@/domain/taskWork';
 import type { Session, Task } from '@/domain/types';
 
 const task = (over: Partial<Task> = {}): Task => ({
-  id: 't', title: '見積もり', kind: 'build', status: 'backlog', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], ...over,
+  id: 't', title: '見積もり', kind: 'build', status: 'todo', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], stepsState: 'ready', ...over,
 });
 const session = (id: string, departmentId: string | null): Session => ({ id, title: id, color: '#fff', departmentId, status: 'idle' });
 
@@ -17,13 +17,15 @@ test('taskPrompt は、入れた項目だけを書き、目印で結びつけら
   assert.equal(findLinkToken(taskPrompt(task(), 'work', { kind: 'code' })), null);
 });
 
-test('progressFromReply は、バックログでは手順を、進行中では終わったしるしを見る', () => {
-  assert.deepEqual(progressFromReply('backlog', '例：<手順>…</手順>\n決まりました\n<手順>\n1. 開く\n2. 直す\n</手順>\n以上'), { steps: '1. 開く\n2. 直す', status: 'todo' });
-  assert.equal(progressFromReply('backlog', 'どの会社の見積もりですか？'), null);
-  assert.equal(progressFromReply('backlog', '<手順>\n</手順>'), null);
-  assert.deepEqual(progressFromReply('doing', '終わりました。\n[作業完了]\n'), { status: 'review' });
-  assert.equal(progressFromReply('doing', '最後に [作業完了] と書きます。質問です'), null);
-  assert.equal(progressFromReply('todo', '<手順>1</手順>[作業完了]'), null);
+test('progressFromReply は、手順を待つあいだは手順を、進行中では終わったしるしを見る', () => {
+  const asked = { status: 'todo', stepsState: 'asked' } as const;
+  const doing = { status: 'doing', stepsState: 'ready' } as const;
+  assert.deepEqual(progressFromReply(asked, '例：<手順>…</手順>\n決まりました\n<手順>\n1. 開く\n2. 直す\n</手順>\n以上'), { steps: '1. 開く\n2. 直す' });
+  assert.equal(progressFromReply(asked, 'どの会社の見積もりですか？'), null);
+  assert.equal(progressFromReply(asked, '<手順>\n</手順>'), null);
+  assert.deepEqual(progressFromReply(doing, '終わりました。\n[作業完了]\n'), { status: 'review' });
+  assert.equal(progressFromReply(doing, '最後に [作業完了] と書きます。質問です'), null);
+  assert.equal(progressFromReply({ status: 'todo', stepsState: 'ready' }, '<手順>1</手順>[作業完了]'), null);
 });
 
 test('crewOf は、いちばん進んでいる未完了のタスクで持ち場を決める', () => {
@@ -44,14 +46,30 @@ test('taskSessionTitle は、名前の長さに収める', () => {
   assert.equal([...taskSessionTitle('あ'.repeat(50))].length, 20);
 });
 
-test('taskAction は、ステータスごとにボタンを変える', () => {
+test('taskAction は、手順を頼むまでは「手順を作成」、頼んだあとは開くだけの「作業確認」', () => {
   const linked: Session = { ...session('a', null), url: 'https://claude.ai/code/session_1', claudeCodeConnected: true };
-  assert.deepEqual(taskAction(task(), undefined), { label: '手順を作成', run: 'start' });
-  assert.deepEqual(taskAction(task(), { ...linked, status: 'processing' }), { label: '手順を作成中…', run: 'open' });
-  assert.deepEqual(taskAction(task({ status: 'todo' }), linked), { label: '作業開始', run: 'start' });
-  for (const status of ['doing', 'review'] as const) assert.deepEqual(taskAction(task({ status }), linked), { label: '作業確認', run: 'open' });
-  assert.deepEqual(taskAction(task({ status: 'doing' }), session('a', null)), { label: '作業確認', run: 'start' }); // まだ送信していない下書きを開き直す
-  assert.equal(taskAction(task({ status: 'done' }), linked), null);
+  const unsent = session('a', null);
+  const label = (t: Partial<Task>, s?: Session) => { const a = taskAction(task(t), s); return a && `${a.label}:${a.run}`; };
+  assert.equal(label({ stepsState: 'none' }), '手順を作成:start');
+  assert.equal(label({ stepsState: 'none' }, linked), '手順を作成:start');
+  for (const s of [linked, unsent]) {
+    for (const stepsState of ['asked', 'ready'] as const) assert.equal(label({ stepsState }, s), '作業確認:open');
+    for (const status of ['doing', 'review'] as const) assert.equal(label({ status }, s), '作業確認:open');
+  }
+  assert.equal(label({ stepsState: 'asked' }), '手順を作成:start'); // 担当が消えた
+  assert.equal(label({ status: 'doing' }), '作業開始:start');
+  assert.equal(label({ status: 'done' }, linked), null);
+});
+
+test('otherAction は、送信していなければ下書きを開き直し、TODO なら作業を頼む', () => {
+  const linked: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
+  const pick = (t: Partial<Task>, s?: Session) => { const a = otherAction(task(t), s); return a && `${a.label}:${a.job}`; };
+  assert.equal(pick({ stepsState: 'none' }), '作業開始:work');
+  assert.equal(pick({ stepsState: 'asked' }, session('a', null)), '下書きを開き直す:steps');
+  assert.equal(pick({ status: 'doing' }, session('a', null)), '下書きを開き直す:work');
+  assert.equal(pick({ stepsState: 'ready' }, linked), '作業開始:work');
+  assert.equal(pick({ status: 'doing' }, linked), null);
+  assert.equal(pick({ status: 'done' }, session('a', null)), null);
 });
 
 test('種別でセッションの種類が決まり、始まっているセッションはその種類のまま', () => {
@@ -83,15 +101,16 @@ test('stepsFromReply は、最後のコードブロックが番号付きの手�
   assert.equal(stepsFromReply('```bash\nnpm test\n```'), null);
 });
 
-test('stepsPasted は、チャット・Cowork で頼んだ手順を、バックログのまま書き換えたとき', () => {
+test('stepsPasted は、チャット・Cowork で頼んだ手順を待つあいだに、手順を書き換えたとき', () => {
   const chat: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
-  const before = task({ kind: 'research', steps: 'おおまか' });
-  const after = { status: 'backlog' as const, steps: '1. 調べる' };
+  const before = task({ kind: 'research', steps: 'おおまか', stepsState: 'asked' });
+  const after = { steps: '1. 調べる' };
   assert.equal(stepsPasted(before, after, chat), true);
-  assert.equal(stepsPasted(before, { ...after, steps: 'おおまか' }, chat), false);
-  assert.equal(stepsPasted(before, { ...after, steps: ' ' }, chat), false);
+  assert.equal(stepsPasted(before, { steps: 'おおまか' }, chat), false);
+  assert.equal(stepsPasted(before, { steps: ' ' }, chat), false);
+  assert.equal(stepsPasted(before, { title: '別名' }, chat), false);
   assert.equal(stepsPasted(before, { ...after, status: 'doing' }, chat), false);
-  assert.equal(stepsPasted(before, after, undefined), false); // まだ頼んでいない
+  assert.equal(stepsPasted({ ...before, stepsState: 'none' }, after, chat), false); // まだ頼んでいない
   assert.equal(stepsPasted(before, after, { ...session('a', null), kind: 'chat' }), false); // まだ送信していない
-  assert.equal(stepsPasted(task(), after, { ...chat, url: 'https://claude.ai/code/session_1' }), false);
+  assert.equal(stepsPasted({ ...before, kind: 'build' }, after, { ...chat, url: 'https://claude.ai/code/session_1' }), false);
 });

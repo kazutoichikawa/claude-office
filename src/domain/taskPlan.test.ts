@@ -26,7 +26,7 @@ test('resized は、反対の端を越えない', () => {
 test('validateTaskInput は、作成では既定値を補い、編集では送られた項目だけを返す', () => {
   assert.deepEqual(validateTaskInput({ title: ' 見積もり ', kind: 'research' }, false), {
     ok: true,
-    value: { title: '見積もり', kind: 'research', status: 'backlog', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: null },
+    value: { title: '見積もり', kind: 'research', status: 'todo', startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', sessionId: null },
   });
   assert.deepEqual(validateTaskInput({ status: 'review' }, true), { ok: true, value: { status: 'review' } });
   assert.deepEqual(validateTaskInput({ sessionId: null }, true), { ok: true, value: { sessionId: null } });
@@ -38,6 +38,7 @@ test('validateTaskInput は、正しくない入力を断る', () => {
     { title: ' ' },
     { title: 'x'.repeat(81) },
     { status: 'waiting' },
+    { status: 'backlog' },
     { kind: 'chat' },
     { startDate: '2026-12-30' },
     { startDate: '2026-02-30', endDate: '2026-03-01' },
