@@ -162,6 +162,10 @@ export interface TicketInfo {
   level: TicketLevel;
   /** 親のチケット（サブタスクなら親のタスク、タスクならエピック）。無ければ null */
   parent: TicketParent | null;
+  /** Jira の担当者の名前。いなければ null */
+  assignee: string | null;
+  /** 自分の担当ではない（一覧で見るだけで、このアプリからは変えない） */
+  other?: true;
   /** エピックなら付く。まだ数えられていなければ無い */
   epic?: EpicProgress;
 }

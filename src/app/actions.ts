@@ -703,8 +703,8 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
       toast(task.status === 'todo' ? `「${task.title}」の手順ができました` : `「${task.title}」の作業が終わりました。確認してください`);
     },
     /** Jira のチケットを取得した */
-    ticketsFetched({ tickets, sync }: TicketList): void {
-      dispatch({ type: 'tickets/set', tickets, sync });
+    ticketsFetched({ tickets, others, sync }: TicketList): void {
+      dispatch({ type: 'tickets/set', tickets, others, sync });
     },
     /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
     flowRun(run: FlowRun): void {

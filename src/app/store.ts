@@ -62,6 +62,8 @@ export interface AppState {
   products: Product[];
   /** タスクと、Jira のチケット（ticket が付いたもの）。null はまだ読めていない */
   tasks: Task[] | null;
+  /** 自分の担当ではない Jira のチケット。一覧で見るだけで、工場や担当には使わない */
+  otherTickets: Task[];
   /** 「タスク」の絞り込みで隠している、Jira のステータスの名前。一覧と工場の両方に効く */
   hiddenStatuses: string[];
   /** チケットの取得の様子。null はまだ読めていない */
@@ -138,6 +140,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     sessions: data.sessions,
     products: data.products,
     tasks: null,
+    otherTickets: [],
     hiddenStatuses: [],
     ticketSync: null,
     flowEdges: {},
@@ -251,7 +254,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'tasks/set':
       return { ...state, tasks: action.tasks };
     case 'tickets/set':
-      return { ...state, ticketSync: action.sync, tasks: state.tasks && [...state.tasks.filter((t) => !t.ticket), ...action.tickets] };
+      return { ...state, ticketSync: action.sync, otherTickets: action.others, tasks: state.tasks && [...state.tasks.filter((t) => !t.ticket), ...action.tickets] };
     case 'tasks/hide-statuses':
       return { ...state, hiddenStatuses: action.names };
     case 'tasks/upsert':
