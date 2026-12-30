@@ -270,6 +270,11 @@ export async function setSessionStatus(id: string, status: SessionStatus, claude
   return row ? toSession(row) : null;
 }
 
+/** セッションの記録を外す（Claude Desktop で消えたとき。削除済みとしては覚えない） */
+export async function removeSession(id: string): Promise<boolean> {
+  return (await db.delete(sessions).where(eq(sessions.id, id)).returning({ id: sessions.id })).length > 0;
+}
+
 export async function deleteSession(id: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     const rows = await tx.delete(sessions).where(eq(sessions.id, id)).returning();

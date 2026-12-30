@@ -365,9 +365,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     sessionUpdated(session: Session): void {
       if (getState().sessions.some((s) => s.id === session.id)) dispatch({ type: 'sessions/upsert', session });
     },
-    /** 部署の Claude に連携されて、未紐づけから外れた */
-    sessionRemoved(sessionId: string): void {
+    /** 部署の Claude に連携されて未紐づけから外れた、または Claude Desktop で消えた（title がある） */
+    sessionRemoved(sessionId: string, title?: string): void {
       dispatch({ type: 'sessions/remove', id: sessionId });
+      if (title) toast(`「${title}」は Claude Desktop で消えたので、オフィスから外しました`);
     },
     /** まだ読んでいない返答が変わった */
     unread(unread: UnreadMap): void {

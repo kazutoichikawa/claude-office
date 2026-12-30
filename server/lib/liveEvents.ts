@@ -12,8 +12,8 @@ export type LiveEvent =
   | { type: 'session-added'; session: Session }
   /** セッションの名前などが変わった */
   | { type: 'session-updated'; session: Session }
-  /** 未紐づけのセッションが、部署の Claude に連携されて外れた */
-  | { type: 'session-removed'; sessionId: string }
+  /** セッションが外れた。未紐づけのものが部署の Claude に連携されたか、Claude Desktop で消えた（title がある） */
+  | { type: 'session-removed'; sessionId: string; title?: string }
   /** まだ読んでいない返答が変わった（全部を送る） */
   | { type: 'unread'; unread: UnreadMap }
   /** フローの工程の実行が始まった・終わった */

@@ -55,3 +55,9 @@ export async function listCodeUpdates(): Promise<DesktopUpdate[]> {
     readAt: at(j.lastFocusedAt, j.latestUserFrameAt),
   }));
 }
+
+/** この Mac にある Code のセッションの記録すべての ID（アーカイブ済みなども含む） */
+export async function listCodeRecordIds(): Promise<string[]> {
+  const entries = await readdir(ROOT, { recursive: true, withFileTypes: true }).catch(() => []);
+  return entries.flatMap((e) => (e.isFile() ? (/^(local_.+)\.json$/.exec(e.name)?.[1] ?? []) : []));
+}

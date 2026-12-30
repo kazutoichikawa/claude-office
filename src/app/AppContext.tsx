@@ -50,7 +50,10 @@ export function AppProvider(props: {
     events.addEventListener('session-linked', (ev) => h.sessionLinked(parse<{ session: Session }>(ev).session));
     events.addEventListener('session-added', (ev) => h.sessionAdded(parse<{ session: Session }>(ev).session));
     events.addEventListener('session-updated', (ev) => h.sessionUpdated(parse<{ session: Session }>(ev).session));
-    events.addEventListener('session-removed', (ev) => h.sessionRemoved(parse<{ sessionId: string }>(ev).sessionId));
+    events.addEventListener('session-removed', (ev) => {
+      const { sessionId, title } = parse<{ sessionId: string; title?: string }>(ev);
+      h.sessionRemoved(sessionId, title);
+    });
     events.addEventListener('session-status', (ev) => h.sessionStatus(parse(ev)));
     events.addEventListener('unread', (ev) => h.unread(parse<{ unread: UnreadMap }>(ev).unread));
     events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
