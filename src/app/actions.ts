@@ -1,11 +1,12 @@
-import type { CompanyDataSource, FlowInfo } from '@/services/dataSource';
+import type { CompanyDataSource, FlowInfo, TicketConnectionState } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { DepartmentFlow, FlowRun } from '@/domain/flow';
+import type { TicketConnectionInput, TicketList, TicketMove, TicketProbe } from '@/domain/ticket';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
-import { crewOf, isUnsent, targetKind, taskAction, taskPrompt } from '@/domain/taskWork';
+import { crewOf, isUnsent, targetKind, taskAction, taskPrompt, type TaskStart } from '@/domain/taskWork';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Action, AppState } from '@/app/store';
 import { agentIdOf } from '@/app/ids';
@@ -46,6 +47,15 @@ export interface Actions {
   moveOnFactory(agentId: string, status: TaskStatus): Promise<Result>;
   /** タスクのボタン（手順を作成・作業開始・作業確認）。patch があれば、先に保存する。始められたら、開いている編集画面は閉じる */
   runTask(taskId: string, patch?: Partial<TaskInput>): Promise<Result>;
+  // Jira のチケット（tasks の中の、ticket が付いたもの。updateTask・deleteTask・runTask はチケットにも使える）
+  /** いますぐ取得する */
+  syncTickets(): Promise<Result>;
+  getTicketMoves(ticketId: string): Promise<TicketMove[]>;
+  moveTicket(ticketId: string, move: TicketMove): Promise<Result>;
+  moveTaskToTicket(taskId: string): Promise<Result>;
+  getTicketConnection(): Promise<TicketConnectionState>;
+  testTicketConnection(input: TicketConnectionInput): Promise<{ ok: true; probe: TicketProbe } | { ok: false; error: string }>;
+  saveTicketConnection(input: TicketConnectionInput & { issueTypeId: string }): Promise<Result>;
   // フロー
   loadFlowEdges(zoneId: string): Promise<void>;
   getFlow(zoneId: string): Promise<FlowInfo>;
@@ -66,6 +76,16 @@ const failure = (e: unknown, fallbackMsg: string) => ({ ok: false as const, erro
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** あとから決まる文字をコピーする（取得を待つあいだに、ブラウザに断られないように） */
+async function copyLater(text: Promise<string>): Promise<boolean> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })]);
     return true;
   } catch {
     return false;
@@ -109,6 +129,58 @@ export function makeActions(
       dispatch({ type: 'flowEdges/set', zoneId, edges: (await source.getFlow(zoneId)).edges });
     } catch {
       // 矢印が出ないだけなので無視する
+    }
+  };
+
+  const closeForm = () => {
+    if (getState().dialog?.kind === 'taskForm') dispatch({ type: 'dialog/close' });
+  };
+  /** 頼んだタスクのセッションを Claude Desktop で開く。paste=指示はコピーしてあり、すでにあるセッションに貼り付けてもらう */
+  const openStarted = (started: TaskStart, paste: boolean, kind: NewSessionKind) => {
+    dispatch({ type: 'sessions/upsert', session: started.session });
+    dispatch({ type: 'tasks/upsert', task: started.task });
+    closeForm();
+    if (paste) openSession(started.session);
+    else openUrl(started.openUrl);
+    // チャット・Cowork は、スキルの知らせで紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
+    if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
+    toast(paste ? '指示をコピーしました。開いたセッションに貼り付けて（⌘V）送信してください' : '指示を入れて開きます。Claude Desktop で送信すると始まります');
+  };
+
+  // ---------- Jira のチケット ----------
+  /** 変えたあとのチケット。null は、完了などで対象から外れた */
+  const takeTicket = (id: string, ticket: Task | null) => dispatch(ticket ? { type: 'tasks/upsert', task: ticket } : { type: 'tasks/remove', id });
+
+  /** チケットのボタン（作業開始・作業確認） */
+  const runTicket = async (now: Task, patch: Partial<TaskInput>): Promise<Result> => {
+    const task = { ...now, ...patch };
+    const session = getState().sessions.find((s) => s.id === task.sessionId);
+    const starts = taskAction(task, session)?.run === 'start';
+    const saved: Promise<Result> = Object.keys(patch).length ? self.updateTask(now.id, patch) : Promise.resolve({ ok: true });
+    if (!starts) {
+      const res = await saved;
+      if (!res.ok) return res;
+      if (session) openSession(session);
+      closeForm();
+      return { ok: true };
+    }
+    const paste = !!session && !isUnsent(session);
+    const kind = targetKind(task, session);
+    // 説明文はサーバーが Jira から取ってくるので、待つ前にコピーを始めておく
+    const copied = paste ? copyLater(saved.then(() => source.getTicketPrompt(now.id)).then((r) => r.prompt)) : null;
+    const res = await saved;
+    if (!res.ok) return res;
+    if (copied && !(await copied)) return { ok: false, error: '指示をコピーできませんでした。もう一度押してください' };
+    try {
+      const started = await source.startTicket(now.id);
+      openStarted(started, paste, kind);
+      if (!started.moved) {
+        if (!getState().dialog && (paste || kind === 'code')) dispatch({ type: 'dialog/open', dialog: { kind: 'moveTicket', taskId: now.id } });
+        toast('始めましたが、Jira は進行中にできませんでした。ステータスを選んでください');
+      }
+      return { ok: true };
+    } catch (e) {
+      return failure(e, 'チケットを始められませんでした');
     }
   };
 
@@ -325,7 +397,10 @@ export function makeActions(
     // ---------- タスク ----------
     loadTasks: async () => {
       try {
-        dispatch({ type: 'tasks/set', tasks: await source.getTasks() });
+        const [tasks, tickets] = await Promise.all([source.getTasks(), source.getTickets().catch(() => null)]);
+        // チケットを読めなければ、前のものを残す
+        dispatch({ type: 'tasks/set', tasks: [...tasks, ...(tickets ? [] : (getState().tasks ?? []).filter((t) => t.ticket))] });
+        if (tickets) dispatch({ type: 'tickets/set', ...tickets });
         return { ok: true };
       } catch (e) {
         return failure(e, 'タスクを読み込めませんでした');
@@ -345,7 +420,10 @@ export function makeActions(
       if (!before) return { ok: false, error: 'タスクが見つかりません' };
       dispatch({ type: 'tasks/upsert', task: { ...before, ...patch } });
       try {
-        await source.updateTask(taskId, patch);
+        if (before.ticket) {
+          const { title, kind, startDate, endDate } = patch;
+          takeTicket(taskId, (await source.updateTicket(taskId, { title, kind, startDate, endDate })).ticket);
+        } else await source.updateTask(taskId, patch);
         return { ok: true };
       } catch (e) {
         const now = find();
@@ -362,17 +440,23 @@ export function makeActions(
       const session = sessionOfAgent(agentId);
       const task = session && crewOf(getState().tasks).get(session.id);
       if (!task) return { ok: false, error: 'この Claude のタスクが見つかりません' };
+      if (task.ticket) {
+        // Jira のステータスはスペースごとに違うので、選んでもらう
+        dispatch({ type: 'dialog/open', dialog: { kind: 'moveTicket', taskId: task.id } });
+        return { ok: false, error: 'Jira のステータスを選んでください' };
+      }
       const res = await self.updateTask(task.id, { status });
       if (res.ok) toast(status === 'done' ? `「${task.title}」が完了しました` : `「${task.title}」を${TASK_STATUS_LOOK[status].label}にしました`);
       return res;
     },
 
     deleteTask: async (taskId) => {
-      const title = getState().tasks?.find((t) => t.id === taskId)?.title ?? '';
+      const task = getState().tasks?.find((t) => t.id === taskId);
+      const title = task?.title ?? '';
       try {
-        await source.deleteTask(taskId);
+        await (task?.ticket ? source.deleteTicket(taskId) : source.deleteTask(taskId));
         dispatch({ type: 'tasks/remove', id: taskId });
-        toast(`タスク「${title}」を削除しました`);
+        toast(task?.ticket ? `${task.ticket.key} を Jira から削除しました` : `タスク「${title}」を削除しました`);
         return { ok: true };
       } catch (e) {
         return failure(e, 'タスクを削除できませんでした');
@@ -384,11 +468,9 @@ export function makeActions(
       if (!now) return { ok: false, error: 'タスクが見つかりません' };
       const task = { ...now, ...patch };
       const session = getState().sessions.find((s) => s.id === task.sessionId);
+      if (now.ticket) return runTicket(now, patch);
       const action = taskAction(task, session);
       const starts = action?.run === 'start';
-      const closeForm = () => {
-        if (getState().dialog?.kind === 'taskForm') dispatch({ type: 'dialog/close' });
-      };
       // すでにあるセッションには、リンクで文章を渡せない。指示をコピーして、貼り付けてもらう
       const paste = starts && !!session && !isUnsent(session);
       const kind = targetKind(task, session);
@@ -401,18 +483,61 @@ export function makeActions(
           return { ok: true };
         }
         if (copied && !(await copied)) return { ok: false, error: '指示をコピーできませんでした。もう一度押してください' };
-        const started = await source.startTask(taskId);
-        dispatch({ type: 'sessions/upsert', session: started.session });
-        dispatch({ type: 'tasks/upsert', task: started.task });
-        closeForm();
-        if (paste) openSession(started.session);
-        else openUrl(started.openUrl);
-        // チャット・Cowork は、スキルの知らせで紐づくのを待つ画面を出す（だめなら、そこで URL を貼ってもらう）
-        if (!paste && kind !== 'code') dispatch({ type: 'dialog/open', dialog: { kind: 'newChatUrl', agentId: agentIdOf(started.session.id), sessionKind: kind, openUrl: started.openUrl } });
-        toast(paste ? '指示をコピーしました。開いたセッションに貼り付けて（⌘V）送信してください' : '指示を入れて開きます。Claude Desktop で送信すると始まります');
+        openStarted(await source.startTask(taskId), paste, kind);
         return { ok: true };
       } catch (e) {
         return failure(e, 'タスクを始められませんでした');
+      }
+    },
+
+    // ---------- Jira のチケット ----------
+    syncTickets: async () => {
+      try {
+        const list = await source.getTickets(true);
+        dispatch({ type: 'tickets/set', ...list });
+        return list.sync.error ? { ok: false, error: list.sync.error } : { ok: true };
+      } catch (e) {
+        return failure(e, 'チケットを取得できませんでした');
+      }
+    },
+    getTicketMoves: (ticketId) => source.getTicketMoves(ticketId),
+    moveTicket: async (ticketId, move) => {
+      const key = getState().tasks?.find((t) => t.id === ticketId)?.ticket?.key ?? '';
+      try {
+        takeTicket(ticketId, (await source.moveTicket(ticketId, move.id)).ticket);
+        toast(move.to === 'done' ? `${key} が完了しました` : `${key} を「${move.toName}」にしました`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'ステータスを変えられませんでした');
+      }
+    },
+    moveTaskToTicket: async (taskId) => {
+      try {
+        const { ticket, key, dated } = await source.moveTaskToTicket(taskId);
+        dispatch({ type: 'tasks/remove', id: taskId });
+        if (ticket) dispatch({ type: 'tasks/upsert', task: ticket });
+        toast(dated ? `Jira に ${key} を作って移しました` : `Jira に ${key} を作って移しました（日付は説明文に入れました）`);
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'Jira に移せませんでした');
+      }
+    },
+    getTicketConnection: () => source.getTicketConnection(),
+    testTicketConnection: async (input) => {
+      try {
+        return { ok: true, probe: await source.testTicketConnection(input) };
+      } catch (e) {
+        return failure(e, '接続を確かめられませんでした');
+      }
+    },
+    saveTicketConnection: async (input) => {
+      try {
+        await source.saveTicketConnection(input);
+        await self.loadTasks();
+        toast('Jira との連携を保存しました');
+        return { ok: true };
+      } catch (e) {
+        return failure(e, '設定を保存できませんでした');
       }
     },
 
@@ -491,6 +616,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     taskUpdated(task: Task): void {
       dispatch({ type: 'tasks/upsert', task });
       toast(task.status === 'todo' ? `「${task.title}」の手順ができました` : `「${task.title}」の作業が終わりました。確認してください`);
+    },
+    /** Jira のチケットを取得した */
+    ticketsFetched({ tickets, sync }: TicketList): void {
+      dispatch({ type: 'tickets/set', tickets, sync });
     },
     /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
     flowRun(run: FlowRun): void {

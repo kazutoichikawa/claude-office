@@ -107,6 +107,33 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 - 受け持ったタスクがすべて完了した未配属の Claude は、「オフィス」のタブのフロアと一覧からもいなくなる（セッションは消さない。完了をやめると戻る）。部署の Claude は部署に残る。
 - タスクを消してもセッションは残る。ただし、発行してまだ送信していないセッションは一緒に消す。担当の Claude を消しても、タスクは担当なしで残る。
 
+## Jira のチケット（「タスク」タブに混ぜて出す）
+
+設定したスペース（旧プロジェクト）で、**自分が担当の、完了していないチケット**を、タスクと同じタイムラインに出す。Jira Cloud だけ。
+
+### 設定
+
+1. https://id.atlassian.com/manage-profile/security/api-tokens で「スコープ付き」の API トークンを作る（`read:jira-work`・`write:jira-work`・`read:jira-user`）。期限は最長1年。
+2. `.env` に `JIRA_API_TOKEN=` として書く（毎回読むので、サーバーの再起動は要らない）。DB・画面・ログには出さない。
+3. 「タスク」タブの右上の ⚙ で、サイトの URL・スペースのキー・メールアドレスを入れて「接続を確認」→「保存する」。サイトの ID・自分の識別子・開始日の項目は Jira から調べる。
+
+### 取得と紐付け
+
+- 起動したときと15分ごと、このアプリから Jira を変えたあと、「今すぐ更新」を押したときに取得する（`server/lib/ticketSync.ts`）。
+- 件名・期限・ステータスなどは DB に持たず、サーバーのメモリにだけ置く。DB に残すのは紐付け（`ticket_links`：チケットの ID とキー・種別・担当の Claude）だけ。サーバーの起動後、まだ取得できていないチケットはキーだけを出す。
+- 完了した・Jira で消えた・担当が変わった・別のスペースに移ったチケットは、紐付けを消す。未配属の担当の Claude もアプリから外す（自動では足し直さない。Claude Desktop の会話は残る）。部署に入れた Claude は残す。
+- 紐付けを消すのは、検索が最後まで終わり、アカウントが設定どおりで、そのチケットを1件ずつ確かめたあとだけ。通信やログインの失敗では消さず、わけを ⚙ の横に出す。
+- 書き込んだ直後の検索には古い結果が出るので、変えたチケットの ID を `reconcileIssues` に入れて取り直す。
+
+### できること
+
+- 件名・期限（スペースに項目があれば開始日も）を変える。バーを運んでもよい。期限だけのチケットは1日のバー、期限の無いチケットは日程なしになる。
+- 丸を押すと、いま選べる Jira のステータスが出る（解決状況などの入力が要るものは、Jira で変える）。工場で Claude を動かしたときも、ここで選ぶ。Jira の「進行中」に分類されるステータスは、名前がレビュー中でも、工場では進行中に置く。
+- 「作業開始」で、説明文を Jira から取って指示に入れ、種別に合うセッションを1つ発行して紐づけ、Jira を進行中にする。行き先が1つに決まらないときは、画面で選ぶ。そのあとのステータスは自動では動かさない。「手順を作成」は無い（手順の保存先が無いため）。
+- 削除は、確認のうえ Jira からも消す（元に戻せない）。サブタスクのあるチケットは消せない。
+- タスクの編集画面の「Jira に移す…」で、タスクを自分が担当のチケットにする。手順・参照URL・会議・目安時間・期間は説明文に入る。作成できたらタスクを消し、種別と担当の Claude を紐付けに引き継ぐ。
+- チケットの API は、この Mac からだけ使える（`localOnly`）。
+
 ## 未配属（Claude Desktop からの自動の同期）
 
 このアプリにいないセッションは、オフィスを開いたときに自動で足され、部屋の外の通路と、部屋のあいだのすきまを歩き回る（部屋には入らない。`src/domain/hallWalk.ts`）。
@@ -162,6 +189,12 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | メソッド | パス | 内容 |
 | --- | --- | --- |
 | GET | `/api/health` | DB 接続確認 |
+| GET / POST | `/api/tickets`・`/api/tickets/sync` | 取得済みの Jira のチケットと取得の様子 / いますぐ取得する |
+| PATCH / DELETE | `/api/tickets/:id` | 件名・日程・種別を変える / Jira から消す |
+| GET / POST | `/api/tickets/:id/transitions` | 選べるステータス / ステータスを変える `{ moveId }` |
+| GET / POST | `/api/tickets/:id/prompt`・`/api/tickets/:id/start` | 貼り付ける指示 / Claude に頼む |
+| POST | `/api/tasks/:id/move-to-ticket` | タスクを Jira に移す |
+| GET / PUT / POST | `/api/ticket-connection`（POST は `/test`） | Jira の接続設定を読む / 保存する / 保存せずに確かめる |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。並び順（空いている最初の場所）・色・台本はサーバーが自動で決める |
@@ -356,6 +389,11 @@ tasks（タスク）
       kind: 種別 research（調査）/ work（作業）/ build（実装） / title: 1〜80文字 / status: backlog / todo / doing / review / done
       steps: 手順（5000文字以内） / ref_url: 参照URL / meeting: 発生した会議（100文字以内） / minutes: 目安時間（分。NULL 可）
       start_date / end_date: 期間（両端の日を含む。日程なしなら両方 NULL）
+
+ticket_links（Jira のチケットとの紐付け。中身は持たない）
+      issue_id（UNIQUE） / issue_key / kind: 種別（tasks と同じ） / session_id（担当の Claude）  NULL 可 / ON DELETE SET NULL
+ticket_connections（Jira の接続設定。1行だけ。API トークンは .env）
+      site_url / cloud_id / space_id / space_key / account_email / account_id / issue_type_id / start_date_field_id（NULL 可）
 ```
 
 - 部署を削除すると、その部署のセッションとプロダクトも消える。

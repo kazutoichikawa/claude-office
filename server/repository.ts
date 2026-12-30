@@ -4,7 +4,8 @@ import { cellOf } from '@/domain/rules';
 import { createLinkToken } from '@/domain/sessionState';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus, Task, TaskInput } from '@/domain/types';
 import { db } from '@server/db/client';
-import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions, tasks } from '@server/db/schema';
+import { departments, dismissedSessions, flowEdges, flowRuns, flowSteps, productCosts, products, productSales, scenarios, sessions, tasks, ticketConnections, ticketLinks } from '@server/db/schema';
+import type { TicketConnection, TicketLink } from '@/domain/ticket';
 import type { DepartmentFlow, FlowRun, FlowRunStatus, FlowTrigger } from '@/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
@@ -593,4 +594,77 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
 export async function deleteTask(id: string): Promise<Task | null> {
   const [row] = await db.delete(tasks).where(eq(tasks.id, id)).returning();
   return row ? toTask(row) : null;
+}
+
+// ---------- 外部のチケット（Jira）との紐付け ----------
+
+export async function getTicketConnection(): Promise<TicketConnection | null> {
+  const [row] = await db.select().from(ticketConnections);
+  if (!row) return null;
+  const { id: _id, updatedAt: _updatedAt, ...c } = row;
+  return c;
+}
+
+export async function saveTicketConnection(c: TicketConnection): Promise<void> {
+  const values = { ...c, updatedAt: new Date() };
+  await db.insert(ticketConnections).values(values).onConflictDoUpdate({ target: ticketConnections.id, set: values });
+}
+
+const toTicketLink = ({ createdAt: _createdAt, ...l }: typeof ticketLinks.$inferSelect): TicketLink => l;
+
+/** 紐付けの一覧（作った順） */
+export async function listTicketLinks(): Promise<TicketLink[]> {
+  return (await db.select().from(ticketLinks).orderBy(asc(ticketLinks.createdAt), asc(ticketLinks.id))).map(toTicketLink);
+}
+
+export async function getTicketLink(id: string): Promise<TicketLink | null> {
+  const [row] = await db.select().from(ticketLinks).where(eq(ticketLinks.id, id));
+  return row ? toTicketLink(row) : null;
+}
+
+/** まだ紐付けの無いチケットの分を足す。あるものは、変わることのあるキーだけを合わせる */
+export async function addTicketLinks(issues: { id: string; key: string }[]): Promise<void> {
+  if (!issues.length) return;
+  await db
+    .insert(ticketLinks)
+    .values(issues.map((i) => ({ issueId: i.id, issueKey: i.key })))
+    .onConflictDoUpdate({ target: ticketLinks.issueId, set: { issueKey: sql`excluded.issue_key` } });
+}
+
+export async function updateTicketLink(id: string, patch: Partial<Pick<TicketLink, 'kind' | 'sessionId'>>): Promise<TicketLink | null> {
+  const [row] = await db.update(ticketLinks).set(patch).where(eq(ticketLinks.id, id)).returning();
+  return row ? toTicketLink(row) : null;
+}
+
+/** その Claude が、タスクかチケットを受け持っているか */
+export async function hasWork(sessionId: string, q: Pick<typeof db, 'select'> = db): Promise<boolean> {
+  const [task] = await q.select({ id: tasks.id }).from(tasks).where(eq(tasks.sessionId, sessionId)).limit(1);
+  if (task) return true;
+  const [link] = await q.select({ id: ticketLinks.id }).from(ticketLinks).where(eq(ticketLinks.sessionId, sessionId)).limit(1);
+  return !!link;
+}
+
+/** 紐付けを消す。担当の Claude が未配属で、ほかに受け持ちが無ければ一緒に外し（自動では足し直さない）、その ID を返す */
+export async function closeTicketLink(id: string): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const [link] = await tx.delete(ticketLinks).where(eq(ticketLinks.id, id)).returning();
+    if (!link?.sessionId || (await hasWork(link.sessionId, tx))) return null;
+    const rows = await tx.delete(sessions).where(and(eq(sessions.id, link.sessionId), isNull(sessions.departmentId))).returning();
+    await dismiss(tx, rows);
+    return rows[0]?.id ?? null;
+  });
+}
+
+/** タスクをチケットに置き換える：種別と担当を引き継いだ紐付けを作り、タスクを消す */
+export async function replaceTaskWithLink(taskId: string, issue: { id: string; key: string }): Promise<TicketLink> {
+  return db.transaction(async (tx) => {
+    const [task] = await tx.delete(tasks).where(eq(tasks.id, taskId)).returning();
+    const from = task ? { kind: task.kind, sessionId: task.sessionId } : {};
+    const [row] = await tx
+      .insert(ticketLinks)
+      .values({ issueId: issue.id, issueKey: issue.key, ...from })
+      .onConflictDoUpdate({ target: ticketLinks.issueId, set: { issueKey: issue.key, ...from } })
+      .returning();
+    return toTicketLink(row);
+  });
 }

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useApp } from '@/app/AppContext';
 import { agentIdOf } from '@/app/ids';
 import { useToday } from '@/app/useToday';
+import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
 import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch';
 import { useTaskDrag, type Drop, type Grab } from '@/components/tasks/useTaskDrag';
@@ -124,6 +125,8 @@ export function TaskBoard() {
   /** 消すと下の行が上がってくるので、続けて押してしまった分で次のタスクまで消さない */
   const deletedAt = useRef(-Infinity);
   const remove = async (taskId: string) => {
+    // チケットは Jira から消えて元に戻せないので、必ず確かめる
+    if (all.find((t) => t.id === taskId)?.ticket) return dispatch({ type: 'dialog/open', dialog: { kind: 'deleteTask', taskId } });
     const now = performance.now();
     if (now - deletedAt.current < 500) return;
     deletedAt.current = now;
@@ -162,7 +165,20 @@ export function TaskBoard() {
       <div className={picked === t.id ? 'tkrow sel' : 'tkrow'} key={t.id} data-status={t.status} data-due={due ?? undefined} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
         <div className="tklabel">
           <div className="tkline">
-            <StatusPicker status={t.status} title={t.title} onChange={(status) => void patch(t.id, { status })} />
+            {t.ticket ? (
+              <button
+                type="button"
+                className="tkst tkstb"
+                data-status={t.status}
+                style={{ '--sc': TASK_STATUS_LOOK[t.status].color } as CSSProperties}
+                aria-label={`「${t.title}」のステータス`}
+                title={`${t.ticket.statusName}（押すと変更）`}
+                disabled={!t.ticket.loaded}
+                onClick={() => dispatch({ type: 'dialog/open', dialog: { kind: 'moveTicket', taskId: t.id } })}
+              />
+            ) : (
+              <StatusPicker status={t.status} title={t.title} onChange={(status) => void patch(t.id, { status })} />
+            )}
             <button type="button" className="tkname" title={t.title} onClick={() => openTask(t.id)}>
               {t.title}
             </button>
@@ -172,6 +188,11 @@ export function TaskBoard() {
             </button>
           </div>
           <div className="tkline">
+            {t.ticket ? (
+              <a className="tkkey" href={t.ticket.url} target="_blank" rel="noopener noreferrer" title="Jira で開く">
+                {t.ticket.key}
+              </a>
+            ) : null}
             <span className="tkkind">{TASK_KIND_LOOK[t.kind].label}</span>
             {action ? (
               <button type="button" className="tkact" onClick={() => void act(t)}>
@@ -181,13 +202,14 @@ export function TaskBoard() {
             {session ? (
               <span className="tkwho" title={`担当：${session.title}`}>
                 <i className="tkwhoc" style={{ background: session.color }} />
-                <span className="tkwhon">{session.title}</span>
+                {t.ticket ? null : <span className="tkwhon">{session.title}</span>}
               </span>
             ) : null}
+            {t.ticket ? <span className="tkjst" title={`Jira のステータス：${t.ticket.statusName}`}>{t.ticket.statusName}</span> : null}
             {t.minutes ? <span className="tkmin">{t.minutes}分</span> : null}
           </div>
         </div>
-        <div className={span ? 'tkcells' : 'tkcells free'} title={span ? undefined : '押すか引くと、日程が付きます'} onPointerDown={span ? undefined : (e) => begin(e, { kind: 'draw', taskId: t.id })}>
+        <div className={span ? 'tkcells' : 'tkcells free'} title={span || t.ticket?.loaded === false ? undefined : '押すか引くと、日程が付きます'} onPointerDown={span || t.ticket?.loaded === false ? undefined : (e) => begin(e, { kind: 'draw', taskId: t.id })}>
           {seen ? (
             // 運ぶのはマウスだけ。キーボードでは、左のタスク名から開いて日付を変える
             <div
@@ -232,6 +254,7 @@ export function TaskBoard() {
             </button>
           ))}
         </fieldset>
+        <TicketSyncBar />
       </div>
       <fieldset className="tkfilter" aria-label="表示するステータス">
         {TASK_STATUSES.map((s) => (

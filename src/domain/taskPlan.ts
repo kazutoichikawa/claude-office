@@ -74,7 +74,7 @@ export const spanOf = (t: Pick<Task, 'startDate' | 'endDate'>): Span | null =>
 export const resized = (s: Span, edge: 'start' | 'end', day: number): Span =>
   edge === 'start' ? { start: Math.min(day, s.end), end: s.end } : { start: s.start, end: Math.max(day, s.start) };
 
-function isDate(v: unknown): v is string {
+export function isDate(v: unknown): v is string {
   if (typeof v !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(v)) return false;
   const day = toDay(v);
   return Number.isFinite(day) && toIso(day) === v; // 2月30日などを除く

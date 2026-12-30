@@ -1,4 +1,5 @@
 import { floorColumns, splitHeights } from '@/domain/floorPlan';
+import type { TicketList, TicketSync } from '@/domain/ticket';
 import type { UnreadMap } from '@/domain/unread';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, Task } from '@/domain/types';
 import type { FlowEdge, FlowRun } from '@/domain/flow';
@@ -31,7 +32,12 @@ export type DialogState =
   // タスク
   /** taskId なし：作成 */
   | { kind: 'taskForm'; taskId?: string }
-  | { kind: 'deleteTask'; taskId: string };
+  | { kind: 'deleteTask'; taskId: string }
+  /** チケット（Jira）のステータスを選ぶ */
+  | { kind: 'moveTicket'; taskId: string }
+  /** タスクを Jira に移す */
+  | { kind: 'taskToTicket'; taskId: string }
+  | { kind: 'ticketSettings' };
 
 /** ダイアログを閉じたあとにフォーカスを戻す先（ID で持つ） */
 export interface ReturnTarget {
@@ -48,8 +54,10 @@ export interface AppState {
   departments: Department[];
   sessions: Session[];
   products: Product[];
-  /** タスク。null はまだ読めていない */
+  /** タスクと、Jira のチケット（ticket が付いたもの）。null はまだ読めていない */
   tasks: Task[] | null;
+  /** チケットの取得の様子。null はまだ読めていない */
+  ticketSync: TicketSync | null;
   flowEdges: Record<string, FlowEdge[]>;
   runningSessions: string[];
   requests: Record<string, string>;
@@ -92,6 +100,8 @@ export type Action =
   | { type: 'ledger/upsert'; productId: string; ledger: LedgerKind; row: LedgerRow }
   | { type: 'ledger/remove'; productId: string; ledger: LedgerKind; rowId: string }
   | { type: 'tasks/set'; tasks: Task[] }
+  /** チケットだけを差し替える */
+  | ({ type: 'tickets/set' } & TicketList)
   | { type: 'tasks/upsert'; task: Task }
   | { type: 'tasks/remove'; id: string }
   | { type: 'flowEdges/set'; zoneId: string; edges: FlowEdge[] }
@@ -116,6 +126,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     sessions: data.sessions,
     products: data.products,
     tasks: null,
+    ticketSync: null,
     flowEdges: {},
     runningSessions: [],
     requests: {},
@@ -223,6 +234,8 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     case 'tasks/set':
       return { ...state, tasks: action.tasks };
+    case 'tickets/set':
+      return { ...state, ticketSync: action.sync, tasks: state.tasks && [...state.tasks.filter((t) => !t.ticket), ...action.tickets] };
     case 'tasks/upsert':
       return { ...state, tasks: upsertById(state.tasks ?? [], action.task) };
     case 'tasks/remove':

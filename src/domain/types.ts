@@ -131,4 +131,17 @@ export interface TaskInput {
 /** タスク。担当の Claude が消えても、担当なしとして残る */
 export interface Task extends TaskInput {
   id: string;
+  /** 外部のチケット（Jira）なら付く。タスクの表には無く、中身は取得したもの（src/domain/ticket.ts） */
+  ticket?: TicketInfo;
+}
+
+export interface TicketInfo {
+  key: string;
+  url: string;
+  /** Jira でのステータスの名前 */
+  statusName: string;
+  /** 中身を取得できているか */
+  loaded: boolean;
+  /** 開始日の項目があるか（無ければ、変えられるのは期限だけ） */
+  hasStartDate: boolean;
 }

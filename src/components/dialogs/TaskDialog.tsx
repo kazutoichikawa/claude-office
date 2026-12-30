@@ -4,13 +4,15 @@ import type { Result } from '@/app/actions';
 import type { DialogState } from '@/app/store';
 import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
 import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
+import { TaskToTicket, TicketForm, TicketMoves } from '@/components/dialogs/TicketScreens';
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { isUnsent, taskAction } from '@/domain/taskWork';
 import type { Task, TaskInput } from '@/domain/types';
 
 const TITLE_ID = 'tkdlg-title';
-type TaskDialogState = Extract<DialogState, { kind: 'taskForm' | 'deleteTask' }>;
-const isTask = (d: DialogState | null): d is TaskDialogState => d?.kind === 'taskForm' || d?.kind === 'deleteTask';
+const KINDS = ['taskForm', 'deleteTask', 'moveTicket', 'taskToTicket'] as const;
+type TaskDialogState = Extract<DialogState, { kind: (typeof KINDS)[number] }>;
+const isTask = (d: DialogState | null): d is TaskDialogState => !!d && (KINDS as readonly string[]).includes(d.kind);
 
 /** タスクの作成・編集・削除のモーダル */
 export function TaskDialog() {
@@ -29,8 +31,11 @@ export function TaskDialog() {
   return (
     <Modal open={open} labelledBy={TITLE_ID} className="dlg pdlg" onClose={nav.close} returnFocus={returnFocus}>
       {/* 開いているあいだに Claude が手順を書き終えたら、入力欄も新しくする */}
-      {open && dialog.kind === 'taskForm' ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} /> : null}
+      {open && dialog.kind === 'taskForm' && task?.ticket ? <TicketForm key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
+      {open && dialog.kind === 'taskForm' && !task?.ticket ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} /> : null}
       {open && dialog.kind === 'deleteTask' && task ? <DeleteTask nav={nav} task={task} /> : null}
+      {open && dialog.kind === 'moveTicket' && task?.ticket ? <TicketMoves key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
+      {open && dialog.kind === 'taskToTicket' && task && !task.ticket ? <TaskToTicket nav={nav} task={task} titleId={TITLE_ID} /> : null}
     </Modal>
   );
 }
@@ -143,6 +148,11 @@ function TaskForm({ nav, task }: { nav: Nav; task?: Task }) {
           {dateField('終了日', 'endDate')}
         </div>
         <ErrorLine error={error} />
+        {task && state.ticketSync?.configured && task.status !== 'done' ? (
+          <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、移す前に確かめます" onClick={() => void submit((input) => actions.updateTask(task.id, input), () => nav.go({ kind: 'taskToTicket', taskId: task.id }))}>
+            Jira に移す…
+          </button>
+        ) : null}
         <div className="dfoot">
           <button type="button" className="dbtn" disabled={busy} onClick={() => (task ? nav.go({ kind: 'deleteTask', taskId: task.id }) : nav.close())}>
             {task ? '削除…' : 'キャンセル'}
@@ -161,8 +171,14 @@ function DeleteTask({ nav, task }: { nav: Nav; task: Task }) {
   const [error, setError] = useState('');
   return (
     <>
-      <DialogHeader title="タスクを削除" onClose={nav.close} titleId={TITLE_ID} />
-      <p className="dlead">タスク「{task.title}」を削除します。この操作は元に戻せません。Claude Desktop のセッションは残ります。</p>
+      <DialogHeader title={task.ticket ? 'Jira のチケットを削除' : 'タスクを削除'} onClose={nav.close} titleId={TITLE_ID} />
+      {task.ticket ? (
+        <p className="dlead">
+          {task.ticket.key}「{task.title}」を削除します。<b>このアプリだけでなく Jira からも消え、元に戻せません。</b>Claude Desktop のセッションは残ります。
+        </p>
+      ) : (
+        <p className="dlead">タスク「{task.title}」を削除します。この操作は元に戻せません。Claude Desktop のセッションは残ります。</p>
+      )}
       <ErrorLine error={error} />
       <ConfirmFooter backLabel="キャンセル" onBack={nav.close} onOk={() => actions.deleteTask(task.id)} onError={setError} onDone={nav.close} />
     </>

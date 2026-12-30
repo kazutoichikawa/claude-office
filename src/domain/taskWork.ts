@@ -45,7 +45,7 @@ export function taskPrompt(task: Task, job: TaskJob, to: { kind: NewSessionKind;
         ]
       : [
           '下の手順のとおりに作業を進めてください。判断に迷うところは質問してください。',
-          code ? `すべて終わったら、結果をまとめた返答の最後の行に ${DONE_MARK} と書いてください（タスクがレビュー中に進みます）。` : 'すべて終わったら、結果をまとめてください。',
+          code && !task.ticket ? `すべて終わったら、結果をまとめた返答の最後の行に ${DONE_MARK} と書いてください（タスクがレビュー中に進みます）。` : 'すべて終わったら、結果をまとめてください。',
         ];
   return [
     `タスク「${task.title}」の${job === 'steps' ? '手順を作成します' : '作業を始めます'}。${link}`,
@@ -103,6 +103,8 @@ export function taskOnlyIds(tasks: Task[] | null, sessions: Session[]): Set<stri
 /** タスクのボタン。start=Claude に頼む（指示を入れて開く）/ open=紐づいたセッションを開く。完了には無い */
 export function taskAction(task: Task, session: Session | undefined): { label: string; run: 'start' | 'open' } | null {
   if (task.status === 'done') return null;
+  // 中身を取得できていないチケットは、始められない
+  if (task.ticket && !task.ticket.loaded) return session && !isUnsent(session) ? { label: '作業確認', run: 'open' } : null;
   if (task.status === 'todo') return { label: '作業開始', run: 'start' };
   if (task.status === 'backlog') {
     // 具体化している途中は、そのセッションを見に行けるようにする

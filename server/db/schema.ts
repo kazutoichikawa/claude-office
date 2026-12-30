@@ -249,3 +249,47 @@ export const tasks = pgTable(
     check('tasks_dates_check', sql`(${t.startDate} IS NULL) = (${t.endDate} IS NULL) AND (${t.startDate} IS NULL OR ${t.startDate} <= ${t.endDate})`),
   ],
 );
+
+/** 外部のチケット（Jira）の接続設定。1行だけ。API トークンは入れない（.env の JIRA_API_TOKEN） */
+export const ticketConnections = pgTable(
+  'ticket_connections',
+  {
+    id: text('id').primaryKey().default('default'),
+    /** サイトの URL（https://<サイト>.atlassian.net） */
+    siteUrl: text('site_url').notNull(),
+    cloudId: text('cloud_id').notNull(),
+    /** スペース（旧プロジェクト）の ID とキー */
+    spaceId: text('space_id').notNull(),
+    spaceKey: text('space_key').notNull(),
+    /** ログインに使うアカウント（メールアドレス）と、その識別子 */
+    accountEmail: text('account_email').notNull(),
+    accountId: text('account_id').notNull(),
+    /** タスクを移すときに作るチケットの種類 */
+    issueTypeId: text('issue_type_id').notNull(),
+    /** 開始日の項目（サイトごとに違う）。無ければ null */
+    startDateFieldId: text('start_date_field_id'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('ticket_connections_single_check', sql`${t.id} = 'default'`)],
+);
+
+/** 外部のチケットと、このアプリの紐付け。チケットの中身（件名・期限・ステータスなど）は持たない */
+export const ticketLinks = pgTable(
+  'ticket_links',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    issueId: text('issue_id').notNull(),
+    issueKey: text('issue_key').notNull(),
+    /** 種別。発行するセッションの種類が決まる（tasks と同じ） */
+    kind: text('kind').$type<TaskKind>().notNull().default('build'),
+    /** 担当の Claude */
+    sessionId: text('session_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('ticket_links_issue_id_key').on(t.issueId),
+    foreignKey({ name: 'ticket_links_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('set null'),
+    index('ticket_links_session_id_idx').on(t.sessionId),
+    check('ticket_links_kind_check', sql`${t.kind} IN (${sql.raw(TASK_KINDS.map((k) => `'${k}'`).join(', '))})`),
+  ],
+);

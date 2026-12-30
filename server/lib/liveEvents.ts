@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { Session, SessionStatus, Task } from '@/domain/types';
 import type { FlowRun } from '@/domain/flow';
+import type { TicketList } from '@/domain/ticket';
 import type { UnreadMap } from '@/domain/unread';
 
 /** 画面へのお知らせ（Server-Sent Events で配る） */
@@ -18,6 +19,8 @@ export type LiveEvent =
   | { type: 'unread'; unread: UnreadMap }
   /** タスクの Claude が、手順を書き終えた・作業を終えた */
   | { type: 'task-updated'; task: Task }
+  /** Jira のチケットを取得した（全部を送る） */
+  | ({ type: 'tickets' } & TicketList)
   /** フローの工程の実行が始まった・終わった */
   | { type: 'flow-run'; run: FlowRun };
 

@@ -10,6 +10,7 @@ import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
 import { ProductDialog } from '@/components/dialogs/ProductDialog';
 import { FlowDialog } from '@/components/dialogs/FlowDialog';
 import { TaskDialog } from '@/components/dialogs/TaskDialog';
+import { TicketSettingsDialog } from '@/components/dialogs/TicketSettingsDialog';
 import { Bookshelf } from '@/components/Bookshelf';
 
 /**
@@ -37,6 +38,7 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
       <ProductDialog />
       <FlowDialog />
       <TaskDialog />
+      <TicketSettingsDialog />
       <Bookshelf />
     </>
   );

@@ -37,7 +37,7 @@ export async function deleteTask(ctx: RouterContext): Promise<void> {
   const task = await repo.deleteTask(ctx.params.id);
   if (!task) return sendError(ctx, 404, 'タスクが見つかりません');
   const session = task.sessionId ? await repo.getSession(task.sessionId) : null;
-  if (session && session.departmentId === null && isUnsent(session) && !(await repo.listSessionTasks(session.id)).length) {
+  if (session && session.departmentId === null && isUnsent(session) && !(await repo.hasWork(session.id))) {
     await repo.removeUnassignedSession(session.id);
     publish({ type: 'session-removed', sessionId: session.id });
   }

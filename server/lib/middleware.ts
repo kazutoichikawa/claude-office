@@ -12,6 +12,14 @@ export const errorHandler: Middleware = async (ctx, next) => {
   }
 };
 
+/** この Mac からだけ使える（スマホの承認のために、サーバーは LAN からも見えている） */
+export const localOnly: Middleware = async (ctx, next) => {
+  const from = ctx.req.socket.remoteAddress ?? '';
+  if (from === '::1' || /^(::ffff:)?127\./.test(from)) return next();
+  ctx.status = 403;
+  ctx.body = { error: 'この Mac からだけ使えます' };
+};
+
 /** アクセスログ（--> 受信 / <-- 応答 ステータス 所要時間） */
 export const requestLogger: Middleware = async (ctx, next) => {
   const start = Date.now();

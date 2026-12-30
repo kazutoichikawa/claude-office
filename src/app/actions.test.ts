@@ -16,7 +16,8 @@ function setup(source: Partial<CompanyDataSource>) {
   let state: AppState = initialState(
     { departments: [dept('d1', '開発')], sessions: [sess('a', 'd1', 'Claude')], products: [prod('p1', 'd1')] });
   const dispatch = (a: Action) => { state = reducer(state, a); };
-  const actions = makeActions(source as CompanyDataSource, () => state, dispatch, false);
+  const noTickets: Partial<CompanyDataSource> = { getTickets: async () => ({ tickets: [], sync: { configured: false, syncedAt: null, error: null } }) };
+  const actions = makeActions({ ...noTickets, ...source } as CompanyDataSource, () => state, dispatch, false);
   return { actions, get: () => state };
 }
 
@@ -121,4 +122,34 @@ test('moveOnFactory は、その Claude のいちばん進んでいるタスク�
   assert.deepEqual(sent, [['t2', { status: 'done' }]]);
   assert.equal(get().tasks?.find((t) => t.id === 't2')?.status, 'done');
   assert.equal((await actions.moveOnFactory('claude:none', 'done')).ok, false);
+});
+
+test('チケットは、タスクと混ぜて持ち、変更・削除は Jira の口に送る', async () => {
+  const base = { startDate: null, endDate: null, refUrl: '', meeting: '', minutes: null, steps: '', kind: 'build' } as const;
+  const task: Task = { ...base, id: 't1', title: 'タスク', status: 'todo', sessionId: null };
+  const ticket: Task = { ...base, id: 'k1', title: 'チケット', status: 'doing', sessionId: 'a', ticket: { key: 'ABC-1', url: 'https://x.atlassian.net/browse/ABC-1', statusName: '進行中', loaded: true, hasStartDate: true } };
+  const sync = { configured: true, syncedAt: 1, error: null };
+  const sent: string[] = [];
+  let down = false;
+  const { actions, get } = setup({
+    getTasks: async () => [task],
+    getTickets: async () => { if (down) throw new Error('x'); return { tickets: [ticket], sync }; },
+    updateTicket: async (id, patch) => { sent.push(`patch ${id} ${JSON.stringify(patch)}`); return { ticket: { ...ticket, title: 'Jira の返事' } }; },
+    moveTicket: async (id, moveId) => { sent.push(`move ${id} ${moveId}`); return { ticket: null }; },
+    deleteTicket: async (id) => void sent.push(`delete ${id}`),
+  });
+  await actions.loadTasks();
+  assert.deepEqual(get().tasks?.map((t) => t.id), ['t1', 'k1']);
+  down = true;
+  await actions.loadTasks();
+  assert.deepEqual(get().tasks?.map((t) => t.id), ['t1', 'k1'], '取得できなければ、前のチケットを残す');
+
+  await actions.updateTask('k1', { title: '新しい件名' });
+  assert.equal(get().tasks?.find((t) => t.id === 'k1')?.title, 'Jira の返事');
+  // 工場で落としても、すぐには変えず、Jira のステータスを選んでもらう
+  assert.equal((await actions.moveOnFactory('claude:a', 'done')).ok, false);
+  assert.deepEqual(get().dialog, { kind: 'moveTicket', taskId: 'k1' });
+  await actions.moveTicket('k1', { id: '41', name: '完了へ', to: 'done', toName: '完了', needs: [] });
+  assert.deepEqual(get().tasks?.map((t) => t.id), ['t1'], '完了したら一覧から外れる');
+  assert.deepEqual(sent, ['patch k1 {"title":"新しい件名"}', 'move k1 41']);
 });
