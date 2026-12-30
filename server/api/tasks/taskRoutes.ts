@@ -20,6 +20,8 @@ export async function createTask(ctx: RouterContext): Promise<void> {
   if (!check.ok) return sendError(ctx, 400, check.error);
   const res = await repo.createTask(check.value as TaskInput);
   if (res === 'no-parent') return sendError(ctx, 409, NO_PARENT);
+  // 外（Claude の MCP）から作られたものも、開いている画面にすぐ出す
+  publish({ type: 'task-changed', task: res });
   sendJson(ctx, 201, res);
 }
 

@@ -27,20 +27,20 @@
 
 **Files:** Modify `server/api/tasks/taskRoutes.ts`（`createTask`）
 
-- [ ] 作成できたら `publish({ type: 'task-changed', task: res })`
-- [ ] `/api/events` を購読して作成し、通知が届くことを確かめる
+- [x] 作成できたら `publish({ type: 'task-changed', task: res })`
+- [x] `/api/events` を購読して作成し、通知が届くことを確かめる
 
 ### Task 2: MCP サーバー
 
 **Files:** Create `claude/connector/index.mjs`・`claude/connector/index.test.mjs` / Modify `package.json`（`test` に追加）
 
-- [ ] テスト：実際に起動し、偽の API を相手に initialize・tools/list・作成・Review Focus の5つを確かめる → 失敗を確認
-- [ ] 実装 → `npm run check` が通る
+- [x] テスト：実際に起動し、偽の API を相手に initialize・tools/list・作成・Review Focus の5つを確かめる → 失敗を確認
+- [x] 実装 → `npm run check` が通る
 
 ### Task 3: 配布と説明
 
 **Files:** Create `claude/connector/manifest.json`・`claude/pack.sh` / Modify `package.json`（`mcp:pack`）・`README.md`
 
-- [ ] `npm run mcp:pack` で `claude/dist/claude-office.mcpb`（テストは入れない）を作り、展開したものが動くことを確かめる
-- [ ] README に入れ方・使い方・構成を書く
-- [ ] 動いているアプリで1件作り、確かめたら消す
+- [x] `npm run mcp:pack` で `claude/dist/claude-office.mcpb`（テストは入れない）を作り、展開したものが動くことを確かめる
+- [x] README に入れ方・使い方・構成を書く
+- [x] 動いているアプリで1件作り、確かめたら消す

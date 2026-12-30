@@ -1,0 +1,15 @@
+{
+  "manifest_version": "0.2",
+  "name": "claude-office",
+  "display_name": "Claude Office",
+  "version": "1.0.0",
+  "description": "Claude との会話から、この Mac の Claude Office にタスクを作る",
+  "author": { "name": "claude-company" },
+  "server": {
+    "type": "node",
+    "entry_point": "index.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/index.mjs"], "env": {} }
+  },
+  "tools": [{ "name": "create_task", "description": "Claude Office にタスクを1つ追加する" }],
+  "compatibility": { "platforms": ["darwin"] }
+}

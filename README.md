@@ -87,7 +87,7 @@ npm run db:migrate
 
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
-- `npm test` で `src/**/*.test.ts` のテスト（Node の組み込みテストランナー + tsx）。
+- `npm test` で `src/**/*.test.ts` と `claude/connector/index.test.mjs` のテスト（Node の組み込みテストランナー + tsx）。
 - `npm run typecheck` で型チェック（`tsconfig.json`＝画面、`server/tsconfig.json`＝サーバー・`src/domain`・`drizzle.config.ts`・`vite.config.ts`）。
 - `npm run lint` で Linter（[Biome](https://biomejs.dev/)、設定は `biome.json`。推奨ルール＋React のルール、整形はしない）。エラーがあると失敗し、警告（`!` の非 null 表明など）は表示だけ。
   - 相対パスのインポート（`./`・`../`）は禁止。`@/`（＝`src/`）と `@server/`（＝`server/`）から書く。別名は `tsconfig.json` と `server/tsconfig.json` の `paths` で決める。
@@ -139,6 +139,17 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 - 完了すると、Claude は出荷口でお金を受け取り、笑顔で退場する（丸で完了を選んだときも同じ）。
 - 受け持ったタスクがすべて完了した未配属の Claude は、「オフィス」のタブのフロアと一覧からもいなくなる（セッションは消さない。完了をやめると戻る）。部署の Claude は部署に残る。
 - タスクを消してもセッションは残る。ただし、発行してまだ送信していないセッションは一緒に消す。担当の Claude を消しても、タスクは担当なしで残る。
+
+### Claude の会話からタスクを作る（MCP）
+
+Claude に「これを Claude Office のタスクにして」と頼むと、この Mac の中で動く MCP サーバー（`claude/connector/index.mjs`、ツールは `create_task` の1つ）が `POST /api/tasks` を呼んで追加する。
+
+- Claude Desktop：`npm run mcp:pack` で作った `claude/dist/claude-office.mcpb` をダブルクリックして入れる。直したときは、作り直して入れ直す。
+- Claude Code（ターミナル）：このフォルダで `claude mcp add --scope user claude-office -- node "$PWD/claude/connector/index.mjs"`。
+- 種別は Claude が内容から選ぶ。手順・期間・参照URL・会議・目安時間も入れられる。期間を言わなければ日程なし。
+- TODO・担当なしで入り、開いている画面にもすぐ出る（SSE の `task-changed`）。作業は始まらない。
+- アプリ（API）が動いている Mac だけで使える。接続先を変えるときは、環境変数 `CLAUDE_COMPANY_API`（既定は `http://localhost:8787`）。
+- 一覧の取得・編集・削除、Jira への直接作成、参照資料の添付はできない。
 
 ### 参照資料
 
@@ -545,6 +556,9 @@ src/
       ├─ OfficeDialog.tsx     部署・Claude のメニューのモーダル（画面は office/）
       ├─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
       └─ FlowDialog.tsx       部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
+claude/
+├─ connector/                 タスクを作る MCP サーバー（index.mjs）と、Claude Desktop の拡張機能の定義（manifest.json）
+└─ pack.sh                    拡張機能（.mcpb）を claude/dist に作る（npm run mcp:pack）
 ```
 
 ## 今後の拡張ポイント
