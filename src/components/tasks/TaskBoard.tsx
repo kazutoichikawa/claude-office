@@ -4,6 +4,8 @@ import { crewIdOf } from '@/app/ids';
 import { useToday } from '@/app/useToday';
 import { ColumnHandle } from '@/components/tasks/ColumnHandle';
 import { COLUMNS, fitColumns, loadColumns, saveColumns, type Column } from '@/app/taskColumns';
+import { useTextSize } from '@/app/textSize';
+import { textScale } from '@/domain/textSize';
 import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
 import { KindIcon } from '@/components/KindIcon';
@@ -14,10 +16,9 @@ import { taskAction } from '@/domain/taskWork';
 import { ticketFamily } from '@/domain/ticketFamily';
 import type { EpicProgress, Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
-const HEAD_H = 46;
 /** 1日の幅（px）。月は日付だけ、週は曜日も出す */
 const DAY_W = { week: 64, month: 26 };
-/** これより細いバーは、中に期間を書かない */
+/** これより細いバーは、中に期間を書かない（標準の文字のとき） */
 const SPAN_W = 84;
 /** 今日の前後に並べる日数。タスクがあれば LIMIT まで広げる */
 const BEFORE = 60;
@@ -40,6 +41,7 @@ export function TaskBoard() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const dayW = DAY_W[scale];
+  const spanW = SPAN_W * textScale(useTextSize());
 
   const reload = async () => {
     setFailed(false);
@@ -287,7 +289,7 @@ export function TaskBoard() {
             onPointerDown={(e) => begin(e, { kind: 'move', taskId: t.id, span: seen })}
           >
             <i className="tkedge l" onPointerDown={(e) => begin(e, { kind: 'start', taskId: t.id, span: seen })} />
-            {at(seen).width >= SPAN_W ? <span className="tkspan">{spanLabel(seen.start, seen.end)}</span> : null}
+            {at(seen).width >= spanW ? <span className="tkspan">{spanLabel(seen.start, seen.end)}</span> : null}
             <i className="tkedge r" onPointerDown={(e) => begin(e, { kind: 'end', taskId: t.id, span: seen })} />
           </div>
         ) : null}
@@ -435,7 +437,7 @@ export function TaskBoard() {
           ref={gridRef}
           style={{ width: labelW + days.length * dayW, '--day': `${dayW}px`, '--label': `${labelW}px`, '--epic': `${epicW}px`, '--sun': `${((7 - days[0].weekday) % 7) * dayW}px` } as CSSProperties}
         >
-          <div className="tkhead" style={{ height: HEAD_H }}>
+          <div className="tkhead">
             <div className="tkcorner">
               {hasEpic ? <span className="tkcornere">エピック</span> : null}
               タスク

@@ -109,6 +109,7 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 - control + `;` で、「タスク」のタブに切り替えてタスクを追加する画面を開く（モーダルか本棚を開いているあいだは開かない）。
 - ショートカットキー（オフィスを開く・閉じる、一覧で下・上を選ぶ、タブを開く、タスクを追加する）は、設定ページで変えられる。この README には、はじめのキーで書いてある。キーのボタンを押して新しいキーを押す。control・option・command のどれかが要る（F1〜F20 は、選ぶキーのほかは単独でもよい）。このブラウザ・アプリに覚えておき、Mac アプリにも渡す（決まりは `src/domain/shortcuts.ts`、保存は `src/app/shortcuts.ts`）。
 - 設定ページ（`#/settings`）は、タブの右の「⚙ 設定」で開く。オフィスの上に全面で重ね、「← 戻る」で元のところへ戻る。control + 1 / 2 でも、戻ってそのタブを開く（`src/app/page.ts`・`src/components/settings/`）。
+- 文字の大きさは、設定ページで 小・標準・大・特大 から選ぶ。「オフィス」と「タスク」の一覧に効く（部屋・工場の名札と看板は変わらない）。このブラウザ・アプリに覚えておく（`src/app/textSize.ts`。画面には CSS の `--t` で渡す）。
 - エピックとタスクの欄の右の境目をドラッグすると、欄の幅が変わる（左右の矢印キーでも。ダブルクリックで元の幅）。幅は、このブラウザ・アプリに覚えておく（`src/app/taskColumns.ts`）。
 - × を押すと、確認なしですぐ消える（編集画面の「削除…」は確認する）。
 - control を押したまま `]` で下、`[` で上のタスクを選び、離すとそのセッションを開く（「オフィス」のタブと同じ動き。`src/components/useSessionSwitch.ts`）。選べるのは、表に出ているタスク（エピックは飛ばす）。まだセッションの始まっていないものは、開く代わりに始め方を知らせる。
@@ -525,7 +526,7 @@ src/
    ├─ ListPanel.tsx           フロアの下の枠（「オフィス」と「タスク」のタブ）
    ├─ useSessionSwitch.ts     control + ] / [ で選んで開く（オフィスとタスクの一覧で共通）
    ├─ tasks/                  タスクのタイムライン（TaskBoard）・ドラッグ（useTaskDrag）・参照資料の欄（TaskFiles）
-   ├─ settings/               設定ページ（SettingsPage）と、その中のショートカットキー（ShortcutSettings）・Jira 連携（JiraSettings）
+   ├─ settings/               設定ページ（SettingsPage）と、その中の文字の大きさ（TextSizeSettings）・ショートカットキー（ShortcutSettings）・Jira 連携（JiraSettings）
    ├─ OfficeBar.tsx           一覧の枠のいちばん下の行（稼働中の人数・部署かタスクを追加）
    ├─ SplitHandle.tsx         オフィスと一覧の高さを変えるつまみ
    ├─ Bookshelf.tsx           部署の本棚パネルの枠（位置・ドラッグ・開閉）
