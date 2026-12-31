@@ -1,11 +1,4 @@
 import type { NewSessionKind } from '@/domain/types';
-import type { DepartmentFlow, FlowRun } from '@/domain/flow';
-
-/** 部署のフローと、編集に要る情報（フローに入れられるセッション・Webhook の URL） */
-export type FlowInfo = DepartmentFlow & {
-  eligible: string[];
-  webhooks: Record<string, string>;
-};
 import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
@@ -24,16 +17,6 @@ export interface CompanyDataSource {
   getProducts(): Promise<Product[]>;
   /** 部署を作る（位置・色・台本はサーバーが決める） */
   createDepartment(name: string): Promise<Department>;
-  /** 部署のフロー。eligible はフローに入れられるセッション（Claude Code と連携済み） */
-  getFlow(departmentId: string): Promise<FlowInfo>;
-  /** 部署のフローを保存する */
-  saveFlow(departmentId: string, flow: DepartmentFlow): Promise<DepartmentFlow>;
-  /** フローを実行する（開始点の工程を始める） */
-  runFlow(departmentId: string): Promise<void>;
-  /** 部署の直近の実行記録 */
-  getFlowRuns(departmentId: string): Promise<FlowRun[]>;
-  /** フローで選べるスキルの候補 */
-  getSkills(departmentId: string): Promise<string[]>;
   /** 部署を並び替える（今ある部署の ID をすべて、新しい順に）。並び替え後の部署一覧を返す */
   reorderDepartments(ids: string[]): Promise<Department[]>;
   /** 部署を削除する（その部署のセッションも消える） */
@@ -121,12 +104,6 @@ export class MockDataSource implements CompanyDataSource {
   }
 
   /** モックでは部屋を増やせない（オフィスの組み直しに保存が必要なため） */
-  /** モックではフローを使えない（Claude Code を裏で動かすのはサーバーのため） */
-  async getFlow(): Promise<FlowInfo> { return { steps: [], edges: [], eligible: [], webhooks: {} }; }
-  async saveFlow(): Promise<DepartmentFlow> { throw new Error('API に接続できないため、フローを使えません'); }
-  async runFlow(): Promise<void> { throw new Error('API に接続できないため、フローを使えません'); }
-  async getFlowRuns(): Promise<FlowRun[]> { return []; }
-  async getSkills(): Promise<string[]> { return []; }
 
   /** モックでは並び替えられない（区画の置き直しに保存が必要なため） */
   async reorderDepartments(): Promise<Department[]> {
@@ -264,30 +241,6 @@ export class HttpDataSource implements CompanyDataSource {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
     }
-  }
-
-  getFlow(departmentId: string) {
-    return this.get<FlowInfo>(`/departments/${encodeURIComponent(departmentId)}/flow`);
-  }
-
-  saveFlow(departmentId: string, flow: DepartmentFlow) {
-    return this.request<DepartmentFlow>(`/departments/${encodeURIComponent(departmentId)}/flow`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(flow),
-    });
-  }
-
-  async runFlow(departmentId: string): Promise<void> {
-    await this.request<unknown>(`/departments/${encodeURIComponent(departmentId)}/flow/run`, { method: 'POST' });
-  }
-
-  getFlowRuns(departmentId: string) {
-    return this.get<FlowRun[]>(`/departments/${encodeURIComponent(departmentId)}/flow/runs`);
-  }
-
-  getSkills(departmentId: string) {
-    return this.get<string[]>(`/departments/${encodeURIComponent(departmentId)}/skills`);
   }
 
   reorderDepartments(ids: string[]) {

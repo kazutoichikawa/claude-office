@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { check, foreignKey, index, integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 import type { NewSessionKind, ScenarioStep, SessionStatus, TaskKind, TaskStatus } from '@/domain/types';
-import type { FlowRunStatus, FlowTrigger } from '@/domain/flow';
 import type { StatusMap } from '@/domain/ticket';
 import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '@/domain/rules';
 import { TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX } from '@/domain/taskPlan';
@@ -66,7 +65,7 @@ export const sessions = sqliteTable(
     kind: text('kind').$type<NewSessionKind>(),
     /** 紐づけ待ちの目印（最初のメッセージの [claude-office:<token>]）。紐づいたら null */
     linkToken: text('link_token'),
-    /** Claude Code のセッションの作業フォルダ（フックの cwd）。フローで続きを裏実行するときに使う */
+    /** Claude Code のセッションの作業フォルダ（フックの cwd） */
     claudeCodeCwd: text('claude_code_cwd'),
     createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
@@ -150,74 +149,6 @@ const ledgerTable = (name: 'product_costs' | 'product_sales') =>
 export const productCosts = ledgerTable('product_costs');
 /** 売上実績（プロダクトの子、1対多） */
 export const productSales = ledgerTable('product_sales');
-
-/** フローの工程：部署のセッションごとに、実行するスキルと追加の指示。セッションを削除すると消える */
-export const flowSteps = sqliteTable(
-  'flow_steps',
-  {
-    sessionId: text('session_id').primaryKey(),
-    skill: text('skill').notNull(),
-    args: text('args').notNull().default(''),
-    /** この工程の Webhook（/api/flow/hook/<token>）。叩かれたら工程の完了として次へ進む */
-    webhookToken: text('webhook_token').notNull().$defaultFn(() => crypto.randomUUID().replaceAll('-', '')),
-  },
-  (t) => [
-    unique('flow_steps_webhook_token_key').on(t.webhookToken),
-    foreignKey({ name: 'flow_steps_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
-  ],
-);
-
-/** フローの矢印：from のセッションがスキルの作業を終えたら、to のセッションが実行する（同じ部署内） */
-export const flowEdges = sqliteTable(
-  'flow_edges',
-  {
-    fromSessionId: text('from_session_id').notNull(),
-    toSessionId: text('to_session_id').notNull(),
-  },
-  (t) => [
-    primaryKey({ name: 'flow_edges_pkey', columns: [t.fromSessionId, t.toSessionId] }),
-    foreignKey({ name: 'flow_edges_from_session_id_fkey', columns: [t.fromSessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
-    foreignKey({ name: 'flow_edges_to_session_id_fkey', columns: [t.toSessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
-    index('flow_edges_to_session_id_idx').on(t.toSessionId),
-    check('flow_edges_no_self_loop', sql`${t.fromSessionId} <> ${t.toSessionId}`),
-  ],
-);
-
-/** フローの工程の実行記録。結果は outputs/ のフォルダにもファイルで残す */
-export const flowRuns = sqliteTable(
-  'flow_runs',
-  {
-    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
-    departmentId: text('department_id').notNull(),
-    sessionId: text('session_id').notNull(),
-    skill: text('skill').notNull(),
-    /** manual=アプリの「フローを実行」/ detected=Desktop で手で使い終えた / flow=前の工程から */
-    trigger: text('trigger').$type<FlowTrigger>().notNull(),
-    status: text('status').$type<FlowRunStatus>().notNull().default('running'),
-    /** この工程を起こした前の工程の実行 */
-    parentRunId: text('parent_run_id'),
-    /** 結果のファイルを置いたフォルダ（アプリのフォルダからの相対パス） */
-    outputDir: text('output_dir'),
-    resultText: text('result_text'),
-    error: text('error'),
-    /** 工程で送る（送った）プロンプト */
-    prompt: text('prompt'),
-    /** 使っていない（なくしたスマホ承認の名残） */
-    approvalToken: text('approval_token'),
-    /** 許可されておらず断った操作（Claude Code の permission_denials） */
-    permissionDenials: text('permission_denials', { mode: 'json' }).$type<unknown[]>().notNull().default([]),
-    startedAt: timestamp('started_at').notNull().$defaultFn(() => new Date()),
-    finishedAt: timestamp('finished_at'),
-  },
-  (t) => [
-    foreignKey({ name: 'flow_runs_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] }).onDelete('cascade'),
-    foreignKey({ name: 'flow_runs_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('cascade'),
-    index('flow_runs_department_id_started_at_idx').on(t.departmentId, t.startedAt),
-    unique('flow_runs_approval_token_key').on(t.approvalToken),
-    check('flow_runs_trigger_check', sql`${t.trigger} IN ('manual', 'detected', 'flow', 'webhook')`),
-    check('flow_runs_status_check', sql`${t.status} IN ('waiting', 'running', 'succeeded', 'failed')`),
-  ],
-);
 
 /** タスク（一覧の「タスク」のタイムラインに並ぶ）。担当の Claude が消えても、タスクは残す */
 export const tasks = sqliteTable(

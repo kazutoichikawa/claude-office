@@ -7,7 +7,7 @@ import { isUnsent } from '@/domain/taskWork';
 
 /**
  * PUT /api/sessions/:id/department — セッションを部署に入れる・別の部署へ移す { departmentId }。null なら部署から外して未配属にする。
- * 満席・すでにその部署にいる・フローでつながっている（矢印は部署の中だけのもの）・フローの実行中なら 409
+ * 満席・すでにその部署にいるなら 409
  */
 export async function assignSessionDepartment(ctx: RouterContext): Promise<void> {
   const departmentId = readJsonBody(ctx)?.departmentId;
@@ -23,12 +23,6 @@ export async function assignSessionDepartment(ctx: RouterContext): Promise<void>
   } else if (isUnsent(current) && !(await repo.listSessionTasks(current.id)).length) {
     // 未配属の Claude には、セッションを始める画面が無い（部署のプロジェクトか、タスクから始める）
     return sendError(ctx, 409, `「${current.title}」はまだセッションが始まっていないので、部署から外せません`);
-  }
-  if (await repo.hasFlowEdges(current.id)) {
-    return sendError(ctx, 409, `「${current.title}」は部署のフローでつながっているので動かせません。先にフローの矢印を外してください`);
-  }
-  if (await repo.hasRunningFlow(current.id)) {
-    return sendError(ctx, 409, `「${current.title}」はフローの実行中なので動かせません`);
   }
   const session = await repo.assignDepartment(current.id, departmentId);
   if (!session) return sendError(ctx, 404, 'セッションが見つかりません');

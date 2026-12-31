@@ -32,12 +32,11 @@ const NOT_MINE = '#9aa3b8';
  * - sessions が増える・減る → scene.addAgent / removeAgent
  * - セッションが変わる → 名前・見た目（種類）・状態（Director）
  * - タスクのタブでは、部屋の代わりに工場。完了していないタスクの担当と Jira のチケットが、ステータスの持ち場にいる（一覧の絞り込みで隠したものは出さない）
- * - flowEdges・runningSessions → フロアの矢印
  * あわせて、Claude のクリック（bus の agent:click）で Claude のメニューを開く。
  */
 export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[], emoteTarget: RefObject<EmoteTarget | null>): void {
   const { state, dispatch } = useApp();
-  const { departments, sessions, tasks, flowEdges, runningSessions } = state;
+  const { departments, sessions, tasks } = state;
   const world = useFloorWorld();
   const today = useToday();
   const { shown, family } = useFactoryTasks();
@@ -174,17 +173,6 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
 
     prev.current = { departments, here };
   }, [scene, director, departments, sessions, tasks, shown, family, world, today, dispatch]);
-
-  // フローの矢印（実行中の工程の矢印は光らせる）
-  useEffect(() => {
-    if (!scene) return;
-    const running = new Set(runningSessions);
-    scene.setFlowLinks(
-      Object.values(flowEdges)
-        .flat()
-        .map((e) => ({ from: agentIdOf(e.from), to: agentIdOf(e.to), active: running.has(e.to) })),
-    );
-  }, [scene, flowEdges, runningSessions]);
 }
 
 /** Claude の着席・退席（bus の agent:added / agent:removed）で増える番号。座席の並びを読み直すきっかけ */

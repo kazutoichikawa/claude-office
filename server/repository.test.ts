@@ -91,19 +91,9 @@ test('チケット：キーを合わせ、閉じたら未配属の担当も外�
   assert.equal(await repo.getSession('s3'), null);
 });
 
-test('途中で失敗したら、フローの保存を全部取り消す', async () => {
-  await dept('f', 9);
-  await claude('s4', 'f');
-  await repo.saveFlow('f', { steps: [{ sessionId: 's4', skill: 'x', args: '' }], edges: [] });
-  const before = await repo.getFlow('f');
-  await assert.rejects(repo.saveFlow('f', { steps: [{ sessionId: 's4', skill: 'y', args: '' }], edges: [{ from: 's4', to: 'nai' }] }));
-  assert.deepEqual(await repo.getFlow('f'), before);
-});
-
-test('実行記録：日時と JSON が元の型で戻る', async () => {
-  const run = await repo.createFlowRun({ departmentId: 'f', sessionId: 's4', skill: 'x', trigger: 'manual', parentRunId: null, outputDir: '/tmp' });
-  assert.equal(await repo.hasRunningFlow('s4'), true);
-  const done = await repo.finishFlowRun(run.id, { ok: true, resultText: 'ok', error: null, permissionDenials: [{ a: 1 }] });
-  assert.equal(done?.deniedCount, 1);
-  assert.ok(Math.abs(Date.parse(done?.startedAt ?? '') - Date.now()) < 60_000);
+test('途中で失敗したら、全部取り消す', async () => {
+  const t = await task('残る');
+  assert.ok(typeof t === 'object');
+  await assert.rejects(repo.replaceTaskWithLink(t.id, 'nai', { id: '2', key: 'X-1' }, []));
+  assert.ok(await repo.getTask(t.id));
 });

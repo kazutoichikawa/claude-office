@@ -13,7 +13,6 @@ Claude の作業をドット絵の「会社」でビジュアライズするア�
 | Git・Node.js 22.12 以上 | API と画面（26 で動作確認） |
 | Claude Desktop（Mac） | セッションの同期と、セッションを開くとき |
 | Xcode のコマンドラインツール | Mac アプリを作るときだけ（`xcode-select --install`） |
-| Claude Code の CLI | フローを自動で動かすときだけ（ログインしておく） |
 
 Mac を前提にしている。Claude Desktop との同期と Mac アプリは、ほかの OS では使えない。
 
@@ -86,7 +85,7 @@ sqlite3 ~/Library/Application\ Support/Claude\ Office/claude-office.db ".backup 
 この Mac の中からだけ使える。画面・Mac アプリ・Claude の拡張機能（MCP）は `localhost`、Claude Code のフックは Unix ソケットで届き、同じ Wi-Fi のほかの端末からは届かない。
 
 - API は `127.0.0.1` と `::1` だけで待ち受ける（`server/index.ts`）。さらに、接続元か Host がこの Mac でないとき、Origin が Host と違うときは 403 で断る（`src/domain/localAccess.ts`）。ブラウザで開いたよそのサイトや、この Mac の別のポートのページからの呼び出しも、これで断る。
-- API には鍵が要る（`requireKey`）。鍵はサーバーが `~/Library/Application Support/claude-company/api-key`（自分だけが読める）に作り、画面のサーバー（Vite）が中継するときに付ける。鍵なしで使えるのは、`GET /api/health`・`POST /api/tasks`（MCP のタスクの追加）・トークン付きの工程の Webhook だけ（`isOpenRoute`）。
+- API には鍵が要る（`requireKey`）。鍵はサーバーが `~/Library/Application Support/claude-company/api-key`（自分だけが読める）に作り、画面のサーバー（Vite）が中継するときに付ける。鍵なしで使えるのは、`GET /api/health`・`POST /api/tasks`（MCP のタスクの追加）だけ（`isOpenRoute`）。
 - フックは、同じフォルダの Unix ソケット（`hooks.sock`、自分だけが開ける）だけで受ける。会話やツールの中身が入るので、ポートを先に使ったほかのプログラムに渡らないようにしている。
 - 画面のサーバー（5173・5273）は、この Mac の中のどのアプリからでも使える。そこを通せば、フック以外の API は使えてしまう。
 - 画面と API は、よそのサイトの枠の中に出せない（`frame-ancestors 'none'`）。
@@ -248,7 +247,8 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 - `server/index.ts` … Koa アプリ（ログ・エラー処理・アクセスの確認・JSON ボディ・ルーター）。フックは `server/lib/hookServer.ts` が別に受ける
 - `server/router.ts` … 親ルーター（`/api`）。下の2つを統合する
   - `server/routes/api_router.ts` … 画面向けの API（実装は `server/api/**`、1ファイル1関数）
-  - `server/routes/webhook_router.ts` … フローの工程の Webhook と、Claude Code のフック（実装は `server/webhooks/**`）
+  - `server/routes/ticket_router.ts` … Jira のチケットの API
+- `server/routes/webhook_router.ts` … Claude Code のフック（実装は `server/webhooks/**`）
 - `server/lib/` … 共有部品（SSE の配信ハブ、フックのログ、レスポンスの補助）
 
 | メソッド | パス | 内容 |
@@ -267,12 +267,6 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。並び順（空いている最初の場所）・色・台本はサーバーが自動で決める |
 | DELETE | `/api/departments/:id` | 部署の削除。その部署のセッションも消える（Claude Desktop 側は消えない） |
-| GET | `/api/departments/:id/flow` | 部署のフロー `{ steps, edges, eligible, webhooks }`（フローに入れられるセッション・各工程の Webhook の URL） |
-| PUT | `/api/departments/:id/flow` | フローを保存 `{ steps: [{ sessionId, skill, args }], edges: [{ from, to }] }`。フローに入れられないセッション・輪になるつなぎ方は 400。同じセッションの工程は Webhook の URL を引き継ぐ |
-| POST | `/api/departments/:id/flow/run` | フローを実行（入ってくる矢印の無い工程をすべて始める） |
-| GET | `/api/departments/:id/flow/runs` | 工程の実行記録（新しい順） |
-| POST | `/api/flow/hook/:token` | 工程の Webhook。本文（text または `{ result }`）を結果としてその工程を完了にし、次の工程へ進む |
-| GET | `/api/departments/:id/skills` | フローで選べるスキルの候補 |
 | PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
@@ -284,7 +278,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す。`{ opened: true }`（オフィスを開いたとき）なら、Desktop で消えたセッションも外す |
 | GET | `/api/attention` | Claude くんのまわりに出す吹き出し `{ items }`。利用者の対応を待っているセッション（急ぐ順）と、未読の返答があるセッション（新しい順） |
 | POST | `/api/sessions/:id/read` | このアプリから開いたセッションを、読んだことにする |
-| PUT | `/api/sessions/:id/department` | セッションを部署に入れる・別の部署へ移す `{ departmentId }`。`null` なら部署から外して未配属にする（まだ始まっていなくて、タスクも無ければ 409）。満席・すでにその部署にいる・フローでつながっている・フローの実行中なら 409 |
+| PUT | `/api/sessions/:id/department` | セッションを部署に入れる・別の部署へ移す `{ departmentId }`。`null` なら部署から外して未配属にする（まだ始まっていなくて、タスクも無ければ 409）。満席・すでにその部署にいるなら 409 |
 | GET | `/api/events` | 画面が受け取る状態変化の通知（Server-Sent Events） |
 | GET | `/api/scenarios` | 台本 |
 | GET | `/api/tasks` | タスク一覧（作った順） |
@@ -369,23 +363,6 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 - ボタンで Desktop を開いたあと30分のあいだ、同じ種類で増えた会話を選ぶ（`openedItem`）。そのあいだに同じ種類の会話を別の用事で始めると、そちらを選ぶことがある。
 - 1つに決められないときは紐づけない（URL を貼る）。
 - 待っている途中でサーバーを再起動すると、待つのをやめる。
-
-## フロー（部署内のセッションをつないでスキルを順に実行）
-
-部署のモーダルの「⛓ フロー」で、部署のセッションごとに「実行するスキル」「追加の指示」「終わったら次に動くセッション」を決める。
-フロアには、つながりをClaude の足元に点線の矢印で描く（実行中は黄色）。
-
-フローに入れられるのは、Claude Code と紐づき、一度フックが届いた（作業フォルダが分かる）セッションだけ。サーバーが `claude -p --resume <session_id> --output-format stream-json "/スキル …"` を、そのセッションの作業フォルダ（`sessions.claude_code_cwd`）で裏実行し、終わったら次へ進む。
-
-- **始まり方**：ダイアログの「保存して実行」（入ってくる矢印の無い工程から）、工程の Webhook が叩かれたとき、Code のセッションが Desktop で手でそのスキルを使い終えたとき
-  （フックの PreToolUse の Skill ツール、または `/スキル名` で始まるプロンプトのあとの Stop で検知）。
-- **Webhook**：工程ごとに `http://localhost:8787/api/flow/hook/<token>` を発行する（ダイアログの「この工程の Webhook」でコピー）。本文（text、または JSON の `{ result }`）を結果として、その工程を完了にして次へ進む。
-- **工程の承認**：そのセッションで許可済みの操作だけ行う（承認が要る操作は断って続ける。断った数は記録に残る）。実行がエラーで終わったら、そこでフローを止めてトーストで知らせる。
-- **受け渡し**：前の工程の最後の返答（Webhook が叩かれたときは、その本文）を「前の工程の結果：…」として次のプロンプトに添える。
-- **結果のファイル**：工程ごとに `outputs/<部署名>/<セッション名>_<YYYYMMDD-HHmmss>/` に `prompt.md`・`result.md`・`run.json`（記録・断った操作）・`log.jsonl`（自動の工程の出力）を残す（`outputs/` は Git の対象外）。
-- 合流（矢印が2本入る）は、どちらかの前の工程が終わるたびに実行する。自動の工程は 30 分で打ち切る。同じセッションに自動の工程が重なったら順番待ち。
-  サーバーを再起動すると、実行中の工程は失敗になる。
-- 裏実行に使う CLI は `CLAUDE_BIN` → PATH 上の `claude` → `~/.local/bin/claude` の順に探す。**CLI は Desktop とは別にログインが必要**（ターミナルで `claude` を起動して `/login`。`claude auth status` の `loggedIn` が true になっていること）。未ログインだと工程は「Not logged in」で失敗する。
 
 ## セッションの種類による見た目
 
@@ -472,7 +449,6 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
 - Claude にカーソルを乗せると、歩くのや仕事をやめ、こちらを向いて笑顔になる（「タスク」のタブの工場でも同じ）。カーソルを外すと、続きから動く。
 - ドラッグして離した Claude は、その場所にぽんっと現れる（家具や壁の上なら、いちばん近い歩けるところ）。Esc でやめたときや移せなかったときは、元の場所へ走って戻る。
 - ドラッグ以外で部署に入った Claude は、部屋の入口（手前の中央）から歩いて入ってくる（画面を開いたときに、もういる Claude は除く）。
-- フローの矢印でつながっている・フローの実行中の Claude は、移すことも外すこともできない（矢印は部署の中だけのものなので、先に外す）。
 - 部屋には、部署ごとに違うラグと家具（ソファ・水そう・自販機など）が置かれる。部署の ID から決めるので、作成時にランダムに決まり、そのあとは変わらない（`src/domain/roomDecor.ts`、絵は `src/game/world/furniture.ts`）。
 - 手の空いている Claude は、ときどき2人で近寄って話す（部屋ごとと、通路で1組まで。`src/game/scenes/Chats.ts`）。仕事や承認待ちが入ればすぐやめる。吹き出しは対応が要るときだけのものなので使わない。
 - 部署のモーダルの「← 前へ」「次へ →」で部署を並び替えられる。フロアの部屋を同じ順に置き直す。
@@ -510,12 +486,11 @@ src/
 │  ├─ store.ts                アプリの状態と reducer（部署・セッション・プロダクト・ダイアログ・本棚・トースト）
 │  ├─ actions.ts              操作（API を呼び、成功したら dispatch・トースト）と SSE の受け取り
 │  ├─ AppContext.tsx          AppProvider / useApp（状態・操作・scene を配る。SSE の購読）
-│  └─ useOfficeScene.ts       ストアの変化を Phaser のフロアへ送る（部屋・着席・状態・フローの矢印）
+│  └─ useOfficeScene.ts       ストアの変化を Phaser のフロアへ送る（部屋・着席・状態）
 ├─ core/
 │  └─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:click / agent:added / agent:removed）
 ├─ domain/
 │  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
-│  ├─ flow.ts                 フローの決まり（輪の検出・工程の動かし方・プロンプト・出力フォルダ名）。flow.test.ts がテスト
 │  ├─ rules.ts                画面・API で共通の決まり（入力チェック・上限・金額の表示）。rules.test.ts がテスト
 │  ├─ taskPlan.ts            タスクの決まり（種別・ステータス・日付の計算・入力チェック）。taskPlan.test.ts がテスト
 │  ├─ taskFiles.ts           参照資料の決まり（形式・上限）。taskFiles.test.ts がテスト
@@ -556,8 +531,7 @@ src/
       ├─ TaskDialog.tsx       タスクの作成・編集・削除のモーダル
       ├─ ProductCard.tsx      プロダクト1件（部署のモーダルの中に並ぶ。押すと詳細）
       ├─ OfficeDialog.tsx     部署・Claude のメニューのモーダル（画面は office/）
-      ├─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
-      └─ FlowDialog.tsx       部署のフローの編集（スキル・つながり・Webhook）と実行の記録のモーダル
+      └─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
 claude/
 ├─ connector/                 タスクを作る MCP サーバー（index.mjs）、権限を絞る起動役（run.sh・sandbox.sb）、Claude Desktop の拡張機能の定義（manifest.json）
 └─ pack.sh                    拡張機能（.mcpb）を claude/dist に作る（npm run mcp:pack）

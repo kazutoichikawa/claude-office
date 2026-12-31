@@ -3,7 +3,6 @@ import type { TicketList, TicketSync } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, Task } from '@/domain/types';
-import type { FlowEdge, FlowRun } from '@/domain/flow';
 
 /** 開いているモーダルの画面 */
 export type DialogState =
@@ -30,8 +29,6 @@ export type DialogState =
   | { kind: 'ledger'; ledger: LedgerKind; productId: string; focusRowId?: string }
   | { kind: 'ledgerRowForm'; ledger: LedgerKind; productId: string; rowId?: string }
   | { kind: 'deleteLedgerRow'; ledger: LedgerKind; productId: string; rowId: string }
-  // フロー
-  | { kind: 'flow'; zoneId: string }
   // タスク
   /** taskId なし：作成 */
   /** error は、開いたときに出しておくエラー */
@@ -65,10 +62,7 @@ export interface AppState {
   hiddenStatuses: string[];
   /** チケットの取得の様子。null はまだ読めていない */
   ticketSync: TicketSync | null;
-  flowEdges: Record<string, FlowEdge[]>;
-  runningSessions: string[];
   requests: Record<string, string>;
-  lastFlowRun: FlowRun | null;
   /** 開いている部署のモーダル。dialog はこの上に重なる */
   departmentId: string | null;
   dialog: DialogState | null;
@@ -114,8 +108,6 @@ export type Action =
   | { type: 'tasks/upsert'; task: Task }
   | { type: 'tasks/remove'; id: string }
   | { type: 'tasks/hide-statuses'; names: string[] }
-  | { type: 'flowEdges/set'; zoneId: string; edges: FlowEdge[] }
-  | { type: 'flowRun/received'; run: FlowRun }
   | { type: 'request/set'; zoneId: string; text: string }
   | { type: 'department/open'; zoneId: string }
   | { type: 'department/close' }
@@ -139,10 +131,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     tasks: null,
     hiddenStatuses: [],
     ticketSync: null,
-    flowEdges: {},
-    runningSessions: [],
     requests: {},
-    lastFlowRun: null,
     departmentId: null,
     dialog: null,
     returnTo: null,
@@ -211,9 +200,7 @@ export function reducer(state: AppState, action: Action): AppState {
         products: state.products.filter((p) => p.departmentId !== action.id),
         // サーバーと同じく、タスクは担当なしで残す
         tasks: detachTasks(state.tasks, gone),
-        flowEdges: withoutKey(state.flowEdges, action.id),
         requests: withoutKey(state.requests, action.id),
-        runningSessions: state.runningSessions.filter((id) => !gone.has(id)),
         departmentId: state.departmentId === action.id ? null : state.departmentId,
         bookshelf: state.bookshelf?.zoneId === action.id ? null : state.bookshelf,
       };
@@ -227,7 +214,6 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         sessions: state.sessions.filter((s) => s.id !== action.id),
         tasks: detachTasks(state.tasks, new Set([action.id])),
-        runningSessions: state.runningSessions.filter((id) => id !== action.id),
       };
     case 'products/upsert':
       return { ...state, products: upsertById(state.products, action.product) };
@@ -257,14 +243,6 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, tasks: upsertById(state.tasks ?? [], action.task) };
     case 'tasks/remove':
       return { ...state, tasks: state.tasks?.filter((t) => t.id !== action.id) ?? null };
-    case 'flowEdges/set':
-      return { ...state, flowEdges: { ...state.flowEdges, [action.zoneId]: action.edges } };
-    case 'flowRun/received': {
-      const { run } = action;
-      const active = run.status === 'running';
-      const rest = state.runningSessions.filter((id) => id !== run.sessionId);
-      return { ...state, lastFlowRun: run, runningSessions: active ? [...rest, run.sessionId] : rest };
-    }
     case 'request/set':
       return { ...state, requests: { ...state.requests, [action.zoneId]: action.text } };
     case 'department/open':

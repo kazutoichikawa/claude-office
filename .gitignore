@@ -4,7 +4,6 @@ dist
 .env
 .env.*
 !.env.example
-outputs
 *.dump
 *.db
 *.db-*

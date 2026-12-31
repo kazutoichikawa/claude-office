@@ -43,7 +43,7 @@ interface DepartmentDetailProps {
   onClose: () => void;
 }
 
-/** 部署の中身：名前（✎ でその場で変更）・プロジェクト・依頼文・プロダクト・Claude の一覧・フロー・並び順・削除 */
+/** 部署の中身：名前（✎ でその場で変更）・プロジェクト・依頼文・プロダクト・Claude の一覧・並び順・削除 */
 function DepartmentDetail({ zone, order, agents, onClose }: DepartmentDetailProps) {
   const { state, dispatch, actions } = useApp();
   const { dept } = zone;
@@ -264,17 +264,6 @@ function DepartmentDetail({ zone, order, agents, onClose }: DepartmentDetailProp
         onClick={() => openDialog({ kind: 'addSession', zoneId }, { zoneId })}
       >
         {full ? `満席です（${SEATS_PER_DEPARTMENT}席）` : '＋ セッションを追加'}
-      </button>
-
-      <button
-        type="button"
-        className="padd pflow"
-        data-role="flow"
-        aria-haspopup="dialog"
-        data-zone-id={zoneId}
-        onClick={() => openDialog({ kind: 'flow', zoneId }, { zoneId })}
-      >
-        ⛓ フロー（セッションをつないでスキルを順に実行）
       </button>
 
       <div className="dfoot">

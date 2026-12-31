@@ -61,7 +61,7 @@ export interface Session {
   claudeCodeConnected?: boolean;
   /** 作成時に選んだ種類（紐づく前の見た目に使う） */
   kind?: NewSessionKind;
-  /** Claude Code のセッションの作業フォルダ（フックの cwd）。フローで続きを裏実行するのに使う */
+  /** Claude Code のセッションの作業フォルダ（フックの cwd） */
   claudeCodeCwd?: string;
   /** 連携した Claude Code のセッション ID（フックの session_id） */
   claudeCodeSessionId?: string;

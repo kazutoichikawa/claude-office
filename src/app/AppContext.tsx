@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useS
 import type { CompanyDataSource } from '@/services/dataSource';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import type { Department, Product, Session, Task } from '@/domain/types';
-import type { FlowRun } from '@/domain/flow';
 import type { TicketList } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
@@ -44,10 +43,9 @@ export function AppProvider(props: {
     [source, fallback],
   );
 
-  // 起動時：モック表示の知らせと、各部署のフローの矢印
+  // 起動時：モック表示の知らせ
   useEffect(() => {
     if (fallback) actions.toast('DBに接続できないため、モックデータで表示しています');
-    for (const d of stateRef.current.departments) void actions.loadFlowEdges(d.id);
   }, [actions, fallback]);
 
   // フックで変わったセッションの状態などを、サーバーからリアルタイムに受け取る
@@ -69,7 +67,6 @@ export function AppProvider(props: {
     events.addEventListener('task-changed', (ev) => h.taskChanged(parse<{ task: Task }>(ev).task));
     events.addEventListener('task-updated', (ev) => h.taskUpdated(parse<{ task: Task }>(ev).task));
     events.addEventListener('tickets', (ev) => h.ticketsFetched(parse<TicketList>(ev)));
-    events.addEventListener('flow-run', (ev) => h.flowRun(parse<{ run: FlowRun }>(ev).run));
     return () => events.close();
   }, [fallback]);
 

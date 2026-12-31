@@ -25,9 +25,9 @@ export function isLocalAccess(r: { remoteAddress?: string; host?: string; origin
 }
 
 /**
- * 鍵が無くても使える API か。死活の確認と、それぞれの用途に絞ったものだけ：
- * Claude の拡張機能（MCP）のタスクの追加、トークン付きの工程の Webhook。ほかは画面のサーバーが鍵を付けて中継する
+ * 鍵が無くても使える API か。死活の確認と、Claude の拡張機能（MCP）のタスクの追加だけ。
+ * ほかは画面のサーバーが鍵を付けて中継する
  */
 export const isOpenRoute = (method: string, path: string): boolean =>
   (method === 'GET' && path === '/api/health') ||
-  (method === 'POST' && (path === '/api/tasks' || /^\/api\/flow\/hook\/[^/]+$/.test(path)));
+  (method === 'POST' && path === '/api/tasks');

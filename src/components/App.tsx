@@ -9,14 +9,13 @@ import { SplitHandle } from '@/components/SplitHandle';
 import { DepartmentDialog } from '@/components/dialogs/DepartmentDialog';
 import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
 import { ProductDialog } from '@/components/dialogs/ProductDialog';
-import { FlowDialog } from '@/components/dialogs/FlowDialog';
 import { TaskDialog } from '@/components/dialogs/TaskDialog';
 import { Bookshelf } from '@/components/Bookshelf';
 import { SettingsPage } from '@/components/settings/SettingsPage';
 
 /**
  * 画面全体。上から、フロアの表示枠（Area）、高さを変えるつまみ、連携セッションとタスクの枠（ListPanel）。
- * モーダル（部署／Claude のメニューなど／プロダクト／フロー／タスク）と本棚パネルは最後に置く。
+ * モーダル（部署／Claude のメニューなど／プロダクト／タスク）と本棚パネルは最後に置く。
  * 設定ページ（#/settings）は、その上に全面で重ねる。
  */
 export function App({ scenarios }: { scenarios: Scenario[] }) {
@@ -52,7 +51,6 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
       <DepartmentDialog />
       <OfficeDialog />
       <ProductDialog />
-      <FlowDialog />
       <TaskDialog />
       <Bookshelf />
       {settings ? <SettingsPage /> : null}

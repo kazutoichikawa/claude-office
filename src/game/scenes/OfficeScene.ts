@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
 import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type CrewPlace } from '@/game/world/factoryLayout';
-import { Floor, type FamilyLink, type FlowLink } from '@/game/world/Floor';
+import { Floor, type FamilyLink } from '@/game/world/Floor';
 import { doorOf, LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Mark, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute, nearestHall, nearestIn, type Point } from '@/domain/hallWalk';
@@ -67,13 +67,6 @@ export class OfficeScene extends Phaser.Scene {
     this.onReady?.(this);
   }
 
-  /** フロアに描くフローの矢印 */
-  private flowLinks: FlowLink[] = [];
-
-  setFlowLinks(links: FlowLink[]): void {
-    this.flowLinks = links;
-  }
-
   /** 工場で結ぶ、Jira のチケットの親子 */
   private familyLinks: FamilyLink[] = [];
 
@@ -83,7 +76,7 @@ export class OfficeScene extends Phaser.Scene {
 
   update(): void {
     const now = performance.now();
-    this.floor.draw((id) => this.agentsIn(id), now, { flow: this.flowLinks, family: this.familyLinks }, (id) => this.agents.get(id));
+    this.floor.draw((id) => this.agentsIn(id), now, this.familyLinks, (id) => this.agents.get(id));
     this.chats.update(now, this.agents, this.world);
     this.pointAgent();
     for (const a of [...this.agents.values()]) {

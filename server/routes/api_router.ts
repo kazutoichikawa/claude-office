@@ -19,11 +19,6 @@ import { renameSession } from '@server/api/sessions/renameSession';
 import { linkSessionClaudeSession } from '@server/api/sessions/linkSessionClaudeSession';
 import { deleteSession } from '@server/api/sessions/deleteSession';
 import { reorderDepartments } from '@server/api/departments/reorderDepartments';
-import { getDepartmentFlow } from '@server/api/flow/getDepartmentFlow';
-import { saveDepartmentFlow } from '@server/api/flow/saveDepartmentFlow';
-import { runDepartmentFlow } from '@server/api/flow/runDepartmentFlow';
-import { listDepartmentFlowRuns } from '@server/api/flow/listDepartmentFlowRuns';
-import { listDepartmentSkills } from '@server/api/flow/listDepartmentSkills';
 import {
   addLedgerRow,
   createProduct,
@@ -71,11 +66,6 @@ apiRouter
   .patch('/departments/:id', renameDepartment)
   .delete('/departments/:id', deleteDepartment)
   .put('/departments/:id/claude-project', linkDepartmentClaudeProject)
-  .get('/departments/:id/flow', getDepartmentFlow)
-  .put('/departments/:id/flow', saveDepartmentFlow)
-  .post('/departments/:id/flow/run', runDepartmentFlow)
-  .get('/departments/:id/flow/runs', listDepartmentFlowRuns)
-  .get('/departments/:id/skills', listDepartmentSkills)
 
   .get('/sessions', listSessions)
   .post('/sessions', createSession)

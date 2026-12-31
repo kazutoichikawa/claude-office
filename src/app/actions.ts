@@ -1,7 +1,6 @@
-import type { CompanyDataSource, FlowInfo, TicketConnectionState } from '@/services/dataSource';
+import type { CompanyDataSource, TicketConnectionState } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
-import type { DepartmentFlow, FlowRun } from '@/domain/flow';
 import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
@@ -67,13 +66,6 @@ export interface Actions {
   /** id があれば置き換え、無ければ足す */
   saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string): Promise<Result>;
   deleteTicketConnection(id: string): Promise<Result>;
-  // フロー
-  loadFlowEdges(zoneId: string): Promise<void>;
-  getFlow(zoneId: string): Promise<FlowInfo>;
-  getSkills(zoneId: string): Promise<string[]>;
-  getFlowRuns(zoneId: string): Promise<FlowRun[]>;
-  saveFlow(zoneId: string, flow: DepartmentFlow): Promise<Result>;
-  runFlow(zoneId: string): Promise<Result>;
   // 共通
   openUrl(url: string): void;
   /** 紐づいたセッションを Claude Desktop で開く。開けるものが無ければ false */
@@ -136,14 +128,6 @@ export function makeActions(
   const noSession = { ok: false as const, error: 'この Claude のセッションが見つかりません' };
   /** 別の画面などで先に消されていたプロダクトを、画面のデータからも外す */
   const dropProduct = (productId: string) => dispatch({ type: 'products/remove', id: productId });
-
-  const loadFlowEdges = async (zoneId: string) => {
-    try {
-      dispatch({ type: 'flowEdges/set', zoneId, edges: (await source.getFlow(zoneId)).edges });
-    } catch {
-      // 矢印が出ないだけなので無視する
-    }
-  };
 
   const closeForm = () => {
     if (getState().dialog?.kind === 'taskForm') dispatch({ type: 'dialog/close' });
@@ -226,7 +210,6 @@ export function makeActions(
         dispatch({ type: 'departments/set', departments: [...getState().departments, dept] });
         // 新しい部署への視点の移動は useOfficeScene が描き直しのあとに行う
         toast(`部署「${dept.name}」を追加しました`);
-        void loadFlowEdges(dept.id);
         return { ok: true };
       } catch (e) {
         return failure(e, '部署を追加できませんでした');
@@ -618,30 +601,6 @@ export function makeActions(
       }
     },
 
-    // ---------- フロー ----------
-    loadFlowEdges,
-    getFlow: (zoneId) => source.getFlow(zoneId),
-    getSkills: (zoneId) => source.getSkills(zoneId),
-    getFlowRuns: (zoneId) => source.getFlowRuns(zoneId),
-    saveFlow: async (zoneId, flow) => {
-      try {
-        const saved = await source.saveFlow(zoneId, flow);
-        dispatch({ type: 'flowEdges/set', zoneId, edges: saved.edges });
-        toast('フローを保存しました');
-        return { ok: true };
-      } catch (e) {
-        return failure(e, 'フローを保存できませんでした');
-      }
-    },
-    runFlow: async (zoneId) => {
-      try {
-        await source.runFlow(zoneId);
-        return { ok: true };
-      } catch (e) {
-        return failure(e, 'フローを実行できませんでした');
-      }
-    },
-
     // ---------- 共通 ----------
     openUrl,
     openSession,
@@ -705,18 +664,6 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     /** Jira のチケットを取得した */
     ticketsFetched({ tickets, sync }: TicketList): void {
       dispatch({ type: 'tickets/set', tickets, sync });
-    },
-    /** 工程の実行が始まった・終わった → トースト、フロアの矢印、開いているダイアログの記録 */
-    flowRun(run: FlowRun): void {
-      const name = getState().sessions.find((s) => s.id === run.sessionId)?.title ?? 'Claude';
-      dispatch({ type: 'flowRun/received', run });
-      if (run.status === 'running') toast(`「${name}」が /${run.skill} を始めました`);
-      else
-        toast(
-          run.status === 'succeeded'
-            ? `「${name}」の /${run.skill} が終わりました（${run.outputDir ?? ''}）`
-            : `「${name}」の /${run.skill} が失敗したため、フローを止めました：${run.error ?? ''}`,
-        );
     },
   };
 }

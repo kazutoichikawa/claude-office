@@ -27,12 +27,11 @@ test('isLocalAccess: この Mac の別のポートのページ（ほかの開発
   assert.equal(isLocalAccess({ ...mac, host: 'localhost:5273', origin: 'http://127.0.0.1:5273' }), false);
 });
 
-test('isOpenRoute: 鍵が無くても使えるのは、死活の確認・タスクの追加・工程の Webhook だけ', () => {
+test('isOpenRoute: 鍵が無くても使えるのは、死活の確認・タスクの追加だけ', () => {
   assert.equal(isOpenRoute('GET', '/api/health'), true);
   assert.equal(isOpenRoute('POST', '/api/tasks'), true);
-  assert.equal(isOpenRoute('POST', '/api/flow/hook/abc123'), true);
   for (const [method, path] of [
     ['GET', '/api/tasks'], ['DELETE', '/api/tasks/1'], ['POST', '/api/tasks/1/start'], ['POST', '/api/tasks/'], ['POST', '/api/hooks'],
-    ['PUT', '/api/departments/x/flow'], ['POST', '/api/departments/x/flow/run'], ['POST', '/api/flow/hook/a/b'], ['POST', '/api/flow/hook/'], ['GET', '/api/sessions'],
+    ['PUT', '/api/departments/x/claude-project'], ['GET', '/api/sessions'],
   ]) assert.equal(isOpenRoute(method, path), false, `${method} ${path}`);
 });

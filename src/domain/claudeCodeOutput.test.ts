@@ -1,21 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastAssistantText, parseResultLine } from '@/domain/claudeCodeOutput';
-
-test('parseResultLine picks the result message from stream-json output', () => {
-  assert.equal(parseResultLine('{"type":"assistant","message":{}}'), null);
-  assert.equal(parseResultLine('not json'), null);
-  assert.deepEqual(
-    parseResultLine('{"type":"result","subtype":"success","is_error":false,"result":"完了しました","permission_denials":[{"tool_name":"Write"}]}'),
-    { isError: false, text: '完了しました', permissionDenials: [{ tool_name: 'Write' }] },
-  );
-  assert.deepEqual(parseResultLine('{"type":"result","subtype":"error_max_turns","is_error":true}'), {
-    isError: true,
-    text: '',
-    permissionDenials: [],
-  });
-});
+import { lastAssistantText } from '@/domain/claudeCodeOutput';
 
 test('lastAssistantText returns the text of the last assistant message in a transcript', () => {
   const jsonl = [

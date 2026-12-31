@@ -2,20 +2,13 @@ import { hallFloor, LOBBY_ID, M, type WorldLayout } from '@/game/world/officeLay
 import { FACTORY_ID } from '@/game/world/factoryLayout';
 import { FactoryFloor, type FamilyLink } from '@/game/world/FactoryFloor';
 import { DepartmentRoom } from '@/game/world/DepartmentRoom';
-import { fillRect, glow, hex, type G } from '@/game/world/paint';
+import { fillRect, glow, type G } from '@/game/world/paint';
 import type { Agent } from '@/game/objects/Agent';
 
 export type { FamilyLink };
 
-/** フローの矢印（Claude から Claude へ）。active=矢印の先が実行中 */
-export interface FlowLink {
-  from: string;
-  to: string;
-  active: boolean;
-}
-
 /**
- * オフィスのフロア全体。外壁と廊下の床を描き、その上に部署の部屋（DepartmentRoom）を並べ、フローの矢印を重ねる。
+ * オフィスのフロア全体。外壁と廊下の床を描き、その上に部署の部屋（DepartmentRoom）を並べる。
  * 毎フレーム Graphics に描き直す。
  */
 export class Floor {
@@ -36,16 +29,15 @@ export class Floor {
     this.rooms = world.zones.map((z) => new DepartmentRoom(this.g, z));
   }
 
-  draw(agentsOf: (zoneId: string) => Agent[], now: number, links: { flow: FlowLink[]; family: FamilyLink[] }, agent: (id: string) => Agent | undefined): void {
+  draw(agentsOf: (zoneId: string) => Agent[], now: number, family: FamilyLink[], agent: (id: string) => Agent | undefined): void {
     this.g.clear();
     this.drawGround();
-    this.factory?.draw(agentsOf(FACTORY_ID), now, this.dropZone, links.family, agent);
+    this.factory?.draw(agentsOf(FACTORY_ID), now, this.dropZone, family, agent);
     if (this.factory) return;
     for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
     for (const room of this.rooms) room.drawHighlights(agentsOf(room.zoneId), now);
     this.drawDropZone();
-    for (const l of links.flow) this.drawLink(l, agent, now);
   }
 
   private drawDropZone(): void {
@@ -53,33 +45,6 @@ export class Floor {
     const z = this.dropZone && this.world.zones.find((x) => x.dept.id === this.dropZone);
     if (!z) return;
     glow(this.g, { x: z.ox, y: z.oy, width: z.width, height: z.height });
-  }
-
-  /**
-   * フローのつながり：Claude の足元どうしを点線の矢印で結ぶ（実行中は黄色で流れる）。
-   * 頭の上は名札と吹き出しが重なるので、足元に描く
-   */
-  private drawLink(l: FlowLink, agent: (id: string) => Agent | undefined, now: number): void {
-    const a = agent(l.from);
-    const b = agent(l.to);
-    if (!a || !b) return;
-    const x1 = a.x, y1 = a.y + 4, x2 = b.x, y2 = b.y + 4;
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    if (len < 8) return;
-    const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-    const color = hex(l.active ? '#ffe14a' : '#b7c0ff');
-    const alpha = l.active ? 1 : 0.8;
-    const shift = l.active ? (now / 60) % 6 : 0;
-    this.g.lineStyle(1, color, alpha);
-    // 両端は頭にかからないよう少し空ける
-    for (let d = 6 + shift; d < len - 8; d += 6) {
-      const e = Math.min(d + 3, len - 8);
-      this.g.lineBetween(x1 + ux * d, y1 + uy * d, x1 + ux * e, y1 + uy * e);
-    }
-    // 矢じり
-    const tx = x2 - ux * 7, ty = y2 - uy * 7;
-    this.g.fillStyle(color, alpha);
-    this.g.fillTriangle(tx, ty, tx - ux * 4 - uy * 3, ty - uy * 4 + ux * 3, tx - ux * 4 + uy * 3, ty - uy * 4 - ux * 3);
   }
 
   /** 外壁と、部屋のあいだの廊下の床（市松模様） */

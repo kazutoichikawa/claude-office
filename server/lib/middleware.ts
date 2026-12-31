@@ -1,7 +1,7 @@
 import type { Middleware } from 'koa';
 import { isKey, KEY_HEADER } from '@server/lib/localKey';
 import { isLocalAccess, isOpenRoute } from '@/domain/localAccess';
-import { errorForLog, maskUrl } from '@/domain/secrets';
+import { errorForLog } from '@/domain/secrets';
 
 /** 例外を JSON { error } にする。画面に出してよいもの（expose）以外は、中身を伏せる */
 export const errorHandler: Middleware = async (ctx, next) => {
@@ -41,8 +41,7 @@ export const noFraming: Middleware = async (ctx, next) => {
 /** アクセスログ（--> 受信 / <-- 応答 ステータス 所要時間） */
 export const requestLogger: Middleware = async (ctx, next) => {
   const start = Date.now();
-  const url = maskUrl(ctx.url);
-  console.log(`--> ${ctx.method} ${url}`);
+  console.log(`--> ${ctx.method} ${ctx.url}`);
   await next();
-  console.log(`<-- ${ctx.method} ${url} ${ctx.status} ${Date.now() - start}ms`);
+  console.log(`<-- ${ctx.method} ${ctx.url} ${ctx.status} ${Date.now() - start}ms`);
 };

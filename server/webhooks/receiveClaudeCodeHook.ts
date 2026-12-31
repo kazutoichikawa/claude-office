@@ -3,9 +3,7 @@ import * as repo from '@server/repository';
 import { readJsonBody, sendJson } from '@server/lib/http';
 import { logHook } from '@server/lib/hookLog';
 import { publish } from '@server/lib/liveEvents';
-import { flows, seenSkills } from '@server/lib/flowRunner';
 import { advanceTasks } from '@server/lib/taskProgress';
-import { detectSkillUse } from '@/domain/flow';
 import { claudeCodeOpenUrl, findLinkToken, isClaudeCodeSessionId, isDesktopSessionId, stateFromHook, type HookInput } from '@/domain/sessionState';
 import { errorForLog } from '@/domain/secrets';
 
@@ -22,8 +20,6 @@ type Hook = HookInput & { cwd?: unknown; prompt?: unknown; tool_name?: unknown; 
 export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
   const h = readJsonBody(ctx) as Hook | null;
   const status = h ? stateFromHook(h) : null;
-  const usedSkill = h ? detectSkillUse(h) : null;
-  if (usedSkill) seenSkills.add(usedSkill);
   // Claude Desktop の Code セッションなら、フックの URL に ?host_session=local_… が付いてくる
   const hostQ = ctx.query.host_session;
   const host = isDesktopSessionId(hostQ) ? hostQ : undefined;
@@ -71,9 +67,8 @@ export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
   logHook(h, status, session?.id ?? null, host);
   if (!session) return sendJson(ctx, 202, { matched: null, status });
   await repo.setSessionStatus(session.id, status, host);
-  // 作業フォルダ（フローの裏実行に使う）と、Desktop で手でスキルを使い終えたかの検知
+  // 作業フォルダ
   if (typeof h.cwd === 'string' && h.cwd !== session.claudeCodeCwd) await repo.setSessionCwd(session.id, h.cwd);
-  await flows.onHook(session.id, h).catch((e) => console.error('[flow] フックの処理に失敗しました', errorForLog(e)));
   await advanceTasks(session.id, h).catch((e) => console.error('[task] 返答からタスクを進められませんでした', errorForLog(e)));
   const hostChanged = !!host && host !== session.claudeDesktopSessionId;
   if (session.status !== status || !session.claudeCodeConnected || hostChanged) {
