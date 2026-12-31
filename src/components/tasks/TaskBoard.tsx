@@ -4,6 +4,7 @@ import { crewIdOf } from '@/app/ids';
 import { useToday } from '@/app/useToday';
 import { ColumnHandle } from '@/components/tasks/ColumnHandle';
 import { COLUMNS, fitColumns, loadColumns, saveColumns, type Column } from '@/app/taskColumns';
+import { keepTaskPlace, loadTaskScale, saveTaskScale, taskPlace, type TaskScale } from '@/app/taskView';
 import { useTextSize } from '@/app/textSize';
 import { textScale } from '@/domain/textSize';
 import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
@@ -17,7 +18,7 @@ import { ticketFamily } from '@/domain/ticketFamily';
 import type { EpicProgress, Task, TaskInput, TicketLevel, TicketParent } from '@/domain/types';
 
 /** 1日の幅（px）。月は日付だけ、週は曜日も出す */
-const DAY_W = { week: 64, month: 26 };
+const DAY_W: Record<TaskScale, number> = { week: 64, month: 26 };
 /** これより細いバーは、中に期間を書かない（標準の文字のとき） */
 const SPAN_W = 84;
 /** 今日の前後に並べる日数。タスクがあれば LIMIT まで広げる */
@@ -36,7 +37,8 @@ export function TaskBoard() {
   const { state, dispatch, actions } = useApp();
   const { sessions, tasks, hiddenStatuses: hiddenNames, selectedAgentId: selected } = state;
   const today = useToday();
-  const [scale, setScale] = useState<keyof typeof DAY_W>('week');
+  const [scale, setScale] = useState(loadTaskScale);
+  useEffect(() => saveTaskScale(scale), [scale]);
   const [failed, setFailed] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -90,11 +92,23 @@ export function TaskBoard() {
     return { days: list, months: groups };
   }, [origin, last]);
 
-  // 左端に見えている日を覚えておき、倍率や並べる範囲が変わっても同じ日を見せる
-  const leftDay = useRef(today - 1);
+  // 左端に見えている日を覚えておき、倍率や並べる範囲が変わっても、タブを替えて戻っても、同じ日を見せる
+  const place = useRef(taskPlace(today));
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollLeft = (leftDay.current - origin) * dayW;
-  }, [origin, dayW]);
+    if (loaded && scrollRef.current) scrollRef.current.scrollLeft = (place.current.left - origin) * dayW;
+  }, [origin, dayW, loaded]);
+  const keep = useRef((_el: HTMLElement) => {});
+  keep.current = (el) => {
+    place.current = { left: origin + el.scrollLeft / dayW, top: el.scrollTop, today };
+    keepTaskPlace(place.current);
+  };
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!loaded || !el) return;
+    el.scrollTop = place.current.top;
+    // onScroll は遅れて届くので、タブを替えて一覧が消える前に、いまのところを読んでおく
+    return () => keep.current(el);
+  }, [loaded]);
   const page = (dir: 1 | -1) => {
     const el = scrollRef.current;
     if (el) el.scrollBy({ left: dir * Math.max(dayW, Math.floor((el.clientWidth - labelW) / dayW - 1) * dayW), behavior: 'smooth' });
@@ -431,7 +445,7 @@ export function TaskBoard() {
         className={drop ? 'tkscroll dragging' : 'tkscroll'}
         ref={scrollRef}
         onScroll={(e) => {
-          leftDay.current = origin + e.currentTarget.scrollLeft / dayW;
+          keep.current(e.currentTarget);
         }}
       >
         <div
