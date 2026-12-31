@@ -66,7 +66,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   );
 
   // 看板・本棚の中身（名前・色・A1 などの記号）はストアの部署から
-  const { zones, stations, lounge, lanes } = useFloorWorld();
+  const { zones, stations, lounge } = useFloorWorld();
   // 名札は scene に座っている Claude（着席・退席で読み直す）。名前は titleOf
   // biome-ignore lint/correctness/useExhaustiveDependencies: version は着席・退席の合図（そのたびに scene の Claude を読み直す）
   const agents = useMemo(
@@ -131,8 +131,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       const { stations } = scene.world;
       // 出荷口の看板は、Claude をつまんでいるあいだだけ出す
       const exit = kind === 'done' && stations && [...scene.agents.values()].some((a) => a.held) ? exitArea(stations) : undefined;
-      const none = kind === 'none' && scene.world.lounge ? scene.world.lanes?.find((l) => !l.key) : undefined;
-      const s = none ?? (kind === 'lounge' ? scene.world.lounge : stations?.find((x) => x.kind === kind));
+      const s = kind === 'lounge' ? scene.world.lounge : stations?.find((x) => x.kind === kind);
       el.style.visibility = s || exit ? '' : 'hidden';
       if (s) Object.assign(el.style, pct(s.x + 4, s.y + 2));
       else if (exit) Object.assign(el.style, pct(exit.x + exit.width - 2, exit.y + exit.height + 2));
@@ -305,11 +304,6 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       {scene && lounge ? (
         <div className="zlabel station" style={{ '--zc': '#ffd84d' } as CSSProperties} ref={setIn(stationEls, 'station', 'lounge')}>
           エピック
-        </div>
-      ) : null}
-      {scene && lounge && lanes?.some((l) => !l.key) ? (
-        <div className="zlabel station" style={{ '--zc': '#9aa3b8' } as CSSProperties} ref={setIn(stationEls, 'station', 'none')}>
-          エピックなし
         </div>
       ) : null}
       {scene && stations ? (
