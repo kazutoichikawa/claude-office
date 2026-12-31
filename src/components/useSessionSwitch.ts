@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useApp } from '@/app/AppContext';
 import { useSettingsOpen } from '@/app/page';
-import { nextSelection, switchStep } from '@/domain/sessionSwitch';
+import { listenShortcuts } from '@/app/shortcuts';
+import { nextSelection } from '@/domain/sessionSwitch';
+import { released, type Shortcut } from '@/domain/shortcuts';
 import type { Session } from '@/domain/types';
 
 /** 開いてから、オフィスが手前に戻りきるまで。別のデスクトップへ移る時間も入れる（mac/behind.swift の keepFor と moveLimit の合計） */
@@ -15,7 +17,7 @@ export interface SwitchItem {
 }
 
 /**
- * ⌘Tab のように、control を押したまま ] で下へ・[ で上へ選び、control を離すとそのセッションを開く。items は並んでいる順。
+ * ⌘Tab のように、control を押したまま ] で下へ・[ で上へ選び、control を離すとそのセッションを開く（キーは設定で変えられる）。items は並んでいる順。
  * Mac アプリではオフィスが手前に残るので、続けて選べる。次は、いま開いたセッションの続きから始まる。
  * 選んでいる・開いた Claude（state.selectedAgentId）は、フロアでも枠で囲む（OverlayLayer）。Esc・別のアプリに移ったときは開かずにやめる
  */
@@ -42,13 +44,14 @@ export function useSessionSwitch(items: SwitchItem[], active: boolean): void {
         opened.current = null;
         return select(null);
       }
-      const step = switchStep(e);
-      if (!step || latest.current.busy) return;
-      e.preventDefault();
-      select(nextSelection(latest.current.items.map((i) => i.agentId), picked.current ?? opened.current?.agentId ?? null, step));
     };
+    /** 押したままにしているキー。離したら開く */
+    let holding: Shortcut | null = null;
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key !== 'Control' || !picked.current) return;
+      if (holding && released(holding, e)) open();
+    };
+    const open = () => {
+      if (!picked.current) return;
       const item = latest.current.items.find((i) => i.agentId === picked.current);
       if (!item) return select(null);
       picked.current = null; // 枠は、開いたしるしに残す
@@ -61,10 +64,21 @@ export function useSessionSwitch(items: SwitchItem[], active: boolean): void {
       if (opened.current && Date.now() - opened.current.at < KEEP_MS) return;
       select(null);
     };
+    const unlisten = listenShortcuts(
+      ['next', 'prev'],
+      (action, e, shortcut) => {
+        if (latest.current.busy) return;
+        e?.preventDefault();
+        holding = shortcut;
+        select(nextSelection(latest.current.items.map((i) => i.agentId), picked.current ?? opened.current?.agentId ?? null, action === 'next' ? 1 : -1));
+      },
+      open,
+    );
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', cancel);
     return () => {
+      unlisten();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', cancel);

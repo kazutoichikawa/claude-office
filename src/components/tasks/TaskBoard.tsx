@@ -467,11 +467,6 @@ export function TaskBoard() {
           )}
         </div>
       </div>
-      {jumps.length ? (
-        <p className="slhint tkhint">
-          <kbd>control</kbd> を押したまま <kbd>]</kbd> で下、<kbd>[</kbd> で上のタスクを選び、離すとセッションを開く
-        </p>
-      ) : null}
     </div>
   );
 }

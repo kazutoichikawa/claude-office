@@ -1,7 +1,7 @@
 import { useApp } from '@/app/AppContext';
 import { useSeatOrder } from '@/app/useOfficeScene';
 
-/** フロアの下の行：稼働中の Claude の人数と、足すボタン（オフィスなら部署、タスクならタスク。タスクを読み込めるまでは出さない） */
+/** 一覧の枠のいちばん下の行：稼働中の Claude の人数と、足すボタン（オフィスなら部署、タスクならタスク。タスクを読み込めるまでは出さない） */
 export function OfficeBar() {
   const { state, scene, dispatch } = useApp();
   const { activeCount } = useSeatOrder();

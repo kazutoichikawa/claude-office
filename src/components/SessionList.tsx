@@ -76,9 +76,6 @@ export function SessionList() {
     <div ref={listRef}>
       <div className="sldepts" style={{ gridTemplateColumns: `repeat(${plan.cols}, minmax(0, 1fr))` }}>{zones.map((z, i) => section(z.dept.id, z.dept.name, z, plan.rooms[i].span))}</div>
       {section(LOBBY_ID, '未配属')}
-      <p className="slhint">
-        <kbd>control</kbd> を押したまま <kbd>]</kbd> で下、<kbd>[</kbd> で上へ選び、離すと開く
-      </p>
     </div>
   );
 }

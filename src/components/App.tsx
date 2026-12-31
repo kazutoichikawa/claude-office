@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react';
 import type { Scenario } from '@/domain/types';
 import { useApp } from '@/app/AppContext';
 import { useSettingsOpen } from '@/app/page';
+import { sendShortcuts } from '@/app/shortcuts';
 import { Area } from '@/components/floor/Area';
 import { ListPanel } from '@/components/ListPanel';
 import { SplitHandle } from '@/components/SplitHandle';
-import { OfficeBar } from '@/components/OfficeBar';
 import { DepartmentDialog } from '@/components/dialogs/DepartmentDialog';
 import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
 import { ProductDialog } from '@/components/dialogs/ProductDialog';
@@ -15,13 +15,16 @@ import { Bookshelf } from '@/components/Bookshelf';
 import { SettingsPage } from '@/components/settings/SettingsPage';
 
 /**
- * 画面全体。上から、フロアの表示枠（Area）と人数・部署の追加の行、高さを変えるつまみ、連携セッションとタスクの枠（ListPanel）。
+ * 画面全体。上から、フロアの表示枠（Area）、高さを変えるつまみ、連携セッションとタスクの枠（ListPanel）。
  * モーダル（部署／Claude のメニューなど／プロダクト／フロー／タスク）と本棚パネルは最後に置く。
  * 設定ページ（#/settings）は、その上に全面で重ねる。
  */
 export function App({ scenarios }: { scenarios: Scenario[] }) {
   const { scene, state, dispatch, actions } = useApp();
   const settings = useSettingsOpen();
+
+  // Mac アプリに、いまのショートカットキーを渡す
+  useEffect(() => void sendShortcuts(), []);
 
   // 設定ページに隠れるモーダルと本棚は閉じ、戻ったら設定のボタンにフォーカスを戻す
   const wasOpen = useRef(settings);
@@ -43,7 +46,6 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
     <>
       <div className="app" inert={settings}>
         <Area scenarios={scenarios} />
-        <OfficeBar />
         <SplitHandle />
         <ListPanel />
       </div>

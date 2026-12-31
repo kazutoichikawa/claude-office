@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 import { useApp } from '@/app/AppContext';
 import { HOME_HREF, SETTINGS_HREF, useSettingsOpen } from '@/app/page';
 import type { View } from '@/app/store';
-import { viewKey } from '@/domain/sessionSwitch';
+import { listenShortcuts, useShortcuts } from '@/app/shortcuts';
+import { shortcutText } from '@/domain/shortcuts';
+import { OfficeBar } from '@/components/OfficeBar';
 import { SessionList } from '@/components/SessionList';
 import { TaskBoard } from '@/components/tasks/TaskBoard';
 
@@ -17,6 +19,7 @@ export function ListPanel() {
   const { state, dispatch, actions } = useApp();
   const { listHeight, tasks, view: tab } = state;
   const settings = useSettingsOpen();
+  const { keys } = useShortcuts();
   const panelRef = useRef<HTMLElement>(null);
   /** セッションの一覧の高さ。高さが自動のときも、タブを替えるたびにオフィスが伸び縮みしないよう、タスクも同じ高さにする */
   const autoHeight = useRef(0);
@@ -33,21 +36,17 @@ export function ListPanel() {
     dispatch({ type: 'view/set', view: next });
   };
 
-  // control + 1 / 2 で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない。設定ページからは、戻って切り替える
+  // ショートカットキー（はじめは control + 1 / 2）で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない。設定ページからは、戻って切り替える
   const latest = useRef({ pick, settings, busy: false });
   latest.current = { pick, settings, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const next = viewKey(e);
-      if (!next) return;
-      e.preventDefault();
+    return listenShortcuts(['sessions', 'tasks'], (next, e) => {
+      e?.preventDefault();
       const now = latest.current;
-      if (now.busy || e.repeat) return;
+      if (now.busy || e?.repeat) return;
       if (now.settings) window.location.hash = HOME_HREF;
-      now.pick(next);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+      now.pick(next === 'tasks' ? 'tasks' : 'sessions');
+    });
   }, []);
   const height = listHeight ?? (tab === 'tasks' ? Math.max(TASKS_MIN, autoHeight.current) : undefined);
   const tabButton = (id: View, label: string, keys: string, count?: number) => (
@@ -81,8 +80,8 @@ export function ListPanel() {
             document.getElementById(`sltab-${next}`)?.focus();
           }}
         >
-          {tabButton('sessions', 'オフィス', 'control + 1')}
-          {tabButton('tasks', 'タスク', 'control + 2', open)}
+          {tabButton('sessions', 'オフィス', shortcutText(keys.sessions))}
+          {tabButton('tasks', 'タスク', shortcutText(keys.tasks), open)}
         </div>
         <a className="setlink" href={SETTINGS_HREF}>
           <i aria-hidden="true">⚙</i>設定
@@ -96,6 +95,7 @@ export function ListPanel() {
           <TaskBoard />
         </div>
       ) : null}
+      <OfficeBar />
     </aside>
   );
 }

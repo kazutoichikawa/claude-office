@@ -1,6 +1,7 @@
 import { HOME_HREF } from '@/app/page';
 import { useFocusOnMount } from '@/components/dialogs/parts';
 import { JiraSettings } from '@/components/settings/JiraSettings';
+import { ShortcutSettings } from '@/components/settings/ShortcutSettings';
 import { Toast } from '@/components/Toast';
 
 /** 設定ページ。オフィスの上に全面で重ねる（オフィスは動いたまま残すので、戻ると元のところから続く） */
@@ -15,6 +16,7 @@ export function SettingsPage() {
           </a>
           <h1 id="set-title">設定</h1>
         </header>
+        <ShortcutSettings />
         <JiraSettings />
       </div>
       <Toast />

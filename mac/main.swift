@@ -80,7 +80,7 @@ final class DevServers {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMenuItemValidation {
     private var window: NSWindow!
     private var webView: OfficeWebView!
     private let servers = DevServers()
@@ -89,7 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// 開く・閉じるアニメーションの途中（二重に始めない）
     private var zooming = false
     private var behind: BehindOpener!
-    private var switchKeys: SwitchKeys!
+    private var shortcutKeys: ShortcutKeys!
+    /// Claude くんのメニューの「オフィスを開く」。ショートカットキーを添える
+    private var openItem: NSMenuItem!
     /// 最後に閉じたときの画面の写し（次に開くアニメーションで使う）
     private var pageSnapshot: NSImage?
     private let background = NSColor(red: 0x16 / 255, green: 0x1a / 255, blue: 0x33 / 255, alpha: 1)
@@ -105,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "openBehind")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "shortcuts")
         webView = OfficeWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -132,17 +135,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         mini?.action = #selector(closeOffice)
 
         let menu = NSMenu()
-        let open = menu.addItem(withTitle: "オフィスを開く", action: #selector(openOffice), keyEquivalent: HotKey.menuKey)
-        open.keyEquivalentModifierMask = HotKey.menuModifiers
-        open.target = self
+        openItem = menu.addItem(withTitle: "オフィスを開く", action: #selector(openOffice), keyEquivalent: "")
+        openItem.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Claude Office を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         pet = Pet(menu: menu, onClick: { [weak self] in self?.openOffice(nil) }, onBubble: { [weak self] in self?.bubbleClicked($0) })
         pet.show()
-        _ = HotKey.register(id: 1, key: HotKey.officeKey, modifiers: HotKey.officeModifiers) { [weak self] in self?.toggleOffice() }
-        switchKeys = SwitchKeys(
-            onStep: { [weak self] in self?.stepFromOutside($0) },
-            onRelease: { [weak self] in self?.sendKey("keyup", "Control", control: false) })
+        shortcutKeys = ShortcutKeys(
+            onOffice: { [weak self] in self?.toggleOffice() },
+            onPress: { [weak self] in self?.pressedOutside($0) },
+            onRelease: { [weak self] in self?.sendShortcut($0, "release") })
+        showOpenKey()
         connect()
         watchAttention()
     }
@@ -181,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
-    // ---------- ほかのアプリを使っているときの control + ] / [ / 1 / 2 ----------
+    // ---------- ショートカットキー（hotkey.swift） ----------
 
     func applicationDidBecomeActive(_ notification: Notification) { updateSwitchKeys() }
     func applicationDidResignActive(_ notification: Notification) { updateSwitchKeys() }
@@ -189,20 +192,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func applicationDidUnhide(_ notification: Notification) { updateSwitchKeys() }
 
     /// オフィスが閉じているあいだは、ほかのアプリのキーを取らない
-    private func updateSwitchKeys() { switchKeys?.set(window.isVisible && !NSApp.isHidden && !NSApp.isActive) }
+    private func updateSwitchKeys() { shortcutKeys?.set(outside: window.isVisible && !NSApp.isHidden && !NSApp.isActive) }
 
     /// 選んでいるところが見え、続きのキー（Esc など）も届くように、オフィスを手前に出す
-    private func stepFromOutside(_ key: String) {
+    private func pressedOutside(_ action: String) {
         guard window.isVisible, !zooming else { return }
-        sendKey("keydown", key, control: true)
+        sendShortcut(action, "press")
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// 画面には、じかに押したときと同じキーとして渡す（src/components/useSessionSwitch.ts）
-    private func sendKey(_ type: String, _ key: String, control: Bool) {
-        webView.evaluateJavaScript("window.dispatchEvent(new KeyboardEvent('\(type)', { key: '\(key)', ctrlKey: \(control), cancelable: true })); 0")
+    /// 画面に、どの操作のキーかを知らせる（src/app/shortcuts.ts の listenShortcuts）
+    private func sendShortcut(_ action: String, _ phase: String) {
+        webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('office-shortcut', { detail: { action: '\(action)', phase: '\(phase)' } })); 0")
+    }
+
+    private func showOpenKey() {
+        guard let shortcut = shortcutKeys.shortcuts["office"] else { return }
+        openItem.keyEquivalent = shortcut.menuKey
+        openItem.keyEquivalentModifierMask = shortcut.menuModifiers
+    }
+
+    /// 設定ページから：{ keys } でキーを変え、ほかで使われているものを返す。{ paused } で、新しいキーを押してもらうあいだ止める
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.name == "shortcuts", origin.host == pageURL.host, origin.port == pageURL.port,
+              let body = message.body as? [String: Any] else { return replyHandler(nil, "受け取れないメッセージです") }
+        if body["paused"] != nil {
+            shortcutKeys.pause()
+            return replyHandler(["taken": [String]()], nil)
+        }
+        guard let keys = body["keys"], JSONSerialization.isValidJSONObject(keys),
+              let data = try? JSONSerialization.data(withJSONObject: keys),
+              let shortcuts = try? JSONDecoder().decode([String: Shortcut].self, from: data) else { return replyHandler(nil, "キーを読めませんでした") }
+        let taken = shortcutKeys.change(shortcuts)
+        showOpenKey()
+        replyHandler(["taken": taken], nil)
     }
 
     func applicationWillTerminate(_ notification: Notification) { servers.stop() }
