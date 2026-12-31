@@ -2,7 +2,7 @@
 // - 普段は Claude くん（pet.swift）が画面の下を歩き、クリックするとポンっと飛び上がり、オフィスがすぐ開く。閉じると Claude くんが上から降りてくる
 // - 開いたオフィスは、常にほかのウインドウの手前に出す（メニュー「表示」で切り替え。どの操作スペースにも出る）
 // - 画面・API のサーバーが止まっていれば起動し、アプリの終了時に、自分で起動した分だけ止める
-// - claude:// や obsidian://、ほかのサイトへのリンクは、担当のアプリで開く
+// - claude:// や、ほかのサイトへのリンクは、担当のアプリで開く
 import AppKit
 import WebKit
 
@@ -332,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func isOffice(_ url: URL) -> Bool { url.host == pageURL.host && url.port == pageURL.port }
 
     private func openOutside(_ url: URL) {
-        guard ["http", "https", "claude", "obsidian"].contains(url.scheme?.lowercased() ?? "") else { return }
+        guard ["http", "https", "claude"].contains(url.scheme?.lowercased() ?? "") else { return }
         NSWorkspace.shared.open(url)
     }
 

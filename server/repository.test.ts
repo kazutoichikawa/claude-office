@@ -30,9 +30,9 @@ test('DB のファイルは自分だけが読める', () => {
 test('部署を消すと、セッションとプロダクトも消え、セッションは削除済みとして覚える', async () => {
   await dept('d1', 0);
   await claude('s1', 'd1', 'https://claude.ai/chat/11111111-1111-4111-8111-111111111111');
-  const product = await repo.createProduct('d1', { name: 'p', description: '', targetRevenue: 0, url: null, docPath: null });
+  const product = await repo.createProduct('d1', { name: 'p', description: '', targetRevenue: 0, url: null });
   assert.ok(typeof product === 'object');
-  assert.equal(await repo.createProduct('d1', { name: 'p', description: '', targetRevenue: 0, url: null, docPath: null }), 'duplicate');
+  assert.equal(await repo.createProduct('d1', { name: 'p', description: '', targetRevenue: 0, url: null }), 'duplicate');
   assert.ok(await repo.addLedgerRow('costs', product.id, { item: '費用', amount: 100 }));
   assert.equal(await repo.addLedgerRow('costs', 'nai', { item: '費用', amount: 100 }), null);
   assert.equal((await repo.listProducts())[0].costs[0].amount, 100);
@@ -41,6 +41,20 @@ test('部署を消すと、セッションとプロダクトも消え、セッ�
   assert.equal(await repo.getSession('s1'), null);
   assert.deepEqual(await repo.listProducts(), []);
   assert.equal((await repo.listDismissed()).length, 1);
+});
+
+test('本棚の資料：1つの部署にいくつでも置け、部署を消すと一緒に消える', async () => {
+  await dept('shelf', 5);
+  const a = await repo.createShelfItem('shelf', { title: 'A', url: 'https://a.jp' });
+  assert.ok(a);
+  assert.ok(await repo.createShelfItem('shelf', { title: 'B', url: 'https://b.jp' }));
+  assert.equal(await repo.createShelfItem('nai', { title: 'C', url: 'https://c.jp' }), null);
+  assert.equal((await repo.updateShelfItem(a.id, { title: 'A2', url: 'https://a2.jp' }))?.departmentId, 'shelf');
+  assert.deepEqual((await repo.listShelfItems()).map((i) => i.title).sort(), ['A2', 'B']);
+  assert.equal(await repo.deleteShelfItem(a.id), true);
+  assert.equal(await repo.deleteShelfItem(a.id), false);
+  await repo.deleteDepartment('shelf');
+  assert.deepEqual(await repo.listShelfItems(), []);
 });
 
 test('部署の並び替え：場所の重複にならずに置き直す', async () => {

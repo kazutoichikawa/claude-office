@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 import type { NewSessionKind, ScenarioStep, SessionStatus, TaskKind, TaskStatus } from '@/domain/types';
 import type { StatusMap } from '@/domain/ticket';
-import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '@/domain/rules';
+import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX, SHELF_TITLE_MAX, SHELF_URL_MAX } from '@/domain/rules';
 import { TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX } from '@/domain/taskPlan';
 
 /*
@@ -108,8 +108,6 @@ export const products = sqliteTable(
     targetRevenue: integer('target_revenue').notNull().default(0),
     /** プロダクトの URL（http(s)）。無ければ null */
     url: text('url'),
-    /** 資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。未設定なら null */
-    docPath: text('doc_path'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
@@ -121,6 +119,24 @@ export const products = sqliteTable(
     check('products_name_check', sql`length(${t.name}) BETWEEN 1 AND ${sql.raw(String(PRODUCT_NAME_MAX))}`),
     check('products_description_check', sql`length(${t.description}) <= ${sql.raw(String(PRODUCT_DESCRIPTION_MAX))}`),
     check('products_target_revenue_check', sql`${t.targetRevenue} >= 0`),
+  ],
+);
+
+/** 部署の本棚に置く資料（URL）。部署の子（部署1つに複数） */
+export const shelfItems = sqliteTable(
+  'shelf_items',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    departmentId: text('department_id').notNull(),
+    title: text('title').notNull(),
+    url: text('url').notNull(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [
+    foreignKey({ name: 'shelf_items_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] }).onDelete('cascade'),
+    index('shelf_items_department_id_idx').on(t.departmentId),
+    check('shelf_items_title_check', sql`length(${t.title}) BETWEEN 1 AND ${sql.raw(String(SHELF_TITLE_MAX))}`),
+    check('shelf_items_url_check', sql`length(${t.url}) BETWEEN 1 AND ${sql.raw(String(SHELF_URL_MAX))}`),
   ],
 );
 

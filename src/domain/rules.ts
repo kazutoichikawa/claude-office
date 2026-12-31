@@ -1,3 +1,4 @@
+import type { ShelfItemInput } from '@/domain/types';
 /** 1部署（1部屋）の席数 = 部署に置けるセッションの上限（画面・API で共通） */
 export const SEATS_PER_DEPARTMENT = 10;
 
@@ -147,80 +148,37 @@ export function validateProductUrl(raw: unknown): Check<string | null> {
   return { ok: false, error: 'URL は http:// か https:// で始まる形で入力してください' };
 }
 
-/** 資料を置く Obsidian の保管庫の名前（保管庫は1つ） */
-export const OBSIDIAN_VAULT = 'Obsidian Vault';
-export const DOC_PATH_MAX = 300;
+export const SHELF_TITLE_MAX = 80;
+export const SHELF_URL_MAX = 2000;
+/** 本棚の資料に使える URL の種類。javascript: などは開くと危ないので、Web だけにする */
+const SHELF_PROTOCOLS = ['http:', 'https:'];
 
-/** Obsidian で開く URL（obsidian://open?vault=…&file=…）の保管庫とファイル。開く先が無い・形が違えば null */
-function parseObsidianOpenUrl(v: string): { vault: string; file: string } | null {
-  let u: URL;
+/** 本棚の資料の追加・編集の入力 */
+export function validateShelfItem(raw: unknown): Check<ShelfItemInput> {
+  if (typeof raw !== 'object' || raw === null) return { ok: false, error: '入力を確認してください' };
+  const r = raw as Record<string, unknown>;
+  const title = checkText(r.title, '資料の名前', SHELF_TITLE_MAX);
+  if (!title.ok) return title;
+  const url = checkText(r.url, 'URL', SHELF_URL_MAX);
+  if (!url.ok) return url;
+  if (!URL.canParse(url.value) || !SHELF_PROTOCOLS.includes(new URL(url.value).protocol)) {
+    return { ok: false, error: 'URL は http:// か https:// で始まる形で入力してください' };
+  }
+  return { ok: true, value: { title: title.value, url: url.value } };
+}
+
+/** 資料の一覧に、名前の下に出す行き先（サイトとパス） */
+export function shelfUrlLabel(url: string): string {
+  const u = new URL(url);
+  const path = u.pathname.replace(/\/$/, '');
   try {
-    u = new URL(v);
+    return u.host + decodeURIComponent(path);
   } catch {
-    return null;
+    return u.host + path; // % の並びが文字に戻せない
   }
-  if (u.protocol !== 'obsidian:' || u.host !== 'open') return null;
-  const vault = u.searchParams.get('vault')?.trim() ?? '';
-  const file = u.searchParams.get('file')?.trim() ?? '';
-  return vault && file ? { vault, file } : null;
 }
 
-const isObsidianUrl = (v: string) => /^obsidian:/i.test(v);
-
-/**
- * 保管庫の中のパスにする。Mac のフルパス（/Users/…/Obsidian Vault/…、~/Documents/Obsidian Vault/…）なら
- * 保管庫のフォルダ名より後ろを取り出す。区切りは / にそろえ、前後の空白と先頭・末尾の / を除く
- */
-function vaultRelative(path: string): string {
-  const segs = path.trim().replaceAll('\\', '/').split('/');
-  const i = segs.indexOf(OBSIDIAN_VAULT);
-  return (i >= 0 ? segs.slice(i + 1) : segs).join('/').replace(/^\/+|\/+$/g, '').trim();
-}
-
-/**
- * プロダクトの資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。空なら null。.. は不可。
- * - Mac のフルパスで入れても、保管庫の中のパスにして保存する
- * - Obsidian の「Obsidian URL をコピー」で取った URL（ノートを指す）は、そのまま保存して、そのノートを開く
- */
-export function validateDocPath(raw: unknown): Check<string | null> {
-  if (raw === undefined || raw === null) return { ok: true, value: null };
-  if (typeof raw !== 'string') return { ok: false, error: '資料フォルダのパスを確認してください' };
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true, value: null };
-  if (isObsidianUrl(trimmed)) {
-    if (!parseObsidianOpenUrl(trimmed)) {
-      return { ok: false, error: 'Obsidian の URL は「Obsidian URL をコピー」で取ったもの（obsidian://open?vault=…&file=…）を入れてください' };
-    }
-    if ([...trimmed].length > DOC_PATH_MAX) return { ok: false, error: `資料フォルダのパスは${DOC_PATH_MAX}文字以内にしてください` };
-    return { ok: true, value: trimmed };
-  }
-  const v = vaultRelative(trimmed);
-  if (!v) return { ok: false, error: `「${OBSIDIAN_VAULT}」の中のフォルダを指定してください` };
-  if (v.split('/').some((s) => s.trim() === '..')) return { ok: false, error: '資料フォルダのパスに .. は使えません' };
-  if ([...v].length > DOC_PATH_MAX) return { ok: false, error: `資料フォルダのパスは${DOC_PATH_MAX}文字以内にしてください` };
-  return { ok: true, value: v };
-}
-
-/**
- * 資料を Obsidian で開く URL。
- * - 保存した Obsidian の URL（ノート）は、そのまま開く
- * - フォルダは Obsidian の「開く」では開けないので、検索（path:"フォルダ"）で中のノートを一覧にする
- */
-export function obsidianFolderUrl(docPath: string): string {
-  if (isObsidianUrl(docPath)) return docPath;
-  const query = `path:"${vaultRelative(docPath)}"`;
-  return `obsidian://search?vault=${encodeURIComponent(OBSIDIAN_VAULT)}&query=${encodeURIComponent(query)}`;
-}
-
-/** 画面に出す資料フォルダ（URL は中のパス、別の保管庫なら「保管庫：パス」で見せる） */
-export function docPathLabel(docPath: string): string {
-  if (!isObsidianUrl(docPath)) return vaultRelative(docPath);
-  const o = parseObsidianOpenUrl(docPath);
-  if (!o) return docPath;
-  return o.vault === OBSIDIAN_VAULT ? o.file : `${o.vault}：${o.file}`;
-}
-
-type ProductFields = { name?: string; description?: string; targetRevenue?: number; url?: string | null; docPath?: string | null };
+type ProductFields = { name?: string; description?: string; targetRevenue?: number; url?: string | null };
 
 /**
  * プロダクトの作成・編集の入力。partial=false（作成）なら name 必須で、省略した項目は既定値。
@@ -250,11 +208,6 @@ export function validateProductInput(raw: unknown, partial: boolean): Check<Prod
     const c = validateProductUrl(r.url);
     if (!c.ok) return c;
     out.url = c.value;
-  }
-  if (!partial || has('docPath')) {
-    const c = validateDocPath(r.docPath);
-    if (!c.ok) return c;
-    out.docPath = c.value;
   }
   return { ok: true, value: out };
 }

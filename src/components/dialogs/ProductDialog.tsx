@@ -34,7 +34,7 @@ function screenKey(d: ProductDialogState): string {
 /**
  * プロダクトのモーダル（画面を入れ替えて使う）。
  *
- * - 詳細：名前・詳細・URL・資料（Obsidian で開く）・目標売上・費用合計・売上合計（合計を押すと内訳）・編集・削除
+ * - 詳細：名前・詳細・URL・目標売上・費用合計・売上合計（合計を押すと内訳）・編集・削除
  * - 内訳：費用／売上実績の行の一覧。1行ずつ追加・編集・削除し、そのたびに保存する
  */
 export function ProductDialog() {

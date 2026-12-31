@@ -2,11 +2,11 @@ import { and, asc, count, eq, inArray, isNotNull, isNull, like, max, ne, sql } f
 import { idFromUrl } from '@/domain/desktopSync';
 import { cellOf } from '@/domain/rules';
 import { createLinkToken } from '@/domain/sessionState';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus, Task, TaskFile, TaskInput } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, ProductInput, Scenario, Session, SessionStatus, ShelfItem, ShelfItemInput, Task, TaskFile, TaskInput } from '@/domain/types';
 import { TASK_FILES_MAX } from '@/domain/taskFiles';
 import { taskFilePath } from '@server/lib/taskFiles';
 import { db } from '@server/db/client';
-import { departments, dismissedSessions, productCosts, products, productSales, scenarios, sessions, taskFiles, tasks, ticketConnections, ticketLinks } from '@server/db/schema';
+import { departments, dismissedSessions, productCosts, products, productSales, scenarios, sessions, shelfItems, taskFiles, tasks, ticketConnections, ticketLinks } from '@server/db/schema';
 import type { TicketConnection, TicketLink } from '@/domain/ticket';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
@@ -315,7 +315,6 @@ const toProduct = (r: ProductRow, ledgers: Record<LedgerKind, Map<string, Ledger
   description: r.description,
   targetRevenue: r.targetRevenue,
   url: r.url,
-  docPath: r.docPath,
   costs:ledgers.costs.get(r.id) ?? [],
   sales: ledgers.sales.get(r.id) ?? [],
 });
@@ -396,6 +395,36 @@ export async function deleteLedgerRow(kind: LedgerKind, productId: string, rowId
   const t = ledgerTables[kind];
   const rows = await db.delete(t).where(and(eq(t.id, rowId), eq(t.productId, productId))).returning({ id: t.id });
   return rows.length > 0;
+}
+
+// ---------- 本棚の資料 ----------
+
+const toShelfItem = ({ createdAt: _createdAt, ...i }: typeof shelfItems.$inferSelect): ShelfItem => i;
+
+/** 全部署の本棚の資料（足した順） */
+export async function listShelfItems(): Promise<ShelfItem[]> {
+  return (await db.select().from(shelfItems).orderBy(asc(shelfItems.createdAt), asc(shelfItems.id))).map(toShelfItem);
+}
+
+/** 本棚に資料を足す。部署が無ければ null */
+export async function createShelfItem(departmentId: string, input: ShelfItemInput): Promise<ShelfItem | null> {
+  try {
+    const [row] = await db.insert(shelfItems).values({ departmentId, ...input }).returning();
+    return toShelfItem(row);
+  } catch (e) {
+    if (isMissingParent(e)) return null;
+    throw e;
+  }
+}
+
+/** 資料の名前と URL を変える。無ければ null */
+export async function updateShelfItem(id: string, input: ShelfItemInput): Promise<ShelfItem | null> {
+  const [row] = await db.update(shelfItems).set(input).where(eq(shelfItems.id, id)).returning();
+  return row ? toShelfItem(row) : null;
+}
+
+export async function deleteShelfItem(id: string): Promise<boolean> {
+  return (await db.delete(shelfItems).where(eq(shelfItems.id, id)).returning({ id: shelfItems.id })).length > 0;
 }
 
 // ---------- タスク ----------

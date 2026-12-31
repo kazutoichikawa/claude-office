@@ -12,9 +12,8 @@ import {
   validateProductInput,
   validateProductName,
   validateProductUrl,
-  validateDocPath,
-  docPathLabel,
-  obsidianFolderUrl,
+  shelfUrlLabel,
+  validateShelfItem,
 } from '@/domain/rules';
 
 test('validateAmount', () => {
@@ -47,7 +46,7 @@ test('validateProductUrl', () => {
 test('validateProductInput', () => {
   assert.deepEqual(validateProductInput({ name: 'A' }, false), {
     ok: true,
-    value: { name: 'A', description: '', targetRevenue: 0, url: null, docPath: null },
+    value: { name: 'A', description: '', targetRevenue: 0, url: null },
   });
   assert.deepEqual(validateProductInput({ targetRevenue: '500' }, true), { ok: true, value: { targetRevenue: 500 } });
   assert.equal(validateProductInput({}, false).ok, false);
@@ -98,74 +97,24 @@ test('validateDepartmentOrder requires every department exactly once', () => {
   assert.equal(validateDepartmentOrder('a,b,c', ids).ok, false);
 });
 
-test('validateDocPath', () => {
-  assert.deepEqual(validateDocPath('  /Claude Company/副業/ '), { ok: true, value: 'Claude Company/副業' });
-  assert.deepEqual(validateDocPath('a\\b'), { ok: true, value: 'a/b' });
-  assert.deepEqual(validateDocPath(''), { ok: true, value: null });
-  assert.deepEqual(validateDocPath(null), { ok: true, value: null });
-  assert.deepEqual(validateDocPath(undefined), { ok: true, value: null });
-  assert.equal(validateDocPath('a/../b').ok, false);
-  assert.equal(validateDocPath('a'.repeat(301)).ok, false);
-  assert.equal(validateDocPath(3).ok, false);
+test('validateShelfItem は Web の URL を受け付ける', () => {
+  assert.deepEqual(validateShelfItem({ title: ' 議事録 ', url: ' https://docs.google.com/document/d/1/edit?tab=t.0#h ' }), {
+    ok: true,
+    value: { title: '議事録', url: 'https://docs.google.com/document/d/1/edit?tab=t.0#h' },
+  });
+  assert.equal(validateShelfItem({ title: 'a', url: 'http://localhost:3000' }).ok, true);
 });
 
-test('obsidianFolderUrl はフォルダを Obsidian の検索（path:）で開く', () => {
-  assert.equal(
-    obsidianFolderUrl('Claude Company/副業'),
-    `obsidian://search?vault=Obsidian%20Vault&query=${encodeURIComponent('path:"Claude Company/副業"')}`,
-  );
+test('validateShelfItem は、名前か URL が無い・開くと危ない・長すぎるものを断る', () => {
+  for (const url of ['', 'example.com', 'javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', 'file:///etc/hosts', 'obsidian://open?vault=V&file=a', `https://a.jp/${'x'.repeat(2000)}`, null])
+    assert.equal(validateShelfItem({ title: 'a', url }).ok, false, String(url).slice(0, 30));
+  assert.equal(validateShelfItem({ title: ' ', url: 'https://a.jp' }).ok, false);
+  assert.equal(validateShelfItem({ title: 'あ'.repeat(81), url: 'https://a.jp' }).ok, false);
+  assert.equal(validateShelfItem(null).ok, false);
 });
 
-test('validateDocPath は Mac のフルパスから保管庫の中のパスを取り出す', () => {
-  const want = { ok: true, value: 'Claude Company/副業' };
-  assert.deepEqual(validateDocPath('/Users/me/Documents/Obsidian Vault/Claude Company/副業'), want);
-  assert.deepEqual(validateDocPath('Users/me/Documents/Obsidian Vault/Claude Company/副業/'), want);
-  assert.deepEqual(validateDocPath('~/Documents/Obsidian Vault/Claude Company/副業'), want);
-  assert.deepEqual(validateDocPath('Obsidian Vault/Claude Company/副業'), want);
-  assert.equal(validateDocPath('/Users/me/Documents/Obsidian Vault').ok, false);
-});
-
-test('obsidianFolderUrl は保存済みのフルパス（先頭の / が取れたもの）も保管庫の中のパスにして開く', () => {
-  assert.equal(
-    obsidianFolderUrl('Users/me/Documents/Obsidian Vault/Claude Company/副業'),
-    obsidianFolderUrl('Claude Company/副業'),
-  );
-});
-
-// Obsidian の「Obsidian URL をコピー」で取った URL を貼ったとき
-const COPIED = 'obsidian://open?vault=Obsidian%20Vault&file=Claude%20Company%2F%E5%89%AF%E6%A5%AD%2F%E7%84%A1%E9%A1%8C%E3%81%AE%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB';
-
-test('validateDocPath は Obsidian の URL（ノートを指す）をそのまま残す', () => {
-  assert.deepEqual(validateDocPath(COPIED), { ok: true, value: COPIED });
-});
-
-test('validateDocPath は別の保管庫の URL をそのまま残す', () => {
-  const other = 'obsidian://open?vault=Work&file=notes%2Fa';
-  assert.deepEqual(validateDocPath(other), { ok: true, value: other });
-});
-
-test('validateDocPath は開く先の無い Obsidian の URL を受け付けない', () => {
-  assert.equal(validateDocPath('obsidian://open?vault=Obsidian%20Vault').ok, false);
-  assert.equal(validateDocPath('obsidian://search?vault=Obsidian%20Vault&query=x').ok, false);
-});
-
-test('obsidianFolderUrl は保存済みの Obsidian の URL を包まずにそのまま返す', () => {
-  assert.equal(obsidianFolderUrl(COPIED), COPIED);
-});
-
-test('docPathLabel は URL を読みやすいパスにして見せる', () => {
-  assert.equal(docPathLabel('Claude Company/副業'), 'Claude Company/副業');
-  assert.equal(docPathLabel(COPIED), 'Claude Company/副業/無題のファイル');
-  assert.equal(docPathLabel('Users/me/Documents/Obsidian Vault/Claude Company/副業'), 'Claude Company/副業');
-  assert.equal(docPathLabel('obsidian://open?vault=Work&file=notes%2Fa'), 'Work：notes/a');
-});
-
-test('validateProductInput の docPath', () => {
-  const created = validateProductInput({ name: 'x', docPath: 'a/b' }, false);
-  assert.ok(created.ok && created.value.docPath === 'a/b');
-  const createdNone = validateProductInput({ name: 'x' }, false);
-  assert.ok(createdNone.ok && createdNone.value.docPath === null);
-  assert.deepEqual(validateProductInput({ docPath: '' }, true), { ok: true, value: { docPath: null } });
-  const untouched = validateProductInput({ name: 'x' }, true);
-  assert.ok(untouched.ok && !('docPath' in untouched.value));
+test('shelfUrlLabel は行き先を読みやすくする', () => {
+  assert.equal(shelfUrlLabel('https://example.com/'), 'example.com');
+  assert.equal(shelfUrlLabel('https://example.com/%E8%B3%87%E6%96%99/a?x=1'), 'example.com/資料/a');
+  assert.equal(shelfUrlLabel('https://example.com/%E8'), 'example.com/%E8');
 });

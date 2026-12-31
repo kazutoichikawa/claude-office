@@ -3,10 +3,7 @@ import { useApp } from '@/app/AppContext';
 import type { ZoneLayout } from '@/game/world/officeLayout';
 import type { Product, ProductInput } from '@/domain/types';
 import {
-  DOC_PATH_MAX,
-  docPathLabel,
   formatYen,
-  obsidianFolderUrl,
   PRODUCT_DESCRIPTION_MAX,
   PRODUCT_NAME_MAX,
   validateProductInput,
@@ -21,7 +18,6 @@ const TITLE_ID = 'pdlg-title';
 export function ProductDetail({ nav, zone, product: p }: { nav: Nav; zone: ZoneLayout; product: Product }) {
   const costsRef = useFocusOnMount<HTMLButtonElement>();
   const zoneId = zone.dept.id;
-  const docPath = p.docPath;
   const total = (kind: 'costs' | 'sales', ref?: typeof costsRef) => {
     const rows = p[kind];
     return (
@@ -68,24 +64,6 @@ export function ProductDetail({ nav, zone, product: p }: { nav: Nav; zone: ZoneL
               </a>,
             )
           : null}
-        {docPath
-          ? fact(
-              '資料',
-              <div className="pddoc">
-                <span className="pddocpath">{docPathLabel(docPath)}</span>
-                <button
-                  type="button"
-                  className="dbtn"
-                  title="Obsidian で資料フォルダを開く"
-                  onClick={() => {
-                    window.location.href = obsidianFolderUrl(docPath);
-                  }}
-                >
-                  📂 資料を見る
-                </button>
-              </div>,
-            )
-          : null}
         {fact('目標売上', formatYen(p.targetRevenue))}
       </dl>
       <div className="dmenu">
@@ -115,7 +93,6 @@ export function ProductForm({ nav, zone, product: p }: { nav: Nav; zone: ZoneLay
   const [desc, setDesc] = useState(p?.description ?? '');
   const [target, setTarget] = useState(p ? String(p.targetRevenue) : '');
   const [url, setUrl] = useState(p?.url ?? '');
-  const [doc, setDoc] = useState(p?.docPath ?? '');
 
   const onSubmit = async () => {
     const check = validateProductInput(
@@ -125,7 +102,6 @@ export function ProductForm({ nav, zone, product: p }: { nav: Nav; zone: ZoneLay
         // 空欄は 0 として扱う
         targetRevenue: target.trim() === '' ? 0 : target,
         url,
-        docPath: doc,
       },
       false,
     );
@@ -196,19 +172,6 @@ export function ProductForm({ nav, zone, product: p }: { nav: Nav; zone: ZoneLay
             value={url}
             disabled={busy}
             onChange={(e) => setUrl(e.target.value)}
-          />
-        </label>
-        <label className="dfield">
-          <span className="dfieldname">資料フォルダ（Obsidian の保管庫の中のパス。Mac のフルパスや「Obsidian URL をコピー」で取った URL も可）</span>
-          <input
-            className="dinput"
-            type="text"
-            autoComplete="off"
-            maxLength={DOC_PATH_MAX}
-            placeholder="例: Claude Company/副業"
-            value={doc}
-            disabled={busy}
-            onChange={(e) => setDoc(e.target.value)}
           />
         </label>
         <ErrorLine error={error} />

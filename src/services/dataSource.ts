@@ -1,7 +1,7 @@
 import type { NewSessionKind } from '@/domain/types';
 import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
-import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, Task, TaskFile, TaskInput } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, ShelfItem, ShelfItemInput, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
 import { DEPARTMENTS, SESSIONS } from '@/domain/seedData';
@@ -15,6 +15,8 @@ export interface CompanyDataSource {
   getSessions(): Promise<Session[]>;
   getScenarios(): Promise<Scenario[]>;
   getProducts(): Promise<Product[]>;
+  /** 全部署の本棚の資料 */
+  getShelfItems(): Promise<ShelfItem[]>;
   /** 部署を作る（位置・色・台本はサーバーが決める） */
   createDepartment(name: string): Promise<Department>;
   /** 部署を並び替える（今ある部署の ID をすべて、新しい順に）。並び替え後の部署一覧を返す */
@@ -51,6 +53,9 @@ export interface CompanyDataSource {
   updateLedgerRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<LedgerRow>;
   /** 費用・売上実績の行を削除する */
   deleteLedgerRow(kind: LedgerKind, productId: string, rowId: string): Promise<void>;
+  createShelfItem(departmentId: string, input: ShelfItemInput): Promise<ShelfItem>;
+  updateShelfItem(id: string, input: ShelfItemInput): Promise<ShelfItem>;
+  deleteShelfItem(id: string): Promise<void>;
   getTasks(): Promise<Task[]>;
   createTask(input: TaskInput): Promise<Task>;
   /** タスクの送った項目だけを変える（期間は開始日と終了日をそろえて送る） */
@@ -90,6 +95,7 @@ export interface TicketConnectionState { connections: TicketConnection[]; tokenS
 export type CreatedSession = Session & { linkToken?: string };
 
 const PRODUCT_OFFLINE = 'API に接続できないため、プロダクトを保存できません';
+const SHELF_OFFLINE = 'API に接続できないため、資料を保存できません';
 const TASK_OFFLINE = 'API に接続できないため、タスクを使えません';
 
 export class MockDataSource implements CompanyDataSource {
@@ -97,6 +103,7 @@ export class MockDataSource implements CompanyDataSource {
   async getSessions() { return SESSIONS; }
   async getScenarios() { return SCENARIOS; }
   async getProducts(): Promise<Product[]> { return []; }
+  async getShelfItems(): Promise<ShelfItem[]> { return []; }
 
   /** モックでは部屋を減らせない（オフィスの組み直しに保存が必要なため） */
   async deleteDepartment(): Promise<void> {
@@ -158,6 +165,10 @@ export class MockDataSource implements CompanyDataSource {
   async updateLedgerRow(): Promise<LedgerRow> { throw new Error(PRODUCT_OFFLINE); }
   async deleteLedgerRow(): Promise<void> { throw new Error(PRODUCT_OFFLINE); }
 
+  async createShelfItem(): Promise<ShelfItem> { throw new Error(SHELF_OFFLINE); }
+  async updateShelfItem(): Promise<ShelfItem> { throw new Error(SHELF_OFFLINE); }
+  async deleteShelfItem(): Promise<void> { throw new Error(SHELF_OFFLINE); }
+
   async getTasks(): Promise<Task[]> { throw new Error(TASK_OFFLINE); }
   async createTask(): Promise<Task> { throw new Error(TASK_OFFLINE); }
   async updateTask(): Promise<Task> { throw new Error(TASK_OFFLINE); }
@@ -218,6 +229,7 @@ export class HttpDataSource implements CompanyDataSource {
   getSessions() { return this.get<Session[]>('/sessions'); }
   getScenarios() { return this.get<Scenario[]>('/scenarios'); }
   getProducts() { return this.get<Product[]>('/products'); }
+  getShelfItems() { return this.get<ShelfItem[]>('/shelf-items'); }
 
   renameDepartment(id: string, name: string) {
     return this.request<Department>(`/departments/${encodeURIComponent(id)}`, {
@@ -354,6 +366,10 @@ export class HttpDataSource implements CompanyDataSource {
     return this.remove(this.rowsPath(kind, productId, rowId));
   }
 
+  createShelfItem(departmentId: string, input: ShelfItemInput) { return this.send<ShelfItem>('POST', '/shelf-items', { departmentId, ...input }); }
+  updateShelfItem(id: string, input: ShelfItemInput) { return this.send<ShelfItem>('PUT', `/shelf-items/${encodeURIComponent(id)}`, input); }
+  deleteShelfItem(id: string) { return this.remove(`/shelf-items/${encodeURIComponent(id)}`); }
+
   getTasks() { return this.get<Task[]>('/tasks'); }
   createTask(input: TaskInput) { return this.send<Task>('POST', '/tasks', input); }
   updateTask(taskId: string, patch: Partial<TaskInput>) { return this.send<Task>('PATCH', `/tasks/${encodeURIComponent(taskId)}`, patch); }
@@ -391,6 +407,7 @@ export interface LoadedData {
   sessions: Session[];
   scenarios: Scenario[];
   products: Product[];
+  shelfItems: ShelfItem[];
   /** 以降の更新（部署名の変更など）に使うデータ取得口 */
   source: CompanyDataSource;
   /** API に繋がらずモックで表示しているとき true */
@@ -398,10 +415,10 @@ export interface LoadedData {
 }
 
 async function loadFrom(ds: CompanyDataSource) {
-  const [departments, sessions, scenarios, products] = await Promise.all([
-    ds.getDepartments(), ds.getSessions(), ds.getScenarios(), ds.getProducts(),
+  const [departments, sessions, scenarios, products, shelfItems] = await Promise.all([
+    ds.getDepartments(), ds.getSessions(), ds.getScenarios(), ds.getProducts(), ds.getShelfItems(),
   ]);
-  return { departments, sessions, scenarios, products };
+  return { departments, sessions, scenarios, products, shelfItems };
 }
 
 /** API（= DB）から読み込む。失敗したらモックデータで表示を続ける */

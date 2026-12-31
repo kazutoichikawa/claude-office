@@ -2,6 +2,7 @@ import { Router } from '@koa/router';
 import { getAttention } from '@server/api/getAttention';
 import { getHealth } from '@server/api/getHealth';
 import { listScenarios } from '@server/api/listScenarios';
+import { createShelfItem, deleteShelfItem, listShelfItems, updateShelfItem } from '@server/api/shelfItemRoutes';
 import { listProducts } from '@server/api/listProducts';
 import { streamEvents } from '@server/api/streamEvents';
 import { listRecentHooks } from '@server/api/hooks/listRecentHooks';
@@ -40,6 +41,10 @@ apiRouter
   .get('/health', getHealth)
   .get('/events', streamEvents)
   .get('/scenarios', listScenarios)
+  .get('/shelf-items', listShelfItems)
+  .post('/shelf-items', createShelfItem)
+  .put('/shelf-items/:id', updateShelfItem)
+  .delete('/shelf-items/:id', deleteShelfItem)
   .get('/products', listProducts)
   .post('/products', createProduct)
   .patch('/products/:id', updateProduct)

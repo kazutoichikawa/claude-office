@@ -45,10 +45,9 @@ open ~/Applications/Claude\ Office.app
 
 Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない。くわしくは「Mac アプリ」。
 
-### 5. Jira・Obsidian（任意）
+### 5. Jira（任意）
 
 - Jira のチケットを出すには、`.env`（無ければ `cp .env.example .env`）の `JIRA_API_TOKEN` にトークンを書き、設定ページ（「オフィス」「タスク」のタブの右の「⚙ 設定」）でつなぐ。くわしくは「Jira のチケット」。
-- 本棚から資料フォルダを開くには Obsidian を使う。保管庫の名前が「Obsidian Vault」でなければ、`src/domain/rules.ts` の `OBSIDIAN_VAULT` を変える。
 
 ### 6. 前の PC のデータを引き継ぐ（任意）
 
@@ -290,8 +289,12 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | DELETE | `/api/tasks/:id/files/:fileId` | 参照資料を消す |
 | POST | `/api/tasks/:id/start` | 担当の Claude に頼む`{ job? }`（steps=手順の具体化。TODO か、セッションが紐づいていないタスク。TODO に戻る / work=作業。省略すると、TODO で手順がまだなら steps）。担当がいなければ、種別に合うセッションを発行する。開くリンク `openUrl` を返す。完了なら 409 |
 | PUT | `/api/tasks/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`https://claude.ai/` で始まる URL）。担当がいなければ作り、種別を URL の種類に合わせる。完了している・もう紐づいている・URL が別の Claude のものなら 409 |
-| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、資料フォルダ `docPath`（Obsidian の保管庫「Obsidian Vault」の中のパス）、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
-| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url?, docPath? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)、docPath は300文字以内（前後の / を除く。`..` は不可）。部署の中で最後に並ぶ。部署内で同名なら 409 |
+| GET | `/api/shelf-items` | 全部署の本棚の資料 `{ id, departmentId, title, url }`（足した順） |
+| POST | `/api/shelf-items` | 部署の本棚に資料を足す `{ departmentId, title, url }`。名前は1〜80文字、URL は http(s) で2000文字以内 |
+| PUT | `/api/shelf-items/:id` | 資料の名前と URL を変える `{ title, url }` |
+| DELETE | `/api/shelf-items/:id` | 資料を本棚から削除（リンク先は消えない） |
+| GET | `/api/products` | プロダクト一覧（部署 ID `departmentId`、目標売上 `targetRevenue`、`url`、費用 `costs[]`・売上実績 `sales[]`（各 `{ id, item, amount }`、追加順）付き） |
+| POST | `/api/products` | プロダクトの作成 `{ departmentId, name, description?, targetRevenue?, url? }`。名前は1〜40文字、詳細は5000文字以内、目標売上は0以上の整数、URL は http(s)。部署の中で最後に並ぶ。部署内で同名なら 409 |
 | PATCH | `/api/products/:id` | プロダクトの編集（送った項目だけ更新）。同名なら 409 |
 | DELETE | `/api/products/:id` | プロダクトの削除（費用・売上実績も消える） |
 | POST | `/api/products/:id/costs`・`/sales` | 費用・売上実績の行を追加 `{ item, amount }`（項目は1〜40文字、金額は0以上の整数） |
@@ -397,13 +400,19 @@ departments
 products（プロダクト = 部署の子）
       name: 部署内で UNIQUE（department_id, name）、1〜40文字
       description: 詳細（長文、5000文字以内） / target_revenue: 目標売上（円） / url
-      doc_path: 資料フォルダ（Obsidian の保管庫の中のパス。NULL なら未設定）
       icon（既定 📦） / sort_order
    │ 1
    │      product_costs.product_id / product_sales.product_id  NOT NULL / ON DELETE CASCADE
    │ *
 product_costs（費用）・product_sales（売上実績）
       item: 費用項目 / 売上項目（1〜40文字） / amount: 金額（円、0以上）
+
+departments
+   │ 1
+   │      shelf_items.department_id  NOT NULL / ON DELETE CASCADE
+   │ *
+shelf_items（本棚の資料 = 部署の子）
+      title: 資料の名前（1〜80文字） / url: 開く URL（http(s)、2000文字以内）
 
 tasks（タスク）
       session_id（担当の Claude）  NULL 可 / ON DELETE SET NULL
@@ -427,7 +436,7 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
   - 「＋ プロダクトを追加」で作成、プロダクトを押すと詳細（詳細・URL・目標売上・費用合計・売上合計、編集・削除）。
   - 費用合計・売上合計を押すと内訳。行は1行ずつ追加・編集・削除し、操作のたびに保存する。
   - DB に繋がらない（モック表示の）ときは保存できない。
-- 部屋の本棚を押すと、その部署の本棚（プロダクトの資料フォルダの一覧）が浮かんで開く。プロダクト名を押すと `obsidian://open?vault=Obsidian%20Vault&file=<資料フォルダ>` で Obsidian のそのフォルダを開く。×・Esc・本棚の外を押すと閉じる。プロダクトの詳細の「📂 資料を見る」でも同じ。
+- 部屋の本棚を押すと、その部署の本棚（資料の一覧）が浮かんで開く。資料は URL で、1つの部署にいくつでも置ける。「＋ 資料を追加」で名前と URL を入れ、✎ で編集、🗑 で削除する。資料を押すと、既定のブラウザで開く。×・Esc・本棚の外を押すと閉じる。
 - フロアの部屋の看板（部署名）を押すと、部署のモーダルが開く。以下の部署の操作はここで行う。ここから開いた画面は上に重なり、閉じるとモーダルに戻る。
 - 部署のモーダルの「Claude のプロジェクトを開く」を押すと、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけ（ボタンは「Claude のプロジェクトを紐づける」）なら Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。「新規プロジェクト」で作ったプロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
@@ -520,7 +529,8 @@ src/
    ├─ settings/               設定ページ（SettingsPage）と、その中のショートカットキー（ShortcutSettings）・Jira 連携（JiraSettings）
    ├─ OfficeBar.tsx           一覧の枠のいちばん下の行（稼働中の人数・部署かタスクを追加）
    ├─ SplitHandle.tsx         オフィスと一覧の高さを変えるつまみ
-   ├─ Bookshelf.tsx           部署の本棚パネル（プロダクトの資料フォルダを Obsidian で開く）
+   ├─ Bookshelf.tsx           部署の本棚パネルの枠（位置・ドラッグ・開閉）
+   ├─ ShelfBody.tsx           本棚の中身（資料の一覧・追加・編集・削除）
    ├─ floor/
    │  ├─ Area.tsx             フロアの表示枠：Phaser のキャンバス＋重ね表示、ホイール／ピンチでの移動・拡大縮小
    │  ├─ OverlayLayer.tsx     部署の看板・本棚のボタン・名札・絵文字吹き出し・トースト

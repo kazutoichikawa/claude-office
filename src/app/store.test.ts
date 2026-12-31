@@ -11,14 +11,14 @@ const sess = (id: string, departmentId: string): Session => ({
   id, title: id, color: '#000', departmentId, status: 'idle',
 });
 const prod = (id: string, departmentId: string): Product => ({
-  id, departmentId, icon: 'x', name: id, description: '', targetRevenue: 0, url: null, docPath: null,
+  id, departmentId, icon: 'x', name: id, description: '', targetRevenue: 0, url: null,
   costs: [{ id: 'c1', item: 'a', amount: 1 }],
   sales: [{ id: 's1', item: 'b', amount: 2 }],
 });
 
 function base(): AppState {
   return {
-    ...initialState({ departments: [dept('d1', 0, 0), dept('d2', 1, 0)], sessions: [sess('a', 'd1'), sess('b', 'd2')], products: [prod('p1', 'd1'), prod('p2', 'd2')] }),
+    ...initialState({ departments: [dept('d1', 0, 0), dept('d2', 1, 0)], sessions: [sess('a', 'd1'), sess('b', 'd2')], products: [prod('p1', 'd1'), prod('p2', 'd2')], shelfItems: ['d1', 'd2'].map((d) => ({ id: `s-${d}`, departmentId: d, title: d, url: 'https://a.jp' })) }),
     requests: { d1: 'x', d2: 'y' },
     bookshelf: { zoneId: 'd1', anchor: { x: 1, y: 2 } },
   };
@@ -29,6 +29,7 @@ test('department/remove はその部署の子と bookshelf を消す', () => {
   assert.deepEqual(s.departments.map((d) => d.id), ['d2']);
   assert.deepEqual(s.sessions.map((x) => x.id), ['b']);
   assert.deepEqual(s.products.map((x) => x.id), ['p2']);
+  assert.deepEqual(s.shelfItems.map((x) => x.id), ['s-d2']);
   assert.deepEqual(s.requests, { d2: 'y' });
   assert.equal(s.bookshelf, null);
 });

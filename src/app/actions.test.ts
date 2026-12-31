@@ -9,12 +9,12 @@ import type { Department, Product, Session, Task } from '@/domain/types';
 const dept = (id: string, name: string): Department => ({ id, name, color: '#fff', col: 0, row: 0, scenarioId: 's', claudeProjectUrl: null });
 const sess = (id: string, departmentId: string, title = id): Session => ({ id, title, color: '#000', departmentId, status: 'idle' });
 const prod = (id: string, departmentId: string): Product => ({
-  id, departmentId, icon: 'x', name: id, description: '', targetRevenue: 0, url: null, docPath: null, costs: [], sales: [],
+  id, departmentId, icon: 'x', name: id, description: '', targetRevenue: 0, url: null, costs: [], sales: [],
 });
 
 function setup(source: Partial<CompanyDataSource>) {
   let state: AppState = initialState(
-    { departments: [dept('d1', '開発')], sessions: [sess('a', 'd1', 'Claude')], products: [prod('p1', 'd1')] });
+    { departments: [dept('d1', '開発')], sessions: [sess('a', 'd1', 'Claude')], products: [prod('p1', 'd1')], shelfItems: [{ id: 's1', departmentId: 'd1', title: '議事録', url: 'https://a.jp' }] });
   const dispatch = (a: Action) => { state = reducer(state, a); };
   const noTickets: Partial<CompanyDataSource> = { getTickets: async () => ({ tickets: [], sync: { spaces: [], syncedAt: null, error: null } }) };
   const actions = makeActions({ ...noTickets, ...source } as CompanyDataSource, () => state, dispatch, false);
@@ -31,9 +31,28 @@ test('deleteDepartment は部署と配下を外してトーストする', async 
 
 test('updateProduct は 404 でプロダクトを外してエラーを返す', async () => {
   const { actions, get } = setup({ updateProduct: async () => { throw new ApiError('なし', 404); } });
-  const r = await actions.updateProduct('p1', { name: 'x', description: '', targetRevenue: 0, url: null, docPath: null });
+  const r = await actions.updateProduct('p1', { name: 'x', description: '', targetRevenue: 0, url: null });
   assert.deepEqual(r, { ok: false, error: 'なし' });
   assert.equal(get().products.length, 0);
+});
+
+test('saveShelfItem は、id が無ければ足し、あれば書き換える', async () => {
+  const { actions, get } = setup({
+    createShelfItem: async (departmentId, input) => ({ id: 's2', departmentId, ...input }),
+    updateShelfItem: async (id, input) => ({ id, departmentId: 'd1', ...input }),
+  });
+  assert.deepEqual(await actions.saveShelfItem('d1', { title: '設計', url: 'https://b.jp' }), { ok: true, id: 's2' });
+  assert.deepEqual(await actions.saveShelfItem('d1', { title: '議事録2', url: 'https://a.jp' }, 's1'), { ok: true, id: 's1' });
+  assert.deepEqual(get().shelfItems.map((i) => i.title), ['議事録2', '設計']);
+});
+
+test('deleteShelfItem は、先に消されていても外し、ほかの失敗では残す', async () => {
+  const gone = setup({ deleteShelfItem: async () => { throw new ApiError('なし', 404); } });
+  assert.deepEqual(await gone.actions.deleteShelfItem('s1'), { ok: true });
+  assert.equal(gone.get().shelfItems.length, 0);
+  const bad = setup({ deleteShelfItem: async () => { throw new ApiError('だめ', 500); } });
+  assert.deepEqual(await bad.actions.deleteShelfItem('s1'), { ok: false, error: 'だめ' });
+  assert.equal(bad.get().shelfItems.length, 1);
 });
 
 test('suggestName は使われている名前を避ける', () => {
@@ -43,7 +62,7 @@ test('suggestName は使われている名前を避ける', () => {
 });
 
 test('未配属のセッションは、届いたら足され、部署に入れると部署が付く', async () => {
-  let state: AppState = initialState({ departments: [dept('d1', '開発')], sessions: [], products: [] });
+  let state: AppState = initialState({ departments: [dept('d1', '開発')], sessions: [], products: [], shelfItems: [] });
   const dispatch = (a: Action) => { state = reducer(state, a); };
   const h = makeEventHandlers(() => state, dispatch);
   const lone: Session = { ...sess('u', 'd1', '新しい仕事'), departmentId: null };

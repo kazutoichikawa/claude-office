@@ -133,8 +133,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .pdfacts dt{color:var(--sub)}
 .pdfacts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .pdurl{color:#a99dff}
-.pddoc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.pddocpath{min-width:0;overflow-wrap:anywhere}
 .pdamount{font-weight:700;font-variant-numeric:tabular-nums}
 .pdchev{color:var(--sub);font-size:18px;line-height:1}
 .pledger{list-style:none;margin:0;padding:0;display:grid;gap:4px}
@@ -189,7 +187,6 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .dinput[aria-invalid=true]{border-color:#e0705a}
 .dfoot{display:flex;justify-content:space-between;gap:8px;margin-top:2px}
 .dbtn{border:0;border-radius:9px;background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;padding:8px 14px;cursor:pointer}
-.pddoc .dbtn{padding:3px 10px;font-size:12px}
 .dbtn:hover:not(:disabled){background:#39407a}
 .dbtn:disabled{opacity:.6;cursor:default}
 .dbtn.primary{background:var(--acc)}
@@ -222,13 +219,14 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .shelfpx{border:0;background:transparent;color:var(--sub);font:inherit;font-size:18px;line-height:1;padding:2px 8px;border-radius:6px;cursor:pointer}
 .shelfpx:hover{color:var(--ink);background:var(--panel2)}
 .shelfpl{list-style:none;margin:0;padding:6px;overflow:auto}
-.shelfpi{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;padding:7px 8px;border-radius:8px;cursor:pointer}
-.shelfpi:hover:not(:disabled),.shelfpi:focus-visible{background:var(--panel2)}
-.shelfpi:disabled{cursor:default;opacity:.55}
-.shelfpic{font-size:18px}
-.shelfptext{display:flex;flex-direction:column;min-width:0}
+.shelfprow{display:flex;align-items:center;gap:2px}
+.shelfpi{flex:1;min-width:0;display:flex;flex-direction:column;color:var(--ink);text-decoration:none;padding:7px 8px;border-radius:8px}
+.shelfpi:hover,.shelfpi:focus-visible{background:var(--panel2)}
 .shelfpn{font-weight:600;overflow-wrap:anywhere}
-.shelfpp{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+.shelfpp{font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelfpadd{padding:0 10px 10px}
+.shelfpadd .padd{margin-top:2px}
+.shelfpform{padding:12px;overflow:auto}
 .shelfpempty{color:var(--sub);font-size:13px;padding:10px 8px}
 /* 部署のモーダル */
 .ddlg{width:min(440px,calc(100vw - 32px))}

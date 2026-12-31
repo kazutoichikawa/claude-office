@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { docPathLabel, obsidianFolderUrl } from '@/domain/rules';
 import { useApp } from '@/app/AppContext';
+import { ShelfBody } from '@/components/ShelfBody';
+import { UntilClosedScope } from '@/components/dialogs/Modal';
 
 const GAP = 8;
 
@@ -11,7 +12,7 @@ function shelfButton(zoneId: string): HTMLElement | null {
 
 /**
  * 部署の本棚パネル。部屋の本棚を押すとそばに浮かぶ（モーダルにしない）。
- * プロダクト名を押すと Obsidian でその資料フォルダを開く。見出しをつかんで動かせ、×・Esc・パネルの外を押すと閉じる。
+ * 中身（資料の一覧・追加・編集・削除）は ShelfBody。見出しをつかんで動かせ、×・Esc・パネルの外を押すと閉じる（資料を書いているあいだは、外を押しても閉じない）。
  * 同時に開くのは1つで、別の部署の本棚を押すと中身が入れ替わる（位置はそのまま）。
  * 開閉はストアの bookshelf、位置とドラッグはこのコンポーネントの state で持つ。
  */
@@ -21,10 +22,8 @@ export function Bookshelf() {
   const zoneId = open?.zoneId ?? null;
   const dept = zoneId ? state.departments.find((d) => d.id === zoneId) : undefined;
   const visible = !!dept;
-  const products = dept ? state.products.filter((p) => p.departmentId === dept.id) : [];
 
   const panelRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: GAP, top: GAP });
   /** 直前の描画で開いていたか（開いたままの入れ替えでは動かさない） */
   const wasOpen = useRef(false);
@@ -41,7 +40,7 @@ export function Bookshelf() {
     };
   };
 
-  // 開いたら本棚のボタンの右（入らなければ左）に出し、最初のプロダクト（無ければパネル）にフォーカス
+  // 開いたら本棚のボタンの右（入らなければ左）に出す（フォーカスは ShelfBody が動かす）
   // biome-ignore lint/correctness/useExhaustiveDependencies: open が変わる（本棚が押される）たびに動かす。clamp は ref を読むだけ
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -58,9 +57,18 @@ export function Bookshelf() {
       setPos(clamp(left, a.top));
     }
     wasOpen.current = true;
-    (listRef.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? panel).focus();
     // open が変わる（本棚が押される）たびに。clamp は ref を読むだけ
   }, [open, visible]);
+
+  // 中身が入れ替わって高さが変わっても、画面の中に収める
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開くたびに見張る。clamp は ref を読むだけ
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!visible || !panel) return;
+    const ro = new ResizeObserver(() => setPos((p) => clamp(p.left, p.top)));
+    ro.observe(panel);
+    return () => ro.disconnect();
+  }, [visible]);
 
   // 部署が無くなったら閉じる
   useEffect(() => {
@@ -73,6 +81,7 @@ export function Bookshelf() {
     const onDown = (e: globalThis.PointerEvent) => {
       const target = e.target as Element;
       if (panelRef.current?.contains(target) || target.closest('.shelf')) return;
+      if (panelRef.current?.querySelector('form')) return; // 書きかけを消さない
       dispatch({ type: 'bookshelf/close' });
     };
     window.addEventListener('pointerdown', onDown, true);
@@ -129,29 +138,11 @@ export function Bookshelf() {
           ×
         </button>
       </header>
-      <ul className="shelfpl" ref={listRef}>
-        {dept && !products.length && <li className="shelfpempty">プロダクトはありません</li>}
-        {products.map((p) => {
-          const docPath = p.docPath;
-          return (
-            <li key={p.id}>
-              <button
-                type="button"
-                className="shelfpi"
-                disabled={!docPath}
-                title={docPath ? 'Obsidian で資料フォルダを開く' : 'プロダクトの編集で資料フォルダを設定してください'}
-                onClick={docPath ? () => { window.location.href = obsidianFolderUrl(docPath); } : undefined}
-              >
-                <span className="shelfpic">{p.icon}</span>
-                <span className="shelfptext">
-                  <span className="shelfpn">{p.name}</span>
-                  <span className="shelfpp">{docPath ? docPathLabel(docPath) : 'パス未設定'}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {dept && (
+        <UntilClosedScope key={dept.id}>
+          <ShelfBody zoneId={dept.id} />
+        </UntilClosedScope>
+      )}
     </section>
   );
 }

@@ -15,6 +15,13 @@
       "when": 1798702723974,
       "tag": "0001_drop_flow",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798706202323,
+      "tag": "0002_shelf_items",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react';
 import type { CompanyDataSource } from '@/services/dataSource';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import type { Department, Product, Session, Task } from '@/domain/types';
+import type { Department, Product, Session, ShelfItem, Task } from '@/domain/types';
 import type { TicketList } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
@@ -25,7 +25,7 @@ interface AppValue {
 const AppContext = createContext<AppValue | null>(null);
 
 export function AppProvider(props: {
-  data: { departments: Department[]; sessions: Session[]; products: Product[] };
+  data: { departments: Department[]; sessions: Session[]; products: Product[]; shelfItems: ShelfItem[] };
   source: CompanyDataSource;
   fallback: boolean;
   children: ReactNode;

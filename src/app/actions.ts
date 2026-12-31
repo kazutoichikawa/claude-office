@@ -1,6 +1,6 @@
 import type { CompanyDataSource, TicketConnectionState } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
-import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, Task, TaskInput, TaskStatus } from '@/domain/types';
+import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, ShelfItemInput, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
@@ -39,6 +39,10 @@ export interface Actions {
   addRow(kind: LedgerKind, productId: string, row: { item: string; amount: number }): Promise<Result>;
   updateRow(kind: LedgerKind, productId: string, rowId: string, row: { item: string; amount: number }): Promise<Result>;
   removeRow(kind: LedgerKind, productId: string, rowId: string): Promise<Result>;
+  // 本棚の資料
+  /** id があれば書き換え、無ければ足す */
+  saveShelfItem(zoneId: string, input: ShelfItemInput, id?: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  deleteShelfItem(id: string): Promise<Result>;
   // タスク
   loadTasks(): Promise<Result>;
   /** タスクを作り、続けて参照資料を送る。送れなかった資料があれば fileError（タスクは残る） */
@@ -333,6 +337,31 @@ export function makeActions(
       let n = 2;
       while (names.has(`Claude ${n}`)) n++;
       return `Claude ${n}`;
+    },
+
+    // ---------- 本棚の資料 ----------
+    saveShelfItem: async (zoneId, input, id) => {
+      try {
+        const item = id ? await source.updateShelfItem(id, input) : await source.createShelfItem(zoneId, input);
+        dispatch({ type: 'shelfItems/upsert', item });
+        toast(id ? `資料「${item.title}」を保存しました` : `資料「${item.title}」を本棚に入れました`);
+        return { ok: true, id: item.id };
+      } catch (e) {
+        if (id && isNotFound(e)) dispatch({ type: 'shelfItems/remove', id });
+        return failure(e, '資料を保存できませんでした');
+      }
+    },
+    deleteShelfItem: async (id) => {
+      const title = getState().shelfItems.find((i) => i.id === id)?.title ?? '';
+      try {
+        await source.deleteShelfItem(id);
+      } catch (e) {
+        // 別の画面などで先に消されていたら、消えたのと同じ
+        if (!isNotFound(e)) return failure(e, '資料を削除できませんでした');
+      }
+      dispatch({ type: 'shelfItems/remove', id });
+      toast(`資料「${title}」を本棚から外しました`);
+      return { ok: true };
     },
 
     // ---------- プロダクト（作成・編集・削除と、費用・売上実績の行） ----------

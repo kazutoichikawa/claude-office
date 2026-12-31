@@ -2,7 +2,7 @@ import { floorColumns, splitHeights } from '@/domain/floorPlan';
 import type { TicketList, TicketSync } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, Task } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, ShelfItem, Task } from '@/domain/types';
 
 /** 開いているモーダルの画面 */
 export type DialogState =
@@ -56,6 +56,8 @@ export interface AppState {
   departments: Department[];
   sessions: Session[];
   products: Product[];
+  /** 全部署の本棚の資料（足した順） */
+  shelfItems: ShelfItem[];
   /** タスクと、Jira のチケット（ticket が付いたもの）。null はまだ読めていない */
   tasks: Task[] | null;
   /** 「タスク」の絞り込みで隠している、Jira のステータスの名前。一覧と工場の両方に効く */
@@ -100,6 +102,8 @@ export type Action =
   | { type: 'sessions/remove'; id: string }
   | { type: 'products/upsert'; product: Product }
   | { type: 'products/remove'; id: string }
+  | { type: 'shelfItems/upsert'; item: ShelfItem }
+  | { type: 'shelfItems/remove'; id: string }
   | { type: 'ledger/upsert'; productId: string; ledger: LedgerKind; row: LedgerRow }
   | { type: 'ledger/remove'; productId: string; ledger: LedgerKind; rowId: string }
   | { type: 'tasks/set'; tasks: Task[] }
@@ -122,12 +126,13 @@ export type Action =
   | { type: 'floor/office-height'; height: number | null }
   | { type: 'agent/select'; agentId: string | null };
 
-export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[] }): AppState {
+export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[]; shelfItems: ShelfItem[] }): AppState {
   return {
     view: 'sessions',
     departments: sortDepartments(data.departments),
     sessions: data.sessions,
     products: data.products,
+    shelfItems: data.shelfItems,
     tasks: null,
     hiddenStatuses: [],
     ticketSync: null,
@@ -198,6 +203,7 @@ export function reducer(state: AppState, action: Action): AppState {
         departments: state.departments.filter((d) => d.id !== action.id),
         sessions: state.sessions.filter((s) => s.departmentId !== action.id),
         products: state.products.filter((p) => p.departmentId !== action.id),
+        shelfItems: state.shelfItems.filter((i) => i.departmentId !== action.id),
         // サーバーと同じく、タスクは担当なしで残す
         tasks: detachTasks(state.tasks, gone),
         requests: withoutKey(state.requests, action.id),
@@ -219,6 +225,10 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, products: upsertById(state.products, action.product) };
     case 'products/remove':
       return { ...state, products: state.products.filter((p) => p.id !== action.id) };
+    case 'shelfItems/upsert':
+      return { ...state, shelfItems: upsertById(state.shelfItems, action.item) };
+    case 'shelfItems/remove':
+      return { ...state, shelfItems: state.shelfItems.filter((i) => i.id !== action.id) };
     case 'ledger/upsert':
       return {
         ...state,

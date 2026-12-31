@@ -88,8 +88,6 @@ export interface ProductInput {
   /** 目標売上（円） */
   targetRevenue: number;
   url: string | null;
-  /** 資料フォルダ（Obsidian の保管庫の中のパス）。未設定なら null */
-  docPath: string | null;
 }
 
 /** プロダクト。部署の子（部署1つに複数）。費用・売上実績を子に持つ */
@@ -99,6 +97,19 @@ export interface Product extends ProductInput {
   icon: string;
   costs: LedgerRow[];
   sales: LedgerRow[];
+}
+
+/** 本棚の資料の追加・編集で送る項目 */
+export interface ShelfItemInput {
+  title: string;
+  /** 開く URL（http(s)） */
+  url: string;
+}
+
+/** 部署の本棚に置く資料。部署の子（部署1つに複数） */
+export interface ShelfItem extends ShelfItemInput {
+  id: string;
+  departmentId: string;
 }
 
 /** タスクのステータス：TODO / 進行中 / レビュー中 / 完了 */
