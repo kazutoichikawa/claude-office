@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
+import { furnitureRect } from '@/game/world/officeLayout';
 import { useApp, useFactoryTasks, useFloorWorld } from '@/app/AppContext';
 import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
 import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
-import { exitArea, FACTORY_ID } from '@/game/world/factoryLayout';
+import { exitArea } from '@/game/world/factoryLayout';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { factoryCrew } from '@/domain/taskWork';
 import { pixelMark } from '@/components/floor/pixelMarks';
@@ -73,8 +73,6 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     () => (scene ? [...scene.agents.values()] : []),
     [scene, version],
   );
-  /** 1カラムの部屋。名札が隣の部屋にはみ出さないよう短くする */
-  const narrow = new Set(zones.filter((z) => z.span === 1).map((z) => z.dept.id));
   // 工場では、セッションではなく受け持つタスクの名前を出す（タスク名を変えると、すぐ書き換わる）
   const { shown, family } = useFactoryTasks();
   const crew = useMemo(() => new Map(factoryCrew(shown, sessions).map((c) => [crewIdOf(c), c.task])), [sessions, shown]);
@@ -323,7 +321,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       {agents.map((a) => {
         const name = titleOf.get(a.id) || a.name;
         return (
-          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}${a.zoneId === LOBBY_ID || a.zoneId === FACTORY_ID ? ' lob' : narrow.has(a.zoneId) ? ' nar' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
+          <div key={a.id} className={`av${a.id === selectedAgentId ? ' sel' : ''}`} ref={setIn(agentEls, 'av', a.id)}>
             {/* 吹き出しはボタン：押すと紐づいたセッションへ */}
             {/* biome-ignore lint/a11y/useSemanticElements: 吹き出しの見た目（表示の切り替え・三角）を div で作っているため。role=button・tabIndex・Enter/Space で同じ働きにしている */}
             <div
