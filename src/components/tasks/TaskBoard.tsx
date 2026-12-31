@@ -334,7 +334,7 @@ export function TaskBoard() {
 
   /** 左のエピックの欄。自分の担当なら操作でき、そうでなければ Jira へのリンクだけ */
   const epicCell = ({ epic, label }: BoardGroup) => {
-    if (!epic) return <div className="tkepic none"><div className="tkepicin">{label}</div></div>;
+    if (!epic) return <div className="tkepic none"><div className="tkepicin"><span className="tkcut">{label}</span></div></div>;
     const { task: t, parent: p } = epic;
     if (t)
       return (
@@ -365,7 +365,9 @@ export function TaskBoard() {
   /** エピックそのものの期間（細い行） */
   const epicRow = (t: Task) => (
     <div className="tkrow tkepicrow" key={t.id} data-status={t.status} data-due={dueOf(t, today) ?? undefined} style={{ '--c': TASK_STATUS_LOOK[t.status].color } as CSSProperties}>
-      <div className="tklabel">{t.startDate ? 'エピックの期間' : 'エピックの期間（未設定）'}</div>
+      <div className="tklabel">
+        <span className="tkcut">{t.startDate ? 'エピックの期間' : 'エピックの期間（未設定）'}</span>
+      </div>
       {cells(t)}
     </div>
   );
@@ -440,7 +442,7 @@ export function TaskBoard() {
           <div className="tkhead">
             <div className="tkcorner">
               {hasEpic ? <span className="tkcornere">エピック</span> : null}
-              タスク
+              <span className="tkcut">タスク</span>
               {hasEpic ? handle('epic', 'エピック', epicW, epicW) : null}
               {handle('task', 'タスク', taskW, labelW)}
             </div>

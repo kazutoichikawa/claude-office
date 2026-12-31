@@ -247,8 +247,9 @@ button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:
 .today .tkdate{background:var(--acc);color:#fff;border-radius:999px;min-width:calc(20px*var(--t,1));text-align:center;font-weight:700}
 .tktoday{position:absolute;top:0;bottom:0;z-index:0;background:rgba(124,108,255,.16);pointer-events:none}
 .tkrow{display:flex;height:calc(52px*var(--t,1));border-bottom:1px solid var(--line)}
-.tklabel{scroll-margin-top:calc(45px*var(--t,1) + 1px);position:sticky;left:var(--epic);z-index:3;flex:none;width:calc(var(--label) - var(--epic));background:var(--panel);border-right:1px solid var(--line);border-left:3px solid var(--c);padding:4px 4px 4px 8px;display:flex;flex-direction:column;justify-content:center;gap:4px}
-.tklabel[style*="--depth"]{padding-left:calc(8px + var(--depth)*14px)}
+.tklabel{scroll-margin-top:calc(45px*var(--t,1) + 1px);position:sticky;left:var(--epic);z-index:3;flex:none;width:calc(var(--label) - var(--epic));background:var(--panel);border-right:1px solid var(--line);border-left:3px solid var(--c);padding:4px 4px 4px 8px;display:flex;flex-direction:column;justify-content:center;gap:4px;container-type:inline-size;overflow:clip;font-size:calc(13px*var(--t,1))}
+.tkepicrow .tklabel{font-size:inherit}
+.tklabel[style*="--depth"]{padding-left:min(calc(8px + var(--depth)*14px),calc(var(--label) - var(--epic) - 10px))}
 .tklabel[style*="--depth"]::before{content:"";position:absolute;left:calc(var(--depth)*14px - 4px);top:0;height:50%;width:7px;border:solid var(--line);border-width:0 0 1.5px 1.5px;border-radius:0 0 0 4px}
 .tkparent{height:calc(28px*var(--t,1));--c:var(--line)}
 .tklevel{flex:none;border-radius:4px;background:#6e4fd0;color:#fff;font-size:calc(10px*var(--t,1));font-weight:600;line-height:1.3;padding:1px 4px}
@@ -256,7 +257,7 @@ button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:
 .tkrow[data-due=late]{--due:#ff6b5e}
 .tkrow[data-due]{background:color-mix(in srgb,var(--due) 9%,transparent)}
 .tkrow[data-due] .tklabel{background:color-mix(in srgb,var(--due) 17%,var(--panel))}
-.tkdue{flex:none;border-radius:999px;background:var(--due);color:#141824;font-size:calc(10px*var(--t,1));font-weight:700;line-height:1.3;padding:1px 7px}
+.tkdue{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px;background:var(--due);color:#141824;font-size:calc(10px*var(--t,1));font-weight:700;line-height:1.3;padding:1px 7px}
 .tkrow.sel{box-shadow:inset 0 0 0 2px #ffd84d}
 .tkrow.sel .tklabel{background:var(--panel2);box-shadow:inset 0 2px #ffd84d,inset 0 -2px #ffd84d}
 .tknone{position:sticky;left:0;width:100cqw;padding:44px 16px;color:var(--sub);font-size:calc(12px*var(--t,1));text-align:center}
@@ -267,7 +268,7 @@ button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:
 .tkrow[data-status=done] .tkname{color:var(--sub);text-decoration:line-through}
 .tkdel{flex:none;width:calc(22px*var(--t,1));height:calc(22px*var(--t,1));border:0;border-radius:6px;background:transparent;color:var(--sub);font:inherit;font-size:calc(15px*var(--t,1));line-height:1;padding:0;cursor:pointer}
 .tkdel:hover{background:#c9483b;color:#fff}
-.tkact{flex:none;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;font-size:calc(11px*var(--t,1));font-weight:600;line-height:1.3;padding:3px 9px;cursor:pointer}
+.tkact{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;font-size:calc(11px*var(--t,1));font-weight:600;line-height:1.3;padding:3px 9px;cursor:pointer}
 .tkact:hover{background:#8d7fff}
 .tkmin{flex:none;margin-left:auto;padding-right:6px;color:var(--sub);font-size:calc(11px*var(--t,1))}
 .tkbar{position:absolute;top:calc(11px*var(--t,1));height:calc(28px*var(--t,1));display:flex;align-items:center;padding:0 9px;border-radius:6px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 42%,var(--panel2));cursor:grab;touch-action:none}
@@ -320,7 +321,7 @@ button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:
 .tkchip input{accent-color:var(--sc)}
 .tkstb{padding:0;cursor:pointer}
 .tkstb:disabled{opacity:.5;cursor:default}
-.tkkey{flex:none;color:#8fc4ff;font-size:calc(11px*var(--t,1));font-weight:600;text-decoration:none}
+.tkkey{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8fc4ff;font-size:calc(11px*var(--t,1));font-weight:600;text-decoration:none}
 a.tkkey:hover{text-decoration:underline}
 .tkjst{flex:1;min-width:0;color:var(--sub);font-size:calc(11px*var(--t,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkjst,.tkkey{line-height:1.3}
@@ -335,7 +336,7 @@ a.tkkey:hover{text-decoration:underline}
 .tkgroup{display:flex;border-bottom:2px solid var(--line)}
 .tkrows{flex:1;min-width:0;display:flex;flex-direction:column}
 .tkrows .tkrow:last-child{flex:1 0 auto;border-bottom:0}
-.tkepic{scroll-margin-top:calc(45px*var(--t,1) + 1px);position:sticky;left:0;z-index:3;flex:none;width:var(--epic);background:color-mix(in srgb,var(--ec) 12%,var(--panel));border-left:5px solid var(--ec);border-right:1px solid var(--line)}
+.tkepic{font-size:calc(13px*var(--t,1));container-type:inline-size;overflow:clip;scroll-margin-top:calc(45px*var(--t,1) + 1px);position:sticky;left:0;z-index:3;flex:none;width:var(--epic);background:color-mix(in srgb,var(--ec) 12%,var(--panel));border-left:5px solid var(--ec);border-right:1px solid var(--line)}
 .tkepic[data-due=soon]{--due:#ffb347}
 .tkepic[data-due=late]{--due:#ff6b5e}
 .tkepic.none{color:var(--sub);font-size:calc(11px*var(--t,1))}
@@ -347,14 +348,20 @@ a.tkkey:hover{text-decoration:underline}
 .tkepicin .tkkind{display:none}
 .tkepicin .tkjst{flex:1 0 100%}
 .tkepicsum{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;width:100%;margin-top:2px;color:var(--sub);font-size:calc(11px*var(--t,1));line-height:1.3}
-.tkepicdue,.tkepicdone{white-space:nowrap}
+.tkepicdue,.tkepicdone{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkepicdone b{color:var(--ink)}
 .tkepicbar{flex:none;width:100%;height:4px;border-radius:2px;background:linear-gradient(#3ddc84,#3ddc84) 0/var(--p) 100% no-repeat var(--line)}
-.tkcornere{flex:none;width:var(--epic)}
+.tkcornere{flex:none;width:var(--epic);padding-right:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tkcut{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkresize{position:absolute;top:0;width:9px;margin-left:-5px;cursor:col-resize;touch-action:none;outline:none}
 .tkresize::after{content:"";position:absolute;inset:0 3px}
 .tkresize:hover::after,.tkresize:active::after{background:var(--acc)}
 .tkresize:focus-visible::after{background:#fff}
+/* 欄が細いときは、入りきらないものから順に隠す（em は .tklabel・.tkepic の文字の大きさ） */
+@container (max-width:13em){.tklabel :is(.tkdue,.tkmin){display:none}}
+@container (max-width:10.5em){.tklabel .tkline:has(.tkkey) .tkact{display:none}}
+@container (max-width:7.5em){:is(.tkdel,.tkact),.tklabel .tkkey~.tkjst{display:none}}
+@container (max-width:5em){:is(.tkkind,.tkref,.tklevel,.tkepicsum){display:none}}
 .tkepicrow{height:calc(26px*var(--t,1))}
 .tkepicrow{color:var(--sub);font-size:calc(10px*var(--t,1))}
 .tkepicrow .tkbar,.tkepicrow .tkghost{top:calc(4px*var(--t,1));height:calc(17px*var(--t,1));line-height:calc(13px*var(--t,1))}
