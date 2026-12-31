@@ -8,6 +8,9 @@ private let topRoom = heartRoom + hopRoom
 private let sideRoom: CGFloat = 4 * dot // 横に浮かぶハートのための左右の余白
 private let bodySize = NSSize(width: CGFloat(Sprite.width) * dot, height: CGFloat(Sprite.rows) * dot)
 private let walkSpeed: CGFloat = 36 // 1秒に進む量（pt）
+private let leapHeight: CGFloat = 110 // オフィスを開くと飛び上がり、閉じると降りてくる高さ（pt）
+private let riseTime: TimeInterval = 0.22 // 飛び上がって消えるまで（秒）
+private let fallTime: TimeInterval = 0.32 // 降りてきて着地するまで（秒）
 
 /// まわりに出す吹き出し1つ＝対応が要る、またはまだ読んでいない返答があるセッション1つ（GET /api/attention）
 struct PetItem: Decodable, Equatable {
@@ -218,6 +221,10 @@ final class Pet {
     /// 体の中心の横の位置
     private var x: CGFloat = 0
     private var hopStart: Date?
+    /// オフィスを開く・閉じるときに、飛び上がり・降り始めた時刻（宙にいなければ nil）
+    private var leapStart: Date?
+    /// 飛び上がったまま消えるところ（オフィスが開いた）
+    private var leaving = false
     private var last = Date()
     /// マウスが乗り始めた時刻（乗っていなければ nil）
     private var hoverStart: Date?
@@ -234,8 +241,8 @@ final class Pet {
         }
     }
 
-    /// 体の見えている範囲（オフィスが広がり始める・縮んでいく先）
-    var bodyFrame: NSRect {
+    /// 体の見えている範囲
+    private var bodyFrame: NSRect {
         NSRect(x: panel.frame.midX - bodySize.width / 2, y: panel.frame.minY, width: bodySize.width, height: bodySize.height)
     }
 
@@ -261,25 +268,83 @@ final class Pet {
     /// 歩ける範囲（Dock とメニューバーを除いた、メインの画面）
     private static var area: NSRect? { NSScreen.screens.first?.visibleFrame }
 
-    func show(hopping: Bool = false) {
+    /// landing なら、上から降りてくる（オフィスを閉じたとき）
+    func show(landing: Bool = false) {
+        leaving = false
+        leapStart = nil
+        panel.alphaValue = 1
+        panel.ignoresMouseEvents = false
         last = Date()
         hoverStart = nil
-        if hopping { hop() }
+        if landing { leap() }
         step()
         panel.orderFrontRegardless()
+        run()
+    }
+
+    /// ポンっと飛び上がり、いちばん高いところで消える（オフィスを開いたとき）。オフィスは待たずに出る
+    func leave() {
+        guard panel.isVisible, !leaving else { return }
+        leaving = true
+        panel.ignoresMouseEvents = true
+        leap()
+        guard leapStart != nil else { return hide() }
+        run()
+    }
+
+    /// 飛び上がり（leaving）か、降りてくる動きを始める
+    private func leap() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        leapStart = Date()
+        hopStart = nil
+        mode = .rest
+        modeEnds = Date().addingTimeInterval(1)
+    }
+
+    /// コマ送りを始める。宙にいるあいだだけ細かくする
+    private func run() {
         timer?.invalidate()
-        let t = Timer(timeInterval: 1 / 24, repeats: true) { [weak self] _ in
+        let t = Timer(timeInterval: leapStart == nil ? 1 / 24 : 1 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.step() }
         }
-        t.tolerance = 0.01
+        t.tolerance = leapStart == nil ? 0.01 : 0
         RunLoop.main.add(t, forMode: .common) // メニューを開いている間も歩く
         timer = t
     }
 
-    func hide() {
+    private func hide() {
         timer?.invalidate()
         timer = nil
+        leapStart = nil
+        leaving = false
         panel.orderOut(nil)
+    }
+
+    /// 飛び上がり・降りてくる動きを1コマ進める。返すのは、終わって消えたか
+    private func stepLeap(_ now: Date) -> Bool {
+        guard let start = leapStart else { return false }
+        let t = now.timeIntervalSince(start) / (leaving ? riseTime : fallTime)
+        if leaving {
+            // 上がりながら、後半で薄くなる
+            if t >= 1 {
+                hide()
+                return true
+            }
+            panel.alphaValue = min(1, 2 - 2 * t)
+        } else {
+            panel.alphaValue = min(1, t * 4) // 降り始めに、ふっと現れる
+            guard t >= 1 else { return false }
+            leapStart = nil
+            run()
+        }
+        return false
+    }
+
+    /// 地面からの高さ（投げ上げたときと同じ動き）
+    private var height: CGFloat {
+        guard let start = leapStart else { return 0 }
+        let t = min(1, Date().timeIntervalSince(start) / (leaving ? riseTime : fallTime))
+        return leapHeight * (leaving ? t * (2 - t) : 1 - t * t)
     }
 
     /// ぴょんと1回跳ねる。その間は歩かない
@@ -294,8 +359,9 @@ final class Pet {
         let now = Date()
         let dt = CGFloat(min(now.timeIntervalSince(last), 0.1))
         last = now
+        if stepLeap(now) { return }
         // 自分のほうが歩いて動くので、出入りの通知ではなく毎回マウスの位置を見る（許可は要らない）
-        if panel.isVisible, bodyFrame.contains(NSEvent.mouseLocation) {
+        if panel.isVisible, leapStart == nil, bodyFrame.contains(NSEvent.mouseLocation) {
             if hoverStart == nil {
                 hoverStart = now
                 hop()
@@ -365,6 +431,6 @@ final class Pet {
 
     private func place() {
         guard let area = Self.area else { return }
-        panel.setFrameOrigin(NSPoint(x: (x - panel.frame.width / 2).rounded(), y: area.minY))
+        panel.setFrameOrigin(NSPoint(x: (x - panel.frame.width / 2).rounded(), y: (area.minY + height).rounded()))
     }
 }

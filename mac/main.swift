@@ -1,5 +1,5 @@
 // Claude Office を Mac のアプリとして表示する（WKWebView で画面を開くだけの薄い外枠）。
-// - 普段は Claude くん（pet.swift）が画面の下を歩き、クリックするとオフィスが広がって開く（zoom.swift）。閉じると Claude くんに戻る
+// - 普段は Claude くん（pet.swift）が画面の下を歩き、クリックするとポンっと飛び上がり、オフィスがすぐ開く。閉じると Claude くんが上から降りてくる
 // - 開いたオフィスは、常にほかのウインドウの手前に出す（メニュー「表示」で切り替え。どの操作スペースにも出る）
 // - 画面・API のサーバーが止まっていれば起動し、アプリの終了時に、自分で起動した分だけ止める
 // - claude:// や obsidian://、ほかのサイトへのリンクは、担当のアプリで開く
@@ -86,14 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private let servers = DevServers()
     private var connecting = false
     private var pet: Pet!
-    /// 開く・閉じるアニメーションの途中（二重に始めない）
-    private var zooming = false
     private var behind: BehindOpener!
     private var shortcutKeys: ShortcutKeys!
     /// Claude くんのメニューの「オフィスを開く」。ショートカットキーを添える
     private var openItem: NSMenuItem!
-    /// 最後に閉じたときの画面の写し（次に開くアニメーションで使う）
-    private var pageSnapshot: NSImage?
     private let background = NSColor(red: 0x16 / 255, green: 0x1a / 255, blue: 0x33 / 255, alpha: 1)
 
     private var pinned: Bool {
@@ -120,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.title = "Claude Office"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.animationBehavior = .none // 動きは Zoom で付ける
+        window.animationBehavior = .none // 待たせずに、すぐ出してすぐ消す
         window.minSize = NSSize(width: 360, height: 280)
         window.backgroundColor = background
         window.appearance = NSAppearance(named: .darkAqua)
@@ -196,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /// 選んでいるところが見え、続きのキー（Esc など）も届くように、オフィスを手前に出す
     private func pressedOutside(_ action: String) {
-        guard window.isVisible, !zooming else { return }
+        guard window.isVisible else { return }
         sendShortcut(action, "press")
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView)
@@ -242,27 +238,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     // ---------- 開く・閉じる ----------
 
+    /// オフィスは待たせずにすぐ出し、Claude くんはその場でポンっと飛び上がって消える
     @objc private func openOffice(_ sender: Any?) {
-        guard !zooming else { return }
-        guard !window.isVisible else {
-            window.makeKeyAndOrderFront(nil)
-            return NSApp.activate(ignoringOtherApps: true)
+        if !window.isVisible {
+            moveToRightEdge()
+            pet.leave()
         }
-        zooming = true
-        moveToRightEdge()
-        pet.hop()
-        Task {
-            try? await Task.sleep(for: .milliseconds(280)) // ぴょんと跳ねてから広がる
-            let from = pet.bodyFrame
-            pet.hide()
-            Zoom.run(from: from, to: window.frame, picture: windowPicture()) { [self] in
-                window.makeKeyAndOrderFront(nil)
-                window.makeFirstResponder(webView) // 開いてすぐ control + ] などのキーが画面に届くように
-                NSApp.activate(ignoringOtherApps: true)
-            } done: { [self] in
-                zooming = false
-            }
-        }
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(webView) // 開いてすぐ control + ] などのキーが画面に届くように
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// 開くときは、いつも画面の右端に寄せる（メニューバーと Dock は避ける）。大きさと上下の位置は前回のまま。画面がいくつもあれば、前回あった画面
@@ -285,26 +269,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if window.isVisible, pinned || NSApp.isActive { closeOffice(nil) } else { openOffice(nil) }
     }
 
-    /// 閉じてもアプリは残す（サーバーがフックを受け続ける）。オフィスは縮んで Claude くんに戻る
+    /// 閉じてもアプリは残す（サーバーがフックを受け続ける）。オフィスはすぐ消え、Claude くんが上から降りてくる
     @objc private func closeOffice(_ sender: Any?) {
-        guard !zooming, window.isVisible else { return }
-        zooming = true
+        guard window.isVisible, !closeAfterFullScreen else { return }
         if window.styleMask.contains(.fullScreen) {
             // 全画面のままでは隠せないので、抜け終わってから閉じる（windowDidExitFullScreen）
             closeAfterFullScreen = true
             return window.toggleFullScreen(nil)
         }
-        webView.takeSnapshot(with: nil) { [self] image, _ in
-            if let image { pageSnapshot = image }
-            let from = window.frame
-            Zoom.run(from: from, to: pet.bodyFrame, picture: windowPicture()) { [self] in
-                pet.show(hopping: true)
-            } done: { [self] in
-                zooming = false
-            }
-            window.orderOut(nil)
-            updateSwitchKeys()
-        }
+        window.orderOut(nil)
+        pet.show(landing: true)
+        updateSwitchKeys()
     }
 
     private var closeAfterFullScreen = false
@@ -312,19 +287,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func windowDidExitFullScreen(_ notification: Notification) {
         guard closeAfterFullScreen else { return }
         closeAfterFullScreen = false
-        zooming = false
         closeOffice(nil)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         closeOffice(nil)
         return false
-    }
-
-    private func windowPicture() -> NSImage {
-        Zoom.picture(
-            size: window.frame.size, titleBarHeight: window.frame.height - window.contentLayoutRect.height,
-            background: background, page: pageSnapshot)
     }
 
     // ---------- 接続 ----------
