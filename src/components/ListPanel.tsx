@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useApp } from '@/app/AppContext';
+import { HOME_HREF, SETTINGS_HREF, useSettingsOpen } from '@/app/page';
 import type { View } from '@/app/store';
 import { viewKey } from '@/domain/sessionSwitch';
 import { SessionList } from '@/components/SessionList';
@@ -15,6 +16,7 @@ const TASKS_MIN = 340;
 export function ListPanel() {
   const { state, dispatch, actions } = useApp();
   const { listHeight, tasks, view: tab } = state;
+  const settings = useSettingsOpen();
   const panelRef = useRef<HTMLElement>(null);
   /** セッションの一覧の高さ。高さが自動のときも、タブを替えるたびにオフィスが伸び縮みしないよう、タスクも同じ高さにする */
   const autoHeight = useRef(0);
@@ -31,15 +33,18 @@ export function ListPanel() {
     dispatch({ type: 'view/set', view: next });
   };
 
-  // control + 1 / 2 で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない
-  const latest = useRef({ pick, busy: false });
-  latest.current = { pick, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
+  // control + 1 / 2 で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない。設定ページからは、戻って切り替える
+  const latest = useRef({ pick, settings, busy: false });
+  latest.current = { pick, settings, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const next = viewKey(e);
       if (!next) return;
       e.preventDefault();
-      if (!latest.current.busy && !e.repeat) latest.current.pick(next);
+      const now = latest.current;
+      if (now.busy || e.repeat) return;
+      if (now.settings) window.location.hash = HOME_HREF;
+      now.pick(next);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -64,19 +69,24 @@ export function ListPanel() {
 
   return (
     <aside className="slist" aria-label="オフィスとタスク" ref={panelRef} style={{ height }}>
-      <div
-        className="sltabs"
-        role="tablist"
-        aria-label="表示の切り替え"
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-          const next = tab === 'sessions' ? 'tasks' : 'sessions';
-          pick(next);
-          document.getElementById(`sltab-${next}`)?.focus();
-        }}
-      >
-        {tabButton('sessions', 'オフィス', 'control + 1')}
-        {tabButton('tasks', 'タスク', 'control + 2', open)}
+      <div className="sltop">
+        <div
+          className="sltabs"
+          role="tablist"
+          aria-label="表示の切り替え"
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            const next = tab === 'sessions' ? 'tasks' : 'sessions';
+            pick(next);
+            document.getElementById(`sltab-${next}`)?.focus();
+          }}
+        >
+          {tabButton('sessions', 'オフィス', 'control + 1')}
+          {tabButton('tasks', 'タスク', 'control + 2', open)}
+        </div>
+        <a className="setlink" href={SETTINGS_HREF}>
+          <i aria-hidden="true">⚙</i>設定
+        </a>
       </div>
       <div className="slbody" role="tabpanel" id="slpanel-sessions" aria-labelledby="sltab-sessions" hidden={tab !== 'sessions'}>
         <SessionList />

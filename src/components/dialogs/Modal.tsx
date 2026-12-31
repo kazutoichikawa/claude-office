@@ -13,8 +13,29 @@ const ModalContext = createContext<ModalValue | null>(null);
 /** Modal の中の画面から、保存を待つあいだに閉じられたかを知る */
 export function useUntilClosed(): ModalValue['untilClosed'] {
   const v = useContext(ModalContext);
-  if (!v) throw new Error('useUntilClosed は Modal の中で使います');
+  if (!v) throw new Error('useUntilClosed は Modal か UntilClosedScope の中で使います');
   return v.untilClosed;
+}
+
+/** ページの中で、モーダルと同じ画面の部品（保存を待つフォームなど）を使うときに囲む。ページを離れたら「閉じた」とみなす */
+export function UntilClosedScope({ children }: { children: ReactNode }) {
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+  const value = useMemo<ModalValue>(
+    () => ({
+      untilClosed: async (p) => {
+        const res = await p;
+        return gone.current ? null : res;
+      },
+    }),
+    [],
+  );
+  return <ModalContext.Provider value={value}>{children}</ModalContext.Provider>;
 }
 
 export interface ModalProps {

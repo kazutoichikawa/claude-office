@@ -42,8 +42,7 @@ export type DialogState =
   /** チケット（Jira）のステータスを選ぶ */
   | { kind: 'moveTicket'; taskId: string }
   /** タスクを Jira に移す */
-  | { kind: 'taskToTicket'; taskId: string }
-  | { kind: 'ticketSettings' };
+  | { kind: 'taskToTicket'; taskId: string };
 
 /** ダイアログを閉じたあとにフォーカスを戻す先（ID で持つ） */
 export interface ReturnTarget {

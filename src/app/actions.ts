@@ -474,7 +474,7 @@ export function makeActions(
           const { title, kind, startDate, endDate } = patch;
           const { ticket, startSkipped } = await source.updateTicket(taskId, { title, kind, startDate, endDate });
           takeTicket(taskId, ticket);
-          if (startSkipped) toast(`${before.ticket.key} は期限だけを変えました。このスペースでは開始日を変えられません（⚙ で項目を選び直せます）`);
+          if (startSkipped) toast(`${before.ticket.key} は期限だけを変えました。このスペースでは開始日を変えられません（設定で項目を選び直せます）`);
         } else await source.updateTask(taskId, patch);
         return { ok: true };
       } catch (e) {

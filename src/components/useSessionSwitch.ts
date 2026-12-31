@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useApp } from '@/app/AppContext';
+import { useSettingsOpen } from '@/app/page';
 import { nextSelection, switchStep } from '@/domain/sessionSwitch';
 import type { Session } from '@/domain/types';
 
@@ -20,10 +21,11 @@ export interface SwitchItem {
  */
 export function useSessionSwitch(items: SwitchItem[], active: boolean): void {
   const { state, dispatch, actions } = useApp();
+  const settings = useSettingsOpen();
   // キーの受け付けは一度だけ付け、最新の一覧・選択は ref から読む。
   // 続けて押したときに描き直しを待たずに進めるよう、選択は ref にもすぐ書く
   const latest = useRef({ items, actions, busy: false });
-  latest.current = { items, actions, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
+  latest.current = { items, actions, busy: settings || !!state.dialog || !!state.departmentId || !!state.bookshelf };
   const picked = useRef<string | null>(null);
   /** 最後に開いたもの（次に選び始めるところ）と、その時刻 */
   const opened = useRef<{ agentId: string; at: number } | null>(null);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
@@ -9,6 +9,7 @@ import { exitArea, FACTORY_ID } from '@/game/world/factoryLayout';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { factoryCrew } from '@/domain/taskWork';
 import { pixelMark } from '@/components/floor/pixelMarks';
+import { Toast } from '@/components/Toast';
 
 type Variant = 'alert' | undefined;
 
@@ -35,7 +36,7 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
  */
 export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: Ref<EmoteTarget> }) {
   const { state, dispatch, actions } = useApp();
-  const { sessions, unread, toast, selectedAgentId } = state;
+  const { sessions, unread, selectedAgentId } = state;
   const version = useAgentsVersion(scene);
 
   const uiRef = useRef<HTMLDivElement>(null);
@@ -234,17 +235,6 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     dispatch({ type: 'bookshelf/open', zoneId, anchor: { x: r.left, y: r.top } });
   };
 
-  // ---------- トースト ----------
-
-  const [toastShown, setToastShown] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 新しいトースト（id）が来たときだけ出し直す
-  useEffect(() => {
-    if (!toast) return;
-    setToastShown(true);
-    const t = window.setTimeout(() => setToastShown(false), 2200);
-    return () => clearTimeout(t);
-  }, [toast?.id]);
-
   // ref のコールバックは要素ごとに同じ関数を使う（描き直しのたびに付け外しされないように）
   const refFns = useRef(new Map<string, (el: HTMLElement | null) => void>()).current;
   const stableRef = (key: string, fn: (el: HTMLElement | null) => void) => {
@@ -266,9 +256,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
   return (
     <div className="ui" ref={uiRef}>
-      <div className={toastShown ? 'toast show' : 'toast'} role="status">
-        {toast?.text}
-      </div>
+      <Toast />
       <div className="sbar v" ref={sbarV}>
         <i ref={sbarVThumb} />
       </div>

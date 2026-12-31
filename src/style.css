@@ -10,7 +10,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .split:focus-visible .splitgrip{background:#fff}
 .slist{background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .slist{display:flex;flex-direction:column;overflow:hidden}
-.sltabs{flex:none;display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line)}
+.sltop{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px;border-bottom:1px solid var(--line)}
+.sltabs{display:flex;gap:2px}
+.setlink{display:inline-flex;align-items:center;gap:4px;border-radius:8px;padding:4px 8px;color:var(--sub);font-size:12px;text-decoration:none}
+.setlink:hover{background:var(--panel2);color:var(--ink)}
+.setlink i{font-style:normal;font-size:20px;line-height:20px}
 .sltab{border:0;border-bottom:3px solid transparent;background:transparent;color:var(--sub);font:inherit;font-size:13px;font-weight:600;padding:8px 12px 6px;cursor:pointer}
 .sltab:hover{color:var(--ink)}
 .sltab[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
@@ -369,8 +373,6 @@ a.tkkey:hover{text-decoration:underline}
 .tksync{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--sub);font-size:11px}
 .tksynct{max-width:46ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tksync.bad{color:#ff9a8a}
-.tksync .tkset{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:42px;padding-block:0}
-.tksync .tkset i{font-style:normal;font-size:27px;line-height:24px;height:24px}
 .tkmoves{display:flex;flex-direction:column;gap:6px}
 .tkmoves .dbtn{display:flex;align-items:center;gap:8px;text-align:left}
 .tkmoves .tkdot{flex:none}
@@ -402,3 +404,14 @@ a.tkkey:hover{text-decoration:underline}
 .tkepicrow{color:var(--sub);font-size:10px}
 .tkepicrow .tkbar,.tkepicrow .tkghost{top:4px;height:17px;line-height:13px}
 .tkepicrow .tkspan{font-size:10px}
+/* 設定ページ */
+.setpage{position:fixed;inset:0;z-index:50;overflow:auto;overscroll-behavior:contain;background:var(--bg)}
+.setin{max-width:640px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px}
+.sethead{display:flex;align-items:center;gap:12px}
+.sethead h1{margin:0;font-size:18px}
+.sethead .dbtn{text-decoration:none}
+.setcard{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.setcard h2{margin:0;font-size:15px}
+.setcard .dbtn.primary{margin-left:auto}
+.setpage .toast{position:fixed}
+.setlink:focus-visible,.setpage a:focus-visible{outline:2px solid #fff;outline-offset:2px}

@@ -1,30 +1,16 @@
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '@/app/AppContext';
-import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, useFocusOnMount } from '@/components/dialogs/parts';
+import { UntilClosedScope, useUntilClosed } from '@/components/dialogs/Modal';
+import { ConfirmFooter, ErrorLine, useFieldForm } from '@/components/dialogs/parts';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { TICKET_STAGES, type TicketConnection, type TicketConnectionInput, type TicketMapping, type TicketProbe, type TicketStage } from '@/domain/ticket';
 import type { TicketConnectionState } from '@/services/dataSource';
 
-const TITLE_ID = 'tksetdlg-title';
-
-/** Jira 連携の設定のモーダル */
-export function TicketSettingsDialog() {
-  const { state, dispatch } = useApp();
-  const open = state.dialog?.kind === 'ticketSettings';
-  const close = useCallback(() => dispatch({ type: 'dialog/close' }), [dispatch]);
-  const returnFocus = useCallback(() => document.querySelector<HTMLElement>('.tkset'), []);
-  return (
-    <Modal open={open} labelledBy={TITLE_ID} className="dlg pdlg" onClose={close} returnFocus={returnFocus}>
-      {open ? <Settings close={close} /> : null}
-    </Modal>
-  );
-}
-
 /** 出している画面：一覧 / スペースの追加・変更（id が無ければ追加）/ 外す前の確認 */
 type View = { kind: 'list' } | { kind: 'form'; id?: string } | { kind: 'remove'; id: string };
 
-function Settings({ close }: { close: () => void }) {
+/** 設定ページの「Jira 連携」 */
+export function JiraSettings() {
   const { actions } = useApp();
   const [saved, setSaved] = useState<TicketConnectionState | null>(null);
   const [error, setError] = useState('');
@@ -56,29 +42,28 @@ function Settings({ close }: { close: () => void }) {
   const target = view.kind === 'list' ? undefined : list.find((c) => c.id === view.id);
   let body: ReactNode = null;
   if (!saved) body = error ? null : <p className="dnote">読み込んでいます…</p>;
-  else if (!list.length) body = <SettingsForm saved={saved} connection={null} back={null} cancel={close} done={reload} />;
-  else if (view.kind === 'form') body = <SettingsForm key={view.id ?? 'new'} saved={saved} connection={target ?? null} back={toList} cancel={toList} done={reload} />;
+  else if (!list.length) body = <SettingsForm saved={saved} connection={null} back={null} done={reload} />;
+  else if (view.kind === 'form') body = <SettingsForm key={view.id ?? 'new'} saved={saved} connection={target ?? null} back={toList} done={reload} />;
   else if (view.kind === 'remove' && target)
     body = (
       <>
         <p className="dlead">スペース「{target.spaceKey}」の連携を外します。Jira のチケットは変わりません。</p>
         <p className="dnote">このアプリの一覧と工場から、このスペースのチケットが消えます。担当の Claude（部署に入れていないもの）も、このアプリから外れます。もう一度追加しても、担当の紐付けは戻りません。</p>
-        <ConfirmFooter backLabel="← 戻る" okLabel="連携を外す" busyLabel="外しています…" onBack={toList} onOk={() => actions.deleteTicketConnection(target.id)} onError={setError} onDone={reload} />
+        <ConfirmFooter backLabel="← 一覧へ" okLabel="連携を外す" busyLabel="外しています…" onBack={toList} onOk={() => actions.deleteTicketConnection(target.id)} onError={setError} onDone={reload} />
       </>
     );
-  else body = <SpaceList list={list} go={setView} close={close} />;
+  else body = <SpaceList list={list} go={setView} />;
   return (
-    <>
-      <DialogHeader title="Jira 連携の設定" onClose={close} titleId={TITLE_ID} />
-      {body}
+    <section className="setcard" aria-labelledby="set-jira">
+      <h2 id="set-jira">Jira 連携</h2>
+      <UntilClosedScope>{body}</UntilClosedScope>
       <ErrorLine error={error} />
-    </>
+    </section>
   );
 }
 
 /** 連携しているスペースの一覧 */
-function SpaceList({ list, go, close }: { list: TicketConnection[]; go: (view: View) => void; close: () => void }) {
-  const addRef = useFocusOnMount<HTMLButtonElement>();
+function SpaceList({ list, go }: { list: TicketConnection[]; go: (view: View) => void }) {
   return (
     <>
       <p className="dnote">ここにあるスペースの、自分が担当のチケットを「タスク」にまとめて出します。</p>
@@ -99,10 +84,7 @@ function SpaceList({ list, go, close }: { list: TicketConnection[]; go: (view: V
         ))}
       </ul>
       <div className="dfoot">
-        <button type="button" className="dbtn" onClick={close}>
-          閉じる
-        </button>
-        <button ref={addRef} type="button" className="dbtn primary" onClick={() => go({ kind: 'form' })}>
+        <button type="button" className="dbtn primary" onClick={() => go({ kind: 'form' })}>
           ＋ スペースを追加
         </button>
       </div>
@@ -126,12 +108,11 @@ interface FormProps {
   connection: TicketConnection | null;
   /** 一覧へ戻る。はじめての設定では null */
   back: (() => void) | null;
-  cancel: () => void;
   done: () => void;
 }
 
 /** 1つのスペースの接続先と対応 */
-function SettingsForm({ saved, connection: c, back, cancel, done }: FormProps) {
+function SettingsForm({ saved, connection: c, back, done }: FormProps) {
   const { actions } = useApp();
   const untilClosed = useUntilClosed();
   const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
@@ -227,9 +208,11 @@ function SettingsForm({ saved, connection: c, back, cancel, done }: FormProps) {
       {moves ? <p className="dnote">接続先が変わります。いまのチケットの紐付けと、その担当の Claude（部署に入れていないもの）は、このアプリから外れます。Jira のチケットは変わりません。</p> : null}
       <ErrorLine error={error} />
       <div className="dfoot">
-        <button type="button" className="dbtn" disabled={busy} onClick={cancel}>
-          {back ? '← 戻る' : 'キャンセル'}
-        </button>
+        {back ? (
+          <button type="button" className="dbtn" disabled={busy} onClick={back}>
+            ← 一覧へ
+          </button>
+        ) : null}
         <button type="submit" className="dbtn primary" disabled={busy || !saved.tokenSet}>
           {busy ? '確かめています…' : probe ? '保存する' : '接続を確認'}
         </button>
