@@ -247,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView) // 開いてすぐ control + ] などのキーが画面に届くように
         NSApp.activate(ignoringOtherApps: true)
+        updateSwitchKeys() // 手前に出ても、使っているアプリが替わらないことがある。そのときも、キーが効くように
     }
 
     /// 開くときは、いつも画面の右端に寄せる（メニューバーと Dock は避ける）。大きさと上下の位置は前回のまま。画面がいくつもあれば、前回あった画面
