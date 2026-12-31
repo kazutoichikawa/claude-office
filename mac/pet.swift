@@ -1,4 +1,4 @@
-// 画面の下を歩く Claude くん。透明な小さいウインドウを動かして歩かせる。体のクリックで onClick、まわりの吹き出しのクリックで onBubble を呼ぶ
+// 画面の下を歩く Claude くん。ときどき仕事や遊びをする（acts.swift）。透明な小さいウインドウを動かして歩かせる。体のクリックで onClick、まわりの吹き出しのクリックで onBubble を呼ぶ
 import AppKit
 
 private let dot: CGFloat = 4 // ドット絵の1マス（pt）
@@ -7,6 +7,8 @@ private let heartRoom: CGFloat = 34 // 頭の上まで浮かぶハートのた�
 private let topRoom = heartRoom + hopRoom
 private let sideRoom: CGFloat = 4 * dot // 横に浮かぶハートのための左右の余白
 private let bodySize = NSSize(width: CGFloat(Sprite.width) * dot, height: CGFloat(Sprite.rows) * dot)
+private let stageWidth: CGFloat = 200 // 仕事や遊びの小道具まで入るウインドウの幅（pt）。透明なところは、クリックが下へ抜ける
+private let actGap: ClosedRange<TimeInterval> = 180...420 // 仕事や遊びを始める間隔（秒）。ならすと5分に1回
 private let walkSpeed: CGFloat = 36 // 1秒に進む量（pt）
 private let leapHeight: CGFloat = 110 // オフィスを開くと飛び上がり、閉じると降りてくる高さ（pt）
 private let riseTime: TimeInterval = 0.22 // 飛び上がって消えるまで（秒）
@@ -57,8 +59,8 @@ private enum Ring {
         return out
     }
 
-    /// 吹き出しがすべて入るウインドウの大きさ
-    static func windowSize(_ count: Int) -> NSSize {
+    /// 体と吹き出しがすべて入る大きさ（歩いて、画面の端で折り返すところ）
+    static func reach(_ count: Int) -> NSSize {
         let base = NSSize(width: bodySize.width + sideRoom * 2, height: bodySize.height + topRoom)
         let n = ringCount(count)
         guard n > 0 else { return base }
@@ -66,6 +68,11 @@ private enum Ring {
         return NSSize(
             width: max(base.width, (ring.rx + bubble.width / 2 + 4) * 2),
             height: max(base.height, bodySize.height / 2 + ring.ry + bubble.height / 2 + hopRoom + 4))
+    }
+
+    static func windowSize(_ count: Int) -> NSSize {
+        let size = reach(count)
+        return NSSize(width: max(size.width, stageWidth), height: size.height)
     }
 }
 
@@ -77,6 +84,8 @@ private final class PetView: NSView {
         var smiling = false
         /// ハートの浮かび具合（0〜1。nil は出していない）
         var heart: CGFloat?
+        /// 仕事や遊びをしているときの姿
+        var act: ActFrame?
         var facingLeft = false
         var lift: CGFloat = 0
         var items: [PetItem] = []
@@ -130,8 +139,15 @@ private final class PetView: NSView {
                 }
             }
         }
-        let face = look.smiling ? Sprite.smile : look.blinking ? Sprite.blink : Sprite.eyes
-        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: bodyOrigin.x, top: (bodyOrigin.y - look.lift).rounded(), dot: dot)
+        func paint(_ props: [Prop], top: CGFloat) {
+            for p in props { paint(p.rows, left: bodyOrigin.x + p.x * dot, top: top + (p.y * dot).rounded(), dot: dot, alpha: p.alpha) }
+        }
+        let face = look.act?.face ?? (look.smiling ? Sprite.smile : look.blinking ? Sprite.blink : Sprite.eyes)
+        let top = (bodyOrigin.y - look.lift).rounded()
+        paint(look.act?.back ?? [], top: bodyOrigin.y)
+        paint(Sprite.head + face + Sprite.chinAndBody + look.legs, left: bodyOrigin.x, top: top, dot: dot)
+        paint(look.act?.worn ?? [], top: top)
+        paint(look.act?.front ?? [], top: bodyOrigin.y)
         for (i, rect) in bubbleRects.enumerated() { drawBubble(i, rect) }
         if let t = look.heart {
             // 顔の横から頭の上まで浮かび、終わりのほうで消えていく
@@ -210,7 +226,7 @@ private final class PetView: NSView {
 
 @MainActor
 final class Pet {
-    private enum Mode { case walk, rest }
+    private enum Mode: Equatable { case walk, rest, act(Act) }
 
     private let panel: NSPanel
     private let view: PetView
@@ -221,6 +237,15 @@ final class Pet {
     /// 体の中心の横の位置
     private var x: CGFloat = 0
     private var hopStart: Date?
+    private var actStart = Date()
+    /// 次の仕事や遊びを始める時刻（過ぎたら、次に立ち止まったあとに始める）
+    private var nextAct = Date().addingTimeInterval(.random(in: actGap))
+    /// 前にした仕事や遊び（続けて同じものにしない）
+    private var lastAct: Act?
+    /// スノーボードで跳んでいる高さ（pt）
+    private var jump: CGFloat = 0
+    /// いまのコマ送りが細かいか
+    private var isSmooth = false
     /// オフィスを開く・閉じるときに、飛び上がり・降り始めた時刻（宙にいなければ nil）
     private var leapStart: Date?
     /// 飛び上がったまま消えるところ（オフィスが開いた）
@@ -301,13 +326,20 @@ final class Pet {
         modeEnds = Date().addingTimeInterval(1)
     }
 
-    /// コマ送りを始める。宙にいるあいだだけ細かくする
+    /// 宙にいるあいだと、速く動く遊びのあいだは、コマ送りを細かくする
+    private var needsSmooth: Bool {
+        if case .act(let act) = mode, act.isFast { return true }
+        return leapStart != nil
+    }
+
+    /// コマ送りを始める
     private func run() {
         timer?.invalidate()
-        let t = Timer(timeInterval: leapStart == nil ? 1 / 24 : 1 / 60, repeats: true) { [weak self] _ in
+        isSmooth = needsSmooth
+        let t = Timer(timeInterval: isSmooth ? 1 / 60 : 1 / 24, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.step() }
         }
-        t.tolerance = leapStart == nil ? 0.01 : 0
+        t.tolerance = isSmooth ? 0 : 0.01
         RunLoop.main.add(t, forMode: .common) // メニューを開いている間も歩く
         timer = t
     }
@@ -342,7 +374,7 @@ final class Pet {
 
     /// 地面からの高さ（投げ上げたときと同じ動き）
     private var height: CGFloat {
-        guard let start = leapStart else { return 0 }
+        guard let start = leapStart else { return jump }
         let t = min(1, Date().timeIntervalSince(start) / (leaving ? riseTime : fallTime))
         return leapHeight * (leaving ? t * (2 - t) : 1 - t * t)
     }
@@ -352,6 +384,19 @@ final class Pet {
         hopStart = Date()
         mode = .rest
         modeEnds = Date().addingTimeInterval(1)
+    }
+
+    /// 仕事や遊びを1つ始める。小道具が画面の端で切れないよう、画面の中央のほうを向く
+    private func startAct(_ now: Date, _ area: NSRect) {
+        // 「視差効果を減らす」のときは、速く動く遊びはしない
+        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        guard let act = Act.allCases.filter({ $0 != lastAct && !(calm && $0.isFast) }).randomElement() else { return }
+        lastAct = act
+        actStart = now
+        nextAct = now.addingTimeInterval(act.length + .random(in: actGap))
+        mode = .act(act)
+        modeEnds = now.addingTimeInterval(act.length)
+        direction = x < area.midX ? 1 : -1
     }
 
     private func step() {
@@ -378,10 +423,12 @@ final class Pet {
             }
         }
         if now >= modeEnds {
-            // 歩く・立ち止まるをでたらめな長さで繰り返す。立ち止まったあとは、ときどき向きを変える
-            if mode == .walk {
+            // 歩く・立ち止まるをでたらめな長さで繰り返す。立ち止まったあとは、ときどき向きを変える。間が空いていれば、仕事や遊びを始める
+            if mode != .rest {
                 mode = .rest
                 modeEnds = now.addingTimeInterval(.random(in: 1.5...4))
+            } else if hoverStart == nil, now >= nextAct {
+                startAct(now, area)
             } else {
                 mode = .walk
                 modeEnds = now.addingTimeInterval(.random(in: 4...12))
@@ -397,8 +444,17 @@ final class Pet {
             look.legs = open ? Sprite.stepOpen : Sprite.stepClosed
             look.lift = open ? 0 : dot / 2
         }
+        jump = 0
+        if case .act(let act) = mode {
+            let frame = act.frame(at: now.timeIntervalSince(actStart))
+            x += direction * act.speed * dt
+            look.act = frame
+            look.legs = frame.legs
+            look.lift = frame.lift * dot
+            jump = frame.jump
+        }
         // 吹き出しも画面からはみ出さないところで折り返す
-        let half = panel.frame.width / 2
+        let half = Ring.reach(items.count).width / 2
         let left = area.minX + half, right = max(area.maxX - half, left)
         if x <= left { direction = 1 }
         if x >= right { direction = -1 }
@@ -427,6 +483,7 @@ final class Pet {
         }
         view.look = look
         place()
+        if isSmooth != needsSmooth { run() }
     }
 
     private func place() {
