@@ -4,83 +4,68 @@ Claude の作業をドット絵の「会社」でビジュアライズするア�
 
 ## セットアップ
 
-clone しただけでは動かない。Postgres・`.env`・`npm install` が要る。新しい PC では手順1〜3を済ませれば画面が動き、4〜6 は使う機能に合わせて足す。
+新しい PC では手順1〜2を済ませれば画面が動き、3〜5 は使う機能に合わせて足す。
 
 ### 1. 必要なもの
 
 | もの | 使いみち |
 | --- | --- |
 | Git・Node.js 22.12 以上 | API と画面（26 で動作確認） |
-| Postgres | データの保存先（`localhost:5432`）。下の例は Docker を使う |
 | Claude Desktop（Mac） | セッションの同期と、セッションを開くとき |
 | Xcode のコマンドラインツール | Mac アプリを作るときだけ（`xcode-select --install`） |
 | Claude Code の CLI | フローを自動で動かすときだけ（ログインしておく） |
 
 Mac を前提にしている。Claude Desktop との同期と Mac アプリは、ほかの OS では使えない。
 
-### 2. データベースを用意する
-
-Postgres がすでに動いていれば、この手順は飛ばす。`<password>` は好きなものに変える。
-
-```bash
-docker run -d --name postgres -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD='<password>' -v claude-company-db:/var/lib/postgresql postgres:19
-```
-
-Mac を再起動したあとなど、止まっているときは `docker start postgres` で動かす。
-
-### 3. インストールして起動する
+### 2. インストールして起動する
 
 ```bash
 git clone https://github.com/kazutoichikawa/claude-office.git
 cd claude-office
 npm install
-cp .env.example .env      # DATABASE_URL の <password> を、手順2のものに書き換える（記号は %40 のように URL 用に置き換える）
-npm run db:setup          # DB claude_company を作成 → マイグレーション適用 → 初期データ投入
+npm run db:setup          # データのファイル（SQLite）を作る → マイグレーション適用 → 初期データ投入
 npm run dev               # API (8787) + 画面 (http://localhost:5173)
 ```
 
-http://localhost:5173 を開き、部署の部屋が並べば完了。「DBに接続できないため、モックデータで…」と出たら、Postgres が動いているかと `.env` を確かめる。
+http://localhost:5173 を開き、部署の部屋が並べば完了。「DBに接続できないため、モックデータで…」と出たら、`npm run db:setup` を済ませたかと、API のログを確かめる。
+
+データは `~/Library/Application Support/Claude Office/claude-office.db` の1つのファイルに入る（SQLite。別に動かしておくものは無い）。場所は `.env` の `DB_FILE` で変えられる。
 
 `npm run db:setup` は最初の1回だけ。使い始めてから流すと、初期の部署の名前や並びが元に戻る。更新を取り込んだあとは、代わりに `npm run db:migrate` を使う。
 
-### 4. Claude Code の状態を映す（フック）
+### 3. Claude Code の状態を映す（フック）
 
 `hooks/claude-code-hooks.example.json` の `hooks` の中身を `~/.claude/settings.json` の `hooks` に書き足す（すでにあるフックは残す）。以後、Claude Code で作業すると、その Claude の状態がオフィスに出る。くわしくは「Claude の状態（フック連携）」。
 
-### 5. Mac アプリを入れる（任意）
+### 4. Mac アプリを入れる（任意）
 
 ```bash
 npm run app:install       # ~/Applications/Claude Office.app を作る
 open ~/Applications/Claude\ Office.app
 ```
 
-Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない（Postgres は先に動かしておく）。くわしくは「Mac アプリ」。
+Claude くんが画面の下を歩き、クリックするとオフィスが開く。サーバーはアプリが起動するので `npm run dev` は要らない。くわしくは「Mac アプリ」。
 
-### 6. Jira・Obsidian（任意）
+### 5. Jira・Obsidian（任意）
 
-- Jira のチケットを出すには、`.env` の `JIRA_API_TOKEN` にトークンを書き、設定ページ（「オフィス」「タスク」のタブの右の「⚙ 設定」）でつなぐ。くわしくは「Jira のチケット」。
+- Jira のチケットを出すには、`.env`（無ければ `cp .env.example .env`）の `JIRA_API_TOKEN` にトークンを書き、設定ページ（「オフィス」「タスク」のタブの右の「⚙ 設定」）でつなぐ。くわしくは「Jira のチケット」。
 - 本棚から資料フォルダを開くには Obsidian を使う。保管庫の名前が「Obsidian Vault」でなければ、`src/domain/rules.ts` の `OBSIDIAN_VAULT` を変える。
 
-### 7. 前の PC のデータを引き継ぐ（任意）
+### 6. 前の PC のデータを引き継ぐ（任意）
 
-前の名前（claude-company）のままにしているもの：DB 名 `claude_company`、`~/Library` の保存先とログのフォルダ、画面の設定の保存キー、Mac アプリと拡張機能の ID。変えると、今あるデータや許可とのつながりが切れる。
+前の名前（claude-company）のままにしているもの：`~/Library` の保存先とログのフォルダ、画面の設定の保存キー、Mac アプリと拡張機能の ID。変えると、今あるデータや許可とのつながりが切れる。
 
-部署・セッション・タスクなどは Postgres にあり、Git には入らない。引き継ぐときは、手順3の `npm run db:setup` の代わりに次を行う。
+部署・セッション・タスクなどは `~/Library/Application Support/Claude Office/` にあり、Git には入らない（`claude-office.db` がデータ、`task-files/` がタスクの参照資料）。引き継ぐときは、手順2の `npm run db:setup` の代わりに次を行う。
+
+1. 前の PC で Claude Office（と `npm run dev`）を終了し、`Claude Office` フォルダを新しい PC の同じ場所へ写す。動いたまま写すと、直前の変更が `claude-office.db-wal` に残っていて抜けることがある。
+2. 新しい PC で `npm run db:migrate` を流す。
+
+動かしたままバックアップを取るときは、ファイルをコピーせず、次のコマンドを使う。
 
 ```bash
-# 前の PC で書き出す
-docker exec postgres pg_dump -U postgres -Fc claude_company > claude_company.dump
+sqlite3 ~/Library/Application\ Support/Claude\ Office/claude-office.db ".backup '$HOME/Desktop/claude-office-backup.db'"
 ```
 
-```bash
-# 新しい PC で読み込む（claude_company がまだ無い状態で）
-docker exec postgres createdb -U postgres claude_company
-docker exec -i postgres pg_restore -U postgres -d claude_company < claude_company.dump
-npm run db:migrate
-```
-
-- 新しい PC の Postgres は、前の PC と同じか新しい版にする（手順2の `postgres:19` を合わせる。版は `docker exec postgres postgres --version` で分かる）。
-- タスクの参照資料は `~/Library/Application Support/Claude Office/task-files/` にある。フォルダごと同じ場所へ写す。
 - `.env` も Git に入らないので、新しい PC で作り直す。トークンやパスワードはチャットやメールで送らない。
 - この Mac の Claude Code のセッションは、その Mac の中にしか無い。引き継いでも、新しい PC からは続きを開けない。
 
@@ -88,7 +73,7 @@ npm run db:migrate
 
 - DB に繋がらないときは、画面はモックデータで表示し、その旨をトースト表示します。
 - `npm run build` で型チェック（フロント + サーバー）と本番ビルド。
-- `npm test` で `src/**/*.test.ts` と `claude/connector/index.test.mjs` のテスト（Node の組み込みテストランナー + tsx）。
+- `npm test` で `src/**/*.test.ts`・`server/*.test.ts`（一時フォルダの DB を使う）と `claude/connector/index.test.mjs` のテスト（Node の組み込みテストランナー + tsx）。
 - `npm run typecheck` で型チェック（`tsconfig.json`＝画面、`server/tsconfig.json`＝サーバー・`src/domain`・`drizzle.config.ts`・`vite.config.ts`）。
 - `npm run lint` で Linter（[Biome](https://biomejs.dev/)、設定は `biome.json`。推奨ルール＋React のルール、整形はしない）。エラーがあると失敗し、警告（`!` の非 null 表明など）は表示だけ。
   - 相対パスのインポート（`./`・`../`）は禁止。`@/`（＝`src/`）と `@server/`（＝`server/`）から書く。別名は `tsconfig.json` と `server/tsconfig.json` の `paths` で決める。
@@ -105,7 +90,7 @@ npm run db:migrate
 - フックは、同じフォルダの Unix ソケット（`hooks.sock`、自分だけが開ける）だけで受ける。会話やツールの中身が入るので、ポートを先に使ったほかのプログラムに渡らないようにしている。
 - 画面のサーバー（5173・5273）は、この Mac の中のどのアプリからでも使える。そこを通せば、フック以外の API は使えてしまう。
 - 画面と API は、よそのサイトの枠の中に出せない（`frame-ancestors 'none'`）。
-- Postgres も、手順2のように `127.0.0.1:5432:5432` で公開する。`5432:5432` と書くと、ほかの端末からも接続できる。
+- データのファイル（SQLite）は、自分だけが読める権限で、画面のサーバーが配らないプロジェクトの外に置く。DB のポートは開かない。
 
 ## 連携セッションの一覧（フロアの下の「オフィス」タブ）
 
@@ -253,12 +238,12 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 - 閉じる・しまうボタン（⌘W / ⌘M）で Claude くんに戻る。Dock のアイコンや ⌘0 でも開く。Claude くんの右クリックから終了できる。マウスを乗せると、立ち止まり、にっこりしてハートを浮かべる。
 - 対応が要るセッション（🙋 承認待ち・❓ 回答待ち・❗ 未紐づけ）と未読の返答（「....」）は、1つずつ吹き出しになって Claude くんのまわりを囲む。吹き出しを押すとそのセッション、体を押すとオフィスが開く。14 を超えた分は「+3」のようにまとめる。
 - 開いたオフィスは常に手前に出る。「表示 > 常に手前に表示」（⌘T）で切り替える。⌘R で読み込み直す。
-- 画面（アプリ専用のポート 5273）と API（8787）のサーバーが止まっていれば、アプリが起動する。アプリを終了すると、アプリが起動した分だけ止まる。Postgres は先に動かしておく。
+- 画面（アプリ専用のポート 5273）と API（8787）のサーバーが止まっていれば、アプリが起動する。アプリを終了すると、アプリが起動した分だけ止まる。
 - `main.swift`＝ウインドウ・サーバー・メニュー、`pet.swift`＝歩く Claude くん（開くときに飛び上がり、閉じるときに降りてくる動きも）、`sprite.swift`＝Claude くんのドット絵（アイコンにも使う）、`hotkey.swift`＝ショートカット、`behind.swift`＝オフィスを手前に残したままセッションを開く。
 - サーバーのログは `~/Library/Logs/claude-company/server.log`。
 - 画面のコードの変更はそのまま反映される。作り直しが要るのは、`mac/` を変えたときと、プロジェクトのフォルダを移したとき。
 
-## API（`server/`、Koa + pg）
+## API（`server/`、Koa + SQLite）
 
 - `server/index.ts` … Koa アプリ（ログ・エラー処理・アクセスの確認・JSON ボディ・ルーター）。フックは `server/lib/hookServer.ts` が別に受ける
 - `server/router.ts` … 親ルーター（`/api`）。下の2つを統合する
@@ -500,7 +485,8 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
 ## DB スキーマとマイグレーション（Drizzle）
 
 - テーブル定義: `server/db/schema.ts`
-- マイグレーション: `drizzle/`（`drizzle-kit` が生成。適用履歴は DB の `drizzle.__drizzle_migrations`）
+- マイグレーション: `drizzle/`（`drizzle-kit` が生成。適用履歴は DB の `__drizzle_migrations`）
+- 接続: `server/db/client.ts`（SQLite・better-sqlite3）。まとめて書き込む処理は `server/repository.ts` の `transact` で書く（中で `await` しない）
 
 スキーマを変えるときの流れ:
 
@@ -513,7 +499,7 @@ npm run db:migrate                      # 3. 未適用のマイグレーショ�
 
 - `db:generate` と `drizzle/` はコミットする。適用済みのマイグレーションファイルは書き換えない。
 - データ移行など SQL を手で書きたいときは `npx drizzle-kit generate --custom --name xxx` で空のファイルを作る。
-- `npm run db:studio` でブラウザから DB の中身を見られる。
+- `npm run db:studio` でブラウザから DB の中身を見られる。DBeaver なら、接続の種類に SQLite を選んで `claude-office.db` を開く（ER図も出せる）。
 
 ## 構成
 

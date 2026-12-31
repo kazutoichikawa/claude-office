@@ -1,1 +1,0 @@
-ALTER TABLE "departments" ADD CONSTRAINT "departments_name_check" CHECK (char_length("departments"."name") BETWEEN 1 AND 20);

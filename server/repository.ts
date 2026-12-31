@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, max, ne, or, sql } from 'drizzle-orm';
 import { idFromUrl } from '@/domain/desktopSync';
 import { cellOf } from '@/domain/rules';
 import { createLinkToken } from '@/domain/sessionState';
@@ -11,6 +11,14 @@ import type { TicketConnection, TicketLink } from '@/domain/ticket';
 import type { DepartmentFlow, FlowRun, FlowTrigger } from '@/domain/flow';
 
 /** DB の行 ⇄ ドメイン型の変換をここに閉じ込める */
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * まとめて書き込む（途中で失敗したら全部取り消す）。fn の中では await せず、.all() / .get() / .run() で実行する。
+ * 途中でほかの処理が割り込まず、最初から書き込みの順番を取る（immediate）ので、確かめてから書くまでに中身が変わらない
+ */
+const transact = <T>(fn: (tx: Tx) => T extends Promise<unknown> ? never : T) => db.transaction(fn, { behavior: 'immediate' });
 
 const toDepartment = (d: typeof departments.$inferSelect): Department => ({
   id: d.id, name: d.name, color: d.color, col: d.gridCol, row: d.gridRow, scenarioId: d.scenarioId, claudeProjectUrl: d.claudeProjectUrl,
@@ -45,9 +53,9 @@ export async function createDepartment(input: {
 
 /** 部署を削除する（その部署のセッションも消える：ON DELETE CASCADE）。無ければ false */
 export async function deleteDepartment(id: string): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    await dismiss(tx, await tx.select().from(sessions).where(eq(sessions.departmentId, id)));
-    const rows = await tx.delete(departments).where(eq(departments.id, id)).returning({ id: departments.id });
+  return transact((tx) => {
+    dismiss(tx, tx.select().from(sessions).where(eq(sessions.departmentId, id)).all());
+    const rows = tx.delete(departments).where(eq(departments.id, id)).returning({ id: departments.id }).all();
     return rows.length > 0;
   });
 }
@@ -57,11 +65,11 @@ export async function deleteDepartment(id: string): Promise<boolean> {
  * (grid_col, grid_row) の UNIQUE とぶつからないよう、先に全部を下へずらしてから置き直す
  */
 export async function reorderDepartments(ids: string[]): Promise<Department[]> {
-  await db.transaction(async (tx) => {
-    await tx.update(departments).set({ gridRow: sql`${departments.gridRow} + 1000000` });
+  transact((tx) => {
+    tx.update(departments).set({ gridRow: sql`${departments.gridRow} + 1000000` }).run();
     for (const [i, id] of ids.entries()) {
       const { col, row } = cellOf(i);
-      await tx.update(departments).set({ gridCol: col, gridRow: row }).where(eq(departments.id, id));
+      tx.update(departments).set({ gridCol: col, gridRow: row }).where(eq(departments.id, id)).run();
     }
   });
   return listDepartments();
@@ -173,12 +181,10 @@ export async function renameSession(id: string, title: string): Promise<Session 
 
 // ---------- 未配属（Claude Desktop で始めた Code のセッションの自動登録） ----------
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
 /** 削除するセッションの ID を覚え、次のフックで自動登録し直さないようにする */
-async function dismiss(tx: Tx, rows: (typeof sessions.$inferSelect)[]): Promise<void> {
+function dismiss(tx: Tx, rows: (typeof sessions.$inferSelect)[]): void {
   const ids = rows.flatMap((r) => [r.claudeCodeSessionId, r.claudeDesktopSessionId, r.url && idFromUrl(r.url)]).filter((v) => !!v) as string[];
-  if (ids.length) await tx.insert(dismissedSessions).values(ids.map((id) => ({ id }))).onConflictDoNothing();
+  if (ids.length) tx.insert(dismissedSessions).values(ids.map((id) => ({ id }))).onConflictDoNothing().run();
 }
 
 /** 削除済みのセッションの ID（Claude Code・Claude Desktop・URL のどれか） */
@@ -250,7 +256,7 @@ export async function getSession(id: string): Promise<Session | null> {
 /** Claude のセッション ID（フックの session_id）が URL に含まれるセッションを探す */
 export async function findSessionByClaudeSessionId(claudeSessionId: string): Promise<Session | null> {
   if (!/^[0-9A-Za-z_-]{8,}$/.test(claudeSessionId)) return null;
-  const [row] = await db.select().from(sessions).where(ilike(sessions.url, `%${claudeSessionId}%`));
+  const [row] = await db.select().from(sessions).where(like(sessions.url, `%${claudeSessionId}%`));
   return row ? toSession(row) : null;
 }
 
@@ -273,9 +279,9 @@ export async function removeSession(id: string): Promise<boolean> {
 }
 
 export async function deleteSession(id: string): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    const rows = await tx.delete(sessions).where(eq(sessions.id, id)).returning();
-    await dismiss(tx, rows);
+  return transact((tx) => {
+    const rows = tx.delete(sessions).where(eq(sessions.id, id)).returning().all();
+    dismiss(tx, rows);
     return rows.length > 0;
   });
 }
@@ -288,12 +294,12 @@ const ledgerTables = { costs: productCosts, sales: productSales } as const;
 
 const toLedgerRow = (r: { id: string; item: string; amount: number }): LedgerRow => ({ id: r.id, item: r.item, amount: r.amount });
 
-/** Postgres のエラーコード（Drizzle は元のエラーを cause に包む） */
-const pgCode = (e: unknown) => (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+/** SQLite のエラーコード（Drizzle が元のエラーを cause に包むこともある） */
+const dbCode = (e: unknown) => (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
 /** 同じ部署に同名のプロダクトがある（UNIQUE 違反） */
-const isDuplicate = (e: unknown) => pgCode(e) === '23505';
+const isDuplicate = (e: unknown) => dbCode(e) === 'SQLITE_CONSTRAINT_UNIQUE';
 /** 親（プロダクト・部署など）が無い（外部キー違反） */
-const isMissingParent = (e: unknown) => pgCode(e) === '23503';
+const isMissingParent = (e: unknown) => dbCode(e) === 'SQLITE_CONSTRAINT_FOREIGNKEY';
 
 /** プロダクトの子の行（費用・売上実績）を集める。追加順 */
 async function ledgersOf(productIds: string[]): Promise<Record<LedgerKind, Map<string, LedgerRow[]>>> {
@@ -425,21 +431,21 @@ export async function saveFlow(departmentId: string, flow: DepartmentFlow): Prom
       ? (await db.select().from(flowSteps).where(inArray(flowSteps.sessionId, ids))).map((s) => [s.sessionId, s.webhookToken])
       : [],
   );
-  await db.transaction(async (tx) => {
+  transact((tx) => {
     if (ids.length) {
-      await tx.delete(flowEdges).where(inArray(flowEdges.fromSessionId, ids));
-      await tx.delete(flowSteps).where(inArray(flowSteps.sessionId, ids));
+      tx.delete(flowEdges).where(inArray(flowEdges.fromSessionId, ids)).run();
+      tx.delete(flowSteps).where(inArray(flowSteps.sessionId, ids)).run();
     }
     if (flow.steps.length) {
-      await tx.insert(flowSteps).values(
+      tx.insert(flowSteps).values(
         flow.steps.map((s) => {
           const webhookToken = tokens.get(s.sessionId);
           return { sessionId: s.sessionId, skill: s.skill, args: s.args, ...(webhookToken ? { webhookToken } : {}) };
         }),
-      );
+      ).run();
     }
     if (flow.edges.length) {
-      await tx.insert(flowEdges).values(flow.edges.map((e) => ({ fromSessionId: e.from, toSessionId: e.to })));
+      tx.insert(flowEdges).values(flow.edges.map((e) => ({ fromSessionId: e.from, toSessionId: e.to }))).run();
     }
   });
   return getFlow(departmentId);
@@ -615,14 +621,14 @@ export async function deleteTask(id: string): Promise<Task | null> {
   return row ? toTask(row) : null;
 }
 
-/** 参照資料を足す。タスクが無ければ 'no-parent'、上限なら 'full'（同時に足しても超えないよう、タスクの行を押さえて数える） */
+/** 参照資料を足す。タスクが無ければ 'no-parent'、上限なら 'full'（数えてから足すまでに、ほかの追加は割り込まない） */
 export async function addTaskFile(input: { id: string; taskId: string; name: string; size: number }): Promise<TaskFile | 'no-parent' | 'full'> {
-  return db.transaction(async (tx) => {
-    const [task] = await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, input.taskId)).for('update');
+  return transact<TaskFile | 'no-parent' | 'full'>((tx) => {
+    const task = tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, input.taskId)).get();
     if (!task) return 'no-parent';
-    const [{ n }] = await tx.select({ n: count() }).from(taskFiles).where(eq(taskFiles.taskId, input.taskId));
+    const n = tx.select({ n: count() }).from(taskFiles).where(eq(taskFiles.taskId, input.taskId)).get()?.n ?? 0;
     if (n >= TASK_FILES_MAX) return 'full';
-    const [row] = await tx.insert(taskFiles).values(input).returning();
+    const row = tx.insert(taskFiles).values(input).returning().get();
     return toTaskFile(row);
   });
 }
@@ -679,17 +685,19 @@ export async function getTicketLink(id: string): Promise<TicketLink | null> {
  */
 export async function addTicketLinks(connectionId: string, issues: { id: string; key: string }[], sameSite: string[]): Promise<void> {
   if (!issues.length) return;
-  await db.transaction(async (tx) => {
+  transact((tx) => {
     if (sameSite.length) {
-      await tx
+      tx
         .update(ticketLinks)
         .set({ connectionId })
-        .where(and(inArray(ticketLinks.connectionId, sameSite), inArray(ticketLinks.issueId, issues.map((i) => i.id))));
+        .where(and(inArray(ticketLinks.connectionId, sameSite), inArray(ticketLinks.issueId, issues.map((i) => i.id))))
+        .run();
     }
-    await tx
+    tx
       .insert(ticketLinks)
       .values(issues.map((i) => ({ connectionId, issueId: i.id, issueKey: i.key })))
-      .onConflictDoUpdate({ target: [ticketLinks.connectionId, ticketLinks.issueId], set: { issueKey: sql`excluded.issue_key` } });
+      .onConflictDoUpdate({ target: [ticketLinks.connectionId, ticketLinks.issueId], set: { issueKey: sql`excluded.issue_key` } })
+      .run();
   });
 }
 
@@ -699,20 +707,22 @@ export async function updateTicketLink(id: string, patch: Partial<Pick<TicketLin
 }
 
 /** その Claude が、タスクかチケットを受け持っているか */
-export async function hasWork(sessionId: string, q: Pick<typeof db, 'select'> = db): Promise<boolean> {
-  const [task] = await q.select({ id: tasks.id }).from(tasks).where(eq(tasks.sessionId, sessionId)).limit(1);
-  if (task) return true;
-  const [link] = await q.select({ id: ticketLinks.id }).from(ticketLinks).where(eq(ticketLinks.sessionId, sessionId)).limit(1);
-  return !!link;
+export async function hasWork(sessionId: string): Promise<boolean> {
+  return hasWorkIn(db, sessionId);
+}
+
+function hasWorkIn(q: Pick<Tx, 'select'>, sessionId: string): boolean {
+  return !!q.select({ id: tasks.id }).from(tasks).where(eq(tasks.sessionId, sessionId)).limit(1).get()
+    || !!q.select({ id: ticketLinks.id }).from(ticketLinks).where(eq(ticketLinks.sessionId, sessionId)).limit(1).get();
 }
 
 /** 紐付けを消す。担当の Claude が未配属で、ほかに受け持ちが無ければ一緒に外し（自動では足し直さない）、その ID を返す */
 export async function closeTicketLink(id: string): Promise<string | null> {
-  return db.transaction(async (tx) => {
-    const [link] = await tx.delete(ticketLinks).where(eq(ticketLinks.id, id)).returning();
-    if (!link?.sessionId || (await hasWork(link.sessionId, tx))) return null;
-    const rows = await tx.delete(sessions).where(and(eq(sessions.id, link.sessionId), isNull(sessions.departmentId))).returning();
-    await dismiss(tx, rows);
+  return transact<string | null>((tx) => {
+    const [link] = tx.delete(ticketLinks).where(eq(ticketLinks.id, id)).returning().all();
+    if (!link?.sessionId || hasWorkIn(tx, link.sessionId)) return null;
+    const rows = tx.delete(sessions).where(and(eq(sessions.id, link.sessionId), isNull(sessions.departmentId))).returning().all();
+    dismiss(tx, rows);
     return rows[0]?.id ?? null;
   });
 }
@@ -722,18 +732,17 @@ export async function closeTicketLink(id: string): Promise<string | null> {
  * sentFiles は Jira に添付した参照資料の ID。添付しているあいだに資料が足されていたら、何も変えずに 'files-changed'
  */
 export async function replaceTaskWithLink(taskId: string, connectionId: string, issue: { id: string; key: string }, sentFiles: string[]): Promise<TicketLink | 'files-changed'> {
-  return db.transaction(async (tx) => {
-    // addTaskFile と同じ行を押さえ、確かめてから消すまでに資料が足されないようにする
-    await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for('update');
-    const files = await tx.select({ id: taskFiles.id }).from(taskFiles).where(eq(taskFiles.taskId, taskId));
+  return transact<TicketLink | 'files-changed'>((tx) => {
+    const files = tx.select({ id: taskFiles.id }).from(taskFiles).where(eq(taskFiles.taskId, taskId)).all();
     if (files.some((f) => !sentFiles.includes(f.id))) return 'files-changed';
-    const [task] = await tx.delete(tasks).where(eq(tasks.id, taskId)).returning();
+    const [task] = tx.delete(tasks).where(eq(tasks.id, taskId)).returning().all();
     const from = task ? { kind: task.kind, sessionId: task.sessionId } : {};
-    const [row] = await tx
+    const row = tx
       .insert(ticketLinks)
       .values({ connectionId, issueId: issue.id, issueKey: issue.key, ...from })
       .onConflictDoUpdate({ target: [ticketLinks.connectionId, ticketLinks.issueId], set: { issueKey: issue.key, ...from } })
-      .returning();
+      .returning()
+      .get();
     return toTicketLink(row);
   });
 }

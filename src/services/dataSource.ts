@@ -15,7 +15,7 @@ import { DEPARTMENTS, SESSIONS } from '@/domain/seedData';
 
 /**
  * アプリが表示するデータの取得口。
- * 通常は HttpDataSource（API サーバー → Postgres）、API が落ちていれば MockDataSource。
+ * 通常は HttpDataSource（API サーバー → SQLite）、API が落ちていれば MockDataSource。
  */
 export interface CompanyDataSource {
   getDepartments(): Promise<Department[]>;
@@ -451,7 +451,7 @@ async function loadFrom(ds: CompanyDataSource) {
   return { departments, sessions, scenarios, products };
 }
 
-/** API（= Postgres）から読み込む。失敗したらモックデータで表示を続ける */
+/** API（= DB）から読み込む。失敗したらモックデータで表示を続ける */
 export async function loadData(): Promise<LoadedData> {
   const base = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
   const http = new HttpDataSource(base);

@@ -27,7 +27,7 @@ export default defineConfig({
     open: false,
     headers,
     cors: false, // この Mac の別のポートのページに、画面と API を読ませない
-    // /api は API サーバー（server/index.ts → Postgres）へ。Host は書き換えずに渡す（API がアクセス元を確かめるのに使う。src/domain/localAccess.ts）
+    // /api は API サーバー（server/index.ts → SQLite）へ。Host は書き換えずに渡す（API がアクセス元を確かめるのに使う。src/domain/localAccess.ts）
     proxy: {
       '/api': {
         target: `http://localhost:${apiPort}`,

@@ -1,27 +1,25 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
+import { chmodSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import * as schema from '@server/db/schema';
 
-// .env があれば読み込む（DATABASE_URL / API_PORT）
+// .env があれば読み込む（DB_FILE / API_PORT）
 try {
   process.loadEnvFile();
 } catch {
   /* .env なし */
 }
 
-if (!process.env.DATABASE_URL) {
-  console.warn('[db] DATABASE_URL が未設定です。.env.example をコピーして .env を作り、パスワードを設定してください');
-}
+/** データの保存先（SQLite のファイル）。画面のサーバーから読めないよう、プロジェクトの外に置く */
+export const DB_FILE =
+  process.env.DB_FILE || path.join(homedir(), 'Library/Application Support/Claude Office/claude-office.db');
 
-export const DATABASE_URL =
-  process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/claude_company';
+mkdirSync(path.dirname(DB_FILE), { recursive: true, mode: 0o700 });
+export const sqlite = new Database(DB_FILE);
+chmodSync(DB_FILE, 0o600); // 自分だけが読める（-wal・-shm も同じ権限で作られる）
+sqlite.pragma('journal_mode = WAL'); // 書き込みの途中でも、DBeaver などから読める
+sqlite.pragma('foreign_keys = ON'); // 接続ごとに要る。ON DELETE CASCADE もこれで効く
 
-export const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 5 });
-export const db = drizzle(pool, { schema });
-
-/** ログ用：パスワードを伏せた接続先 */
-export function redactedUrl(url = DATABASE_URL): string {
-  const u = new URL(url);
-  if (u.password) u.password = '****';
-  return u.toString();
-}
+export const db = drizzle(sqlite, { schema });

@@ -1,1 +1,0 @@
-ALTER TABLE "departments" ADD COLUMN "claude_session_id" text;

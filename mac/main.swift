@@ -314,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
             showMessage("""
             オフィスにつながりませんでした。<br>
-            Docker の postgres が動いているか確かめて、⌘R で読み込み直してください。<br>
+            少し待ってから、⌘R で読み込み直してください。続くときは、下のログを確かめてください。<br>
             <small>ログ：~/Library/Logs/claude-company/server.log</small>
             """)
         }

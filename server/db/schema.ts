@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 import type { NewSessionKind, ScenarioStep, SessionStatus, TaskKind, TaskStatus } from '@/domain/types';
 import type { FlowRunStatus, FlowTrigger } from '@/domain/flow';
 import type { StatusMap } from '@/domain/ticket';
@@ -7,13 +7,17 @@ import { CLAUDE_NAME_MAX, DEPARTMENT_NAME_MAX, LEDGER_ITEM_MAX, PRODUCT_DESCRIPT
 import { TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX } from '@/domain/taskPlan';
 
 /*
- * DB スキーマ（Drizzle）。ここを編集したら `npm run db:generate` でマイグレーションを作り、
+ * DB スキーマ（Drizzle・SQLite）。ここを編集したら `npm run db:generate` でマイグレーションを作り、
  * `npm run db:migrate` で適用する。
- * 制約名は旧 schema.sql で作られた名前（Postgres の自動命名）に合わせてある。
  */
 
+/** 日時（1970年からのミリ秒で持つ） */
+const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
+/** 真偽値（0 / 1 で持つ） */
+const boolean = (name: string) => integer(name, { mode: 'boolean' });
+
 /** 部署 = 画面上の1部屋。Claude（chat/cowork）のプロジェクト1つと紐づく */
-export const departments = pgTable(
+export const departments = sqliteTable(
   'departments',
   {
     id: text('id').primaryKey(),
@@ -24,19 +28,19 @@ export const departments = pgTable(
     scenarioId: text('scenario_id').notNull(),
     /** 紐づく Claude（chat/cowork）のプロジェクトの URL（https://claude.ai/…）。未紐づけなら null */
     claudeProjectUrl: text('claude_project_url'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [
     unique('departments_grid_col_grid_row_key').on(t.gridCol, t.gridRow),
     unique('departments_claude_project_url_key').on(t.claudeProjectUrl),
-    check('departments_name_check', sql`char_length(${t.name}) BETWEEN 1 AND ${sql.raw(String(DEPARTMENT_NAME_MAX))}`),
+    check('departments_name_check', sql`length(${t.name}) BETWEEN 1 AND ${sql.raw(String(DEPARTMENT_NAME_MAX))}`),
     check('departments_grid_col_check', sql`${t.gridCol} >= 0`),
     check('departments_grid_row_check', sql`${t.gridRow} >= 0`),
   ],
 );
 
 /** セッション = 部署の席に座る Claude 1体。部署の子（多対1） */
-export const sessions = pgTable(
+export const sessions = sqliteTable(
   'sessions',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -53,7 +57,7 @@ export const sessions = pgTable(
     /** 紐づく Claude（chat/cowork）のセッションの URL（https://claude.ai/…）。未紐づけなら null */
     url: text('url'),
     /** Claude Code のフックのイベントを最後に受け取った時刻。null なら Claude Code と未連携 */
-    lastHookAt: timestamp('last_hook_at', { withTimezone: true }),
+    lastHookAt: timestamp('last_hook_at'),
     /** Claude Desktop 側の Code セッション ID（local_…）。Desktop のセッションを直接開くのに使う */
     claudeDesktopSessionId: text('claude_desktop_session_id'),
     /** 連携した Claude Code のセッション ID（フックの session_id）。このセッション宛てのフックで状態が変わる */
@@ -64,7 +68,7 @@ export const sessions = pgTable(
     linkToken: text('link_token'),
     /** Claude Code のセッションの作業フォルダ（フックの cwd）。フローで続きを裏実行するときに使う */
     claudeCodeCwd: text('claude_code_cwd'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [
     foreignKey({ name: 'sessions_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] })
@@ -74,25 +78,25 @@ export const sessions = pgTable(
     unique('sessions_claude_code_session_id_key').on(t.claudeCodeSessionId),
     unique('sessions_link_token_key').on(t.linkToken),
     check('sessions_kind_check', sql`${t.kind} IS NULL OR ${t.kind} IN ('code', 'chat', 'cowork')`),
-    check('sessions_title_check', sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(CLAUDE_NAME_MAX))}`),
+    check('sessions_title_check', sql`length(${t.title}) BETWEEN 1 AND ${sql.raw(String(CLAUDE_NAME_MAX))}`),
     check('sessions_status_check', sql`${t.status} IN ('idle', 'processing', 'awaiting_approval', 'awaiting_input')`),
   ],
 );
 
 /** 削除したセッションの Claude Code / Claude Desktop 側の ID。自動で足し直さないために覚えておく */
-export const dismissedSessions = pgTable('dismissed_sessions', {
+export const dismissedSessions = sqliteTable('dismissed_sessions', {
   id: text('id').primaryKey(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
 });
 
-export const scenarios = pgTable('scenarios', {
+export const scenarios = sqliteTable('scenarios', {
   id: text('id').primaryKey(),
   request: text('request').notNull(),
-  steps: jsonb('steps').$type<ScenarioStep[]>().notNull(),
+  steps: text('steps', { mode: 'json' }).$type<ScenarioStep[]>().notNull(),
 });
 
 /** プロダクト = 部署の子（部署1つに複数）。部署を削除すると一緒に消える。費用・売上実績を子に持つ */
-export const products = pgTable(
+export const products = sqliteTable(
   'products',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -108,22 +112,22 @@ export const products = pgTable(
     /** 資料フォルダ（Obsidian の保管庫の中のパス。例：Claude Company/副業）。未設定なら null */
     docPath: text('doc_path'),
     sortOrder: integer('sort_order').notNull().default(0),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [
     foreignKey({ name: 'products_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] })
       .onDelete('cascade'),
     index('products_department_id_idx').on(t.departmentId),
     unique('products_department_id_name_key').on(t.departmentId, t.name),
-    check('products_name_check', sql`char_length(${t.name}) BETWEEN 1 AND ${sql.raw(String(PRODUCT_NAME_MAX))}`),
-    check('products_description_check', sql`char_length(${t.description}) <= ${sql.raw(String(PRODUCT_DESCRIPTION_MAX))}`),
+    check('products_name_check', sql`length(${t.name}) BETWEEN 1 AND ${sql.raw(String(PRODUCT_NAME_MAX))}`),
+    check('products_description_check', sql`length(${t.description}) <= ${sql.raw(String(PRODUCT_DESCRIPTION_MAX))}`),
     check('products_target_revenue_check', sql`${t.targetRevenue} >= 0`),
   ],
 );
 
 /** プロダクトの費用・売上実績の1行（同じ形の子テーブル2つ） */
 const ledgerTable = (name: 'product_costs' | 'product_sales') =>
-  pgTable(
+  sqliteTable(
     name,
     {
       id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -132,12 +136,12 @@ const ledgerTable = (name: 'product_costs' | 'product_sales') =>
       item: text('item').notNull(),
       /** 金額（円） */
       amount: integer('amount').notNull(),
-      createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+      createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
     },
     (t) => [
       foreignKey({ name: `${name}_product_id_fkey`, columns: [t.productId], foreignColumns: [products.id] }).onDelete('cascade'),
       index(`${name}_product_id_idx`).on(t.productId),
-      check(`${name}_item_check`, sql`char_length(${t.item}) BETWEEN 1 AND ${sql.raw(String(LEDGER_ITEM_MAX))}`),
+      check(`${name}_item_check`, sql`length(${t.item}) BETWEEN 1 AND ${sql.raw(String(LEDGER_ITEM_MAX))}`),
       check(`${name}_amount_check`, sql`${t.amount} >= 0`),
     ],
   );
@@ -148,7 +152,7 @@ export const productCosts = ledgerTable('product_costs');
 export const productSales = ledgerTable('product_sales');
 
 /** フローの工程：部署のセッションごとに、実行するスキルと追加の指示。セッションを削除すると消える */
-export const flowSteps = pgTable(
+export const flowSteps = sqliteTable(
   'flow_steps',
   {
     sessionId: text('session_id').primaryKey(),
@@ -164,7 +168,7 @@ export const flowSteps = pgTable(
 );
 
 /** フローの矢印：from のセッションがスキルの作業を終えたら、to のセッションが実行する（同じ部署内） */
-export const flowEdges = pgTable(
+export const flowEdges = sqliteTable(
   'flow_edges',
   {
     fromSessionId: text('from_session_id').notNull(),
@@ -180,7 +184,7 @@ export const flowEdges = pgTable(
 );
 
 /** フローの工程の実行記録。結果は outputs/ のフォルダにもファイルで残す */
-export const flowRuns = pgTable(
+export const flowRuns = sqliteTable(
   'flow_runs',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -201,9 +205,9 @@ export const flowRuns = pgTable(
     /** 使っていない（なくしたスマホ承認の名残） */
     approvalToken: text('approval_token'),
     /** 許可されておらず断った操作（Claude Code の permission_denials） */
-    permissionDenials: jsonb('permission_denials').$type<unknown[]>().notNull().default([]),
-    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    permissionDenials: text('permission_denials', { mode: 'json' }).$type<unknown[]>().notNull().default([]),
+    startedAt: timestamp('started_at').notNull().$defaultFn(() => new Date()),
+    finishedAt: timestamp('finished_at'),
   },
   (t) => [
     foreignKey({ name: 'flow_runs_department_id_fkey', columns: [t.departmentId], foreignColumns: [departments.id] }).onDelete('cascade'),
@@ -216,7 +220,7 @@ export const flowRuns = pgTable(
 );
 
 /** タスク（一覧の「タスク」のタイムラインに並ぶ）。担当の Claude が消えても、タスクは残す */
-export const tasks = pgTable(
+export const tasks = sqliteTable(
   'tasks',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -225,8 +229,8 @@ export const tasks = pgTable(
     kind: text('kind').$type<TaskKind>().notNull().default('build'),
     status: text('status').$type<TaskStatus>().notNull().default('todo'),
     /** 期間（両端の日を含む）。日程なしなら両方 null */
-    startDate: date('start_date', { mode: 'string' }),
-    endDate: date('end_date', { mode: 'string' }),
+    startDate: text('start_date'),
+    endDate: text('end_date'),
     refUrl: text('ref_url').notNull().default(''),
     /** 発生した会議 */
     meeting: text('meeting').notNull().default(''),
@@ -236,18 +240,18 @@ export const tasks = pgTable(
     /** 担当の Claude */
     sessionId: text('session_id'),
     /** 手順の具体化を頼んだ時刻。これよりあとの返答から手順を受け取る。できたか、TODO を出たら null */
-    stepsAskedAt: timestamp('steps_asked_at', { withTimezone: true }),
+    stepsAskedAt: timestamp('steps_asked_at'),
     /** 手順ができている（ボタンが「作業開始」になる） */
     stepsReady: boolean('steps_ready').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [
     foreignKey({ name: 'tasks_session_id_fkey', columns: [t.sessionId], foreignColumns: [sessions.id] }).onDelete('set null'),
     index('tasks_session_id_idx').on(t.sessionId),
-    check('tasks_title_check', sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(TASK_TITLE_MAX))}`),
-    check('tasks_steps_check', sql`char_length(${t.steps}) <= ${sql.raw(String(TASK_STEPS_MAX))}`),
-    check('tasks_meeting_check', sql`char_length(${t.meeting}) <= ${sql.raw(String(TASK_MEETING_MAX))}`),
-    check('tasks_ref_url_check', sql`char_length(${t.refUrl}) <= ${sql.raw(String(TASK_URL_MAX))}`),
+    check('tasks_title_check', sql`length(${t.title}) BETWEEN 1 AND ${sql.raw(String(TASK_TITLE_MAX))}`),
+    check('tasks_steps_check', sql`length(${t.steps}) <= ${sql.raw(String(TASK_STEPS_MAX))}`),
+    check('tasks_meeting_check', sql`length(${t.meeting}) <= ${sql.raw(String(TASK_MEETING_MAX))}`),
+    check('tasks_ref_url_check', sql`length(${t.refUrl}) <= ${sql.raw(String(TASK_URL_MAX))}`),
     check('tasks_minutes_check', sql`${t.minutes} BETWEEN 1 AND ${sql.raw(String(TASK_MINUTES_MAX))}`),
     check('tasks_kind_check', sql`${t.kind} IN (${sql.raw(TASK_KINDS.map((k) => `'${k}'`).join(', '))})`),
     check('tasks_status_check', sql`${t.status} IN (${sql.raw(TASK_STATUSES.map((s) => `'${s}'`).join(', '))})`),
@@ -256,7 +260,7 @@ export const tasks = pgTable(
 );
 
 /** タスクの参照資料。中身は Mac の中のファイル（server/lib/taskFiles.ts）で、ここには名前と大きさだけを置く */
-export const taskFiles = pgTable(
+export const taskFiles = sqliteTable(
   'task_files',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -265,7 +269,7 @@ export const taskFiles = pgTable(
     name: text('name').notNull(),
     /** 大きさ（バイト） */
     size: integer('size').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [
     foreignKey({ name: 'task_files_task_id_fkey', columns: [t.taskId], foreignColumns: [tasks.id] }).onDelete('cascade'),
@@ -274,7 +278,7 @@ export const taskFiles = pgTable(
 );
 
 /** 外部のチケット（Jira）の接続設定。1スペースに1行。API トークンは入れない（.env の JIRA_API_TOKEN） */
-export const ticketConnections = pgTable(
+export const ticketConnections = sqliteTable(
   'ticket_connections',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -292,16 +296,16 @@ export const ticketConnections = pgTable(
     /** 開始日の項目（サイトごとに違う）。使わなければ null */
     startDateFieldId: text('start_date_field_id'),
     /** Jira のステータスの ID → 持ち場。自動の対応から変えたものだけ */
-    statusMap: jsonb('status_map').$type<StatusMap>().notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    statusMap: text('status_map', { mode: 'json' }).$type<StatusMap>().notNull().default({}),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+    updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
   },
   // 画面ではチケットをキー（ABC-1）で見分けるので、サイトが違っても同じキーのスペースは入れない
   (t) => [unique('ticket_connections_space_key_key').on(t.spaceKey)],
 );
 
 /** 外部のチケットと、このアプリの紐付け。チケットの中身（件名・期限・ステータスなど）は持たない */
-export const ticketLinks = pgTable(
+export const ticketLinks = sqliteTable(
   'ticket_links',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -313,7 +317,7 @@ export const ticketLinks = pgTable(
     kind: text('kind').$type<TaskKind>().notNull().default('build'),
     /** 担当の Claude */
     sessionId: text('session_id'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [
     // チケットの ID は、サイトが違うと重なることがある

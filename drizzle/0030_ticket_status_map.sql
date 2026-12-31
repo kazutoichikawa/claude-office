@@ -1,1 +1,0 @@
-ALTER TABLE "ticket_connections" ADD COLUMN "status_map" jsonb DEFAULT '{}'::jsonb NOT NULL;

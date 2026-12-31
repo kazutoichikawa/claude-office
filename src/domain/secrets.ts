@@ -1,4 +1,4 @@
-/** サーバーだけが使う秘密の環境変数 */
+/** サーバーだけが使う秘密の環境変数。DATABASE_URL は今は使わないが、前の .env に残っていることがある（Postgres のパスワード入り） */
 const SECRET_ENV = ['DATABASE_URL', 'JIRA_API_TOKEN'];
 
 /** ほかのプログラム（フローの claude）に渡す環境変数。サーバーの秘密を除く */

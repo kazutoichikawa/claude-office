@@ -6,7 +6,7 @@ import { App } from '@/components/App';
 
 // StrictMode は使わない（開発時に effect が2回走り、Phaser・SSE・トーストが二重になる）
 async function main(): Promise<void> {
-  // API（= Postgres）から読み込む。繋がらなければモックデータ（fallback）。モックの知らせは AppProvider がトーストで出す
+  // API（= DB）から読み込む。繋がらなければモックデータ（fallback）。モックの知らせは AppProvider がトーストで出す
   const { departments, sessions, scenarios, products, source, fallback } = await loadData();
   const root = document.getElementById('root');
   if (!root) throw new Error('#root の要素がありません（index.html を確認してください）');

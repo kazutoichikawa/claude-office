@@ -1,8 +1,8 @@
 import type { RouterContext } from '@koa/router';
-import { pool } from '@server/db/client';
+import { sqlite } from '@server/db/client';
 
-/** GET /api/health — DB 接続確認 */
+/** GET /api/health — DB の確認（テーブルがまだ無ければ 500） */
 export async function getHealth(ctx: RouterContext): Promise<void> {
-  const { rows } = await pool.query<{ now: string; db: string }>('SELECT now() AS now, current_database() AS db');
-  ctx.body = { ok: true, ...rows[0] };
+  sqlite.prepare('SELECT 1 FROM departments LIMIT 1').get();
+  ctx.body = { ok: true };
 }

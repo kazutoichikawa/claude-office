@@ -89,7 +89,7 @@ export const CLAUDE_PROJECTS_URL = 'claude://claude.ai/projects';
 export const PRODUCT_NAME_MAX = 40;
 export const PRODUCT_DESCRIPTION_MAX = 5000;
 export const LEDGER_ITEM_MAX = 40;
-/** Postgres の integer の上限 */
+/** 金額の上限（32ビットの整数に収まる範囲） */
 export const AMOUNT_MAX = 2147483647;
 
 export type Check<T> = { ok: true; value: T } | { ok: false; error: string };

@@ -6,3 +6,5 @@ dist
 !.env.example
 outputs
 *.dump
+*.db
+*.db-*

@@ -1,6 +1,6 @@
 import Koa from 'koa';
 import { bodyParser } from '@koa/bodyparser';
-import { redactedUrl } from '@server/db/client';
+import { DB_FILE } from '@server/db/client';
 import * as repo from '@server/repository';
 import { listenForHooks } from '@server/lib/hookServer';
 import { errorHandler, localOnly, noFraming, requestLogger, requireKey } from '@server/lib/middleware';
@@ -30,7 +30,7 @@ watchSteps();
 watchTickets();
 // この Mac の中だけで待ち受ける（localhost は IPv4 と IPv6 のどちらにもなるので、両方）
 app.listen(port, '127.0.0.1', () => {
-  console.log(`[api] http://localhost:${port}/api  (db: ${redactedUrl()})`);
+  console.log(`[api] http://localhost:${port}/api  (db: ${DB_FILE})`);
   listenForHooks(); // ポートを取れたサーバーだけが受ける（2つ起動しても、動いているほうのソケットを奪わない）
 });
 app.listen(port, '::1').on('error', (e: NodeJS.ErrnoException) => {

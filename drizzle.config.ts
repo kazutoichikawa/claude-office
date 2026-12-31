@@ -1,3 +1,5 @@
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { defineConfig } from 'drizzle-kit';
 
 try {
@@ -7,10 +9,11 @@ try {
 }
 
 export default defineConfig({
-  dialect: 'postgresql',
+  dialect: 'sqlite',
   schema: './server/db/schema.ts',
   out: './drizzle',
-  dbCredentials: { url: process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/claude_company' },
+  // server/db/client.ts の DB_FILE と同じ場所
+  dbCredentials: { url: process.env.DB_FILE || path.join(homedir(), 'Library/Application Support/Claude Office/claude-office.db') },
   strict: true,
   verbose: true,
 });
