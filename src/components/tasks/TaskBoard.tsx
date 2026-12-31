@@ -249,6 +249,14 @@ export function TaskBoard() {
         <span className="tkkind" title={kindName}>
           <KindIcon kind={look.session} color={session?.color ?? 'var(--sub)'} label={kindName} />
         </span>
+        {/* チケットの参照URLは Jira のページで、番号のリンクと同じなので出さない */}
+        {t.refUrl && !t.ticket ? (
+          <a className="tkref" href={t.refUrl} target="_blank" rel="noopener noreferrer" title={`参照URLを開く\n${t.refUrl}`}>
+            <svg className="slkind" viewBox="0 0 24 24" role="img" aria-label={`「${t.title}」の参照URLを開く`}>
+              <path d="M10 14a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 3.9l-1.2 1.2M14 10a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 20.1l1.2-1.2" />
+            </svg>
+          </a>
+        ) : null}
         {action ? (
           <button type="button" className="tkact" onClick={() => void act(t)}>
             {action.label}
