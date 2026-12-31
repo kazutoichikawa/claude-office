@@ -80,10 +80,8 @@ export function ProductDialog() {
     const t = lastReturnTo.current;
     lastReturnTo.current = null;
     if (!t) return null;
-    const q = (sel: string) => document.querySelector<HTMLElement>(sel);
-    const byProduct = t.productId ? q(`.pbtn[data-product-id="${CSS.escape(t.productId)}"]`) : null;
-    if (byProduct) return byProduct;
-    return t.zoneId ? q(`[data-zone-card="${CSS.escape(t.zoneId)}"] .zprod .padd`) : null;
+    // メニューは閉じているので、部署の看板へ
+    return t.zoneId ? document.querySelector<HTMLElement>(`.zlabel[data-zone-id="${CSS.escape(t.zoneId)}"]`) : null;
   }, []);
 
   const open = !!dialog && !missing;

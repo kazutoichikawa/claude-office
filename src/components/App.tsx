@@ -6,16 +6,16 @@ import { sendShortcuts } from '@/app/shortcuts';
 import { Area } from '@/components/floor/Area';
 import { ListPanel } from '@/components/ListPanel';
 import { SplitHandle } from '@/components/SplitHandle';
-import { DepartmentDialog } from '@/components/dialogs/DepartmentDialog';
 import { OfficeDialog } from '@/components/dialogs/OfficeDialog';
 import { ProductDialog } from '@/components/dialogs/ProductDialog';
 import { TaskDialog } from '@/components/dialogs/TaskDialog';
+import { FloatingMenu } from '@/components/FloatingMenu';
 import { Bookshelf } from '@/components/Bookshelf';
 import { SettingsPage } from '@/components/settings/SettingsPage';
 
 /**
  * 画面全体。上から、フロアの表示枠（Area）、高さを変えるつまみ、連携セッションとタスクの枠（ListPanel）。
- * モーダル（部署／Claude のメニューなど／プロダクト／タスク）と本棚パネルは最後に置く。
+ * モーダル（部署・Claude／プロダクト／タスク）と、浮かぶ本棚パネル・メニューは最後に置く。
  * 設定ページ（#/settings）は、その上に全面で重ねる。
  */
 export function App({ scenarios }: { scenarios: Scenario[] }) {
@@ -25,12 +25,12 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
   // Mac アプリに、いまのショートカットキーを渡す
   useEffect(() => void sendShortcuts(), []);
 
-  // 設定ページに隠れるモーダルと本棚は閉じ、戻ったら設定のボタンにフォーカスを戻す
+  // 設定ページに隠れるモーダル・メニュー・本棚は閉じ、戻ったら設定のボタンにフォーカスを戻す
   const wasOpen = useRef(settings);
   useEffect(() => {
     if (settings) {
       dispatch({ type: 'dialog/close' });
-      dispatch({ type: 'department/close' });
+      dispatch({ type: 'menu/close' });
       dispatch({ type: 'bookshelf/close' });
     } else if (wasOpen.current) document.querySelector<HTMLElement>('.setlink')?.focus();
     wasOpen.current = settings;
@@ -48,11 +48,11 @@ export function App({ scenarios }: { scenarios: Scenario[] }) {
         <SplitHandle />
         <ListPanel />
       </div>
-      <DepartmentDialog />
       <OfficeDialog />
       <ProductDialog />
       <TaskDialog />
       <Bookshelf />
+      <FloatingMenu />
       {settings ? <SettingsPage /> : null}
     </>
   );

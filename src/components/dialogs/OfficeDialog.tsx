@@ -3,40 +3,36 @@ import { useApp, useWorld } from '@/app/AppContext';
 import { agentIdOf } from '@/app/ids';
 import type { DialogState, ReturnTarget } from '@/app/store';
 import type { ZoneLayout } from '@/game/world/officeLayout';
-import { CLAUDE_PROJECTS_URL, toClaudeDesktopUrl } from '@/domain/rules';
+import { CLAUDE_PROJECTS_URL } from '@/domain/rules';
 import { Modal } from '@/components/dialogs/Modal';
 import type { AgentInfo, Nav } from '@/components/dialogs/parts';
-import { CreateDepartment, DeleteDepartment, ProjectForm } from '@/components/dialogs/office/DepartmentScreens';
-import { AgentMenu, DeleteSession, LinkUrl, RenameAgent, SessionUrl } from '@/components/dialogs/office/AgentScreens';
+import { CreateDepartment, DeleteDepartment, ProjectForm, RenameDepartment } from '@/components/dialogs/office/DepartmentScreens';
+import { DeleteSession, LinkUrl, RenameAgent } from '@/components/dialogs/office/AgentScreens';
 import { AddSession, CodeWaiting, NewChatUrl } from '@/components/dialogs/office/AddSessionScreens';
 
 type OfficeKind =
   | 'createDepartment'
   | 'departmentProject'
-  | 'projectForm'
+  | 'renameDepartment'
   | 'deleteDepartment'
-  | 'agentMenu'
   | 'renameAgent'
   | 'deleteSession'
   | 'addSession'
   | 'codeWaiting'
   | 'newChatUrl'
-  | 'sessionUrl'
   | 'linkUrl';
 type OfficeDialogState = Extract<DialogState, { kind: OfficeKind }>;
 
 const OFFICE_KINDS = new Set<string>([
   'createDepartment',
   'departmentProject',
-  'projectForm',
+  'renameDepartment',
   'deleteDepartment',
-  'agentMenu',
   'renameAgent',
   'deleteSession',
   'addSession',
   'codeWaiting',
   'newChatUrl',
-  'sessionUrl',
   'linkUrl',
 ]);
 const isOffice = (d: DialogState | null): d is OfficeDialogState => !!d && OFFICE_KINDS.has(d.kind);
@@ -48,19 +44,10 @@ function screenKey(d: OfficeDialogState): string {
 }
 
 /**
- * オフィスのメニューのモーダル（部署・Claude のメニュー）。dialog の種類ごとに画面を出し分ける。
+ * 部署・Claude の操作のモーダル。dialog の種類ごとに画面を出し分ける。どれも、浮かぶメニュー（FloatingMenu）などから開く。
  *
- * 部署のモーダル（DepartmentDialog）から
- * - Claude のプロジェクト：部署の Claude プロジェクトを Claude Desktop で開く（未紐づけなら作成して URL を貼る）
- * - ＋ セッションを追加 → 種類を選んで Claude を1人追加し、Claude Desktop で始める
- * - 部署を削除 → 確認してから、座っている Claude ごと部署を削除
- *
- * Claude（画面のアバター / 部署のモーダルの Claude の一覧）
- * - セッションを削除 → 確認してから削除（Claude Desktop 側は開くので手動で削除）
- * - 作業を確認する → その Claude の chat/cowork セッションを Claude Desktop で開く。
- *   未紐づけなら部署のプロジェクトを開き、そこで始めたセッションの URL を貼って紐づける
- *   （部署のプロジェクトも未紐づけなら、先にプロジェクトを紐づける）
- * - URL を登録（未紐づけのときだけ） → すでにあるセッションの URL を貼って紐づける
+ * - 部署：追加・名前の変更・プロジェクトの紐づけ・セッションの追加・削除
+ * - Claude：名前の変更・すでにあるセッションの紐づけ（未紐づけのときだけ）・削除（Claude Desktop 側は開くので手動で削除）
  */
 export function OfficeDialog() {
   const { state, dispatch, actions, scene } = useApp();
@@ -103,33 +90,11 @@ export function OfficeDialog() {
 
   // ---------- 画面に入ったとき ----------
   const key = dialog ? screenKey(dialog) : null;
-  /** 入った画面と、そのとき画面を出さずに直接プロジェクトを開くか */
-  const entry = useRef<{ key: string | null; redirect: boolean; done: boolean }>({ key: null, redirect: false, done: false });
-  if (entry.current.key !== key) {
-    entry.current = { key, redirect: dialog?.kind === 'departmentProject' && !!zone?.dept.claudeProjectUrl, done: false };
-  }
+  // 部署のプロジェクトを紐づける画面では、URL をコピーできるように、プロジェクト一覧を開く
   // biome-ignore lint/correctness/useExhaustiveDependencies: 画面に入ったとき（key が変わったとき）だけ動かす
   useEffect(() => {
-    const e = entry.current;
-    if (!dialog || !zone || missing || e.done) return;
-    e.done = true;
-    switch (dialog.kind) {
-      case 'departmentProject':
-        // 紐づいたプロジェクトがあれば開くだけ。無ければプロジェクト一覧を開いて URL を貼ってもらう
-        if (e.redirect && zone.dept.claudeProjectUrl) {
-          actions.openUrl(toClaudeDesktopUrl(zone.dept.claudeProjectUrl));
-          nav.close();
-        } else actions.openUrl(CLAUDE_PROJECTS_URL);
-        break;
-      case 'projectForm':
-        actions.openUrl(CLAUDE_PROJECTS_URL);
-        break;
-      case 'sessionUrl':
-        if (zone.dept.claudeProjectUrl) actions.openUrl(toClaudeDesktopUrl(zone.dept.claudeProjectUrl));
-        break;
-    }
-    // 画面に入ったときだけ（key が変わったとき）
-  }, [key, !!zone, missing]);
+    if (dialog?.kind === 'departmentProject' && zone) actions.openUrl(CLAUDE_PROJECTS_URL);
+  }, [key]);
 
   // 対象が消えたら閉じる（部署が別の画面で削除された、など）
   useEffect(() => {
@@ -152,21 +117,16 @@ export function OfficeDialog() {
     const t = o.returnTo;
     if (t?.agentId) {
       const id = CSS.escape(t.agentId);
-      const card = q(`.zagent[data-agent-id="${id}"]`);
+      const card = q(`.slitem[data-agent-id="${id}"]`);
       const bubble = q(`.em[data-agent-id="${id}"]`);
       return t.bubble ? (bubble ?? card) : (card ?? bubble);
     }
-    if (t?.zoneId) {
-      const card = `[data-zone-card="${CSS.escape(t.zoneId)}"]`;
-      if (o.kind === 'deleteDepartment') return q(`${card} .zdel`);
-      if (o.kind === 'addSession') return q(`${card} [data-role="add-session"]`);
-      return q(`${card} [data-role="project"]`);
-    }
+    if (t?.zoneId) return q(`.zlabel[data-zone-id="${CSS.escape(t.zoneId)}"]`);
     if (o.kind === 'createDepartment') return q('.zadd');
     return null;
   }, []);
 
-  const open = !!dialog && !missing && !entry.current.redirect;
+  const open = !!dialog && !missing;
 
   return (
     <Modal open={open} labelledBy="dlg-title" className="dlg" onClose={nav.close} returnFocus={returnFocus}>
@@ -182,8 +142,6 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
   if (agent) {
     // 未配属の Claude（zone なし）でも使う画面
     switch (dialog.kind) {
-      case 'agentMenu':
-        return <AgentMenu nav={nav} zone={zone} agent={agent} />;
       case 'renameAgent':
         return <RenameAgent nav={nav} zone={zone} agent={agent} />;
       case 'deleteSession':
@@ -198,8 +156,8 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
   switch (dialog.kind) {
     case 'departmentProject':
       return <ProjectForm nav={nav} zone={zone} />;
-    case 'projectForm':
-      return <ProjectForm nav={nav} zone={zone} agentId={dialog.agentId} />;
+    case 'renameDepartment':
+      return <RenameDepartment nav={nav} zone={zone} />;
     case 'deleteDepartment':
       return <DeleteDepartment nav={nav} zone={zone} />;
     case 'addSession':
@@ -207,11 +165,5 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
         <AddSession nav={nav} zone={zone} />
       );
   }
-  if (!agent) return null;
-  switch (dialog.kind) {
-    case 'sessionUrl':
-      return <SessionUrl nav={nav} zone={zone} agent={agent} />;
-    case 'codeWaiting':
-      return <CodeWaiting nav={nav} zone={zone} agent={agent} openUrl={dialog.openUrl} />;
-  }
+  if (agent && dialog.kind === 'codeWaiting') return <CodeWaiting nav={nav} zone={zone} agent={agent} openUrl={dialog.openUrl} />;
 }

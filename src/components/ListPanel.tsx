@@ -38,7 +38,7 @@ export function ListPanel() {
 
   // ショートカットキー（はじめは control + 1 / 2）で切り替える。タスクを追加するキー（control + ;）は、「タスク」に切り替えてから追加の画面を開く。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない。設定ページからは、戻って切り替える
   const latest = useRef({ pick, settings, busy: false });
-  latest.current = { pick, settings, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
+  latest.current = { pick, settings, busy: !!state.dialog || !!state.menu || !!state.bookshelf };
   useEffect(() => {
     return listenShortcuts(['sessions', 'tasks', 'newTask'], (next, e) => {
       e?.preventDefault();

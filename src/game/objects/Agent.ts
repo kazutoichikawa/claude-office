@@ -153,7 +153,7 @@ export class Agent {
     if (opts.landed) this.lastNow = performance.now();
 
     this.body = scene.add.image(0, 0, botTexKey(this.color)).setOrigin(0, 0);
-    this.body.setInteractive({ useHandCursor: true });
+    this.body.setInteractive({ cursor: 'grab' }); // 部屋の Claude は、つまんで移すだけ（工場では押せるので assign で変える）
     this.feet = [6, 2, 2].map((w) => scene.add.rectangle(0, 0, w, 1, FOOT).setOrigin(0, 0));
   }
 
@@ -293,6 +293,7 @@ export class Agent {
     if (at) Object.assign(this, { x: at.x, y: at.y });
     const same = this.job?.x === job.x && this.job.y === job.y && this.job.kind === job.kind;
     this.job = job;
+    if (this.body.input) this.body.input.cursor = 'pointer';
     this.walkArea = area;
     if (same && !at) return;
     this.target = null;

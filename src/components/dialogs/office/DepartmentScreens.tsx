@@ -3,7 +3,7 @@ import { useApp } from '@/app/AppContext';
 import type { ZoneLayout } from '@/game/world/officeLayout';
 import { DEPARTMENT_NAME_MAX, validateDepartmentName } from '@/domain/rules';
 import { useUntilClosed } from '@/components/dialogs/Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, UrlForm, useFieldForm, type Nav } from '@/components/dialogs/parts';
+import { ConfirmFooter, DialogHeader, ErrorLine, RenameForm, UrlForm, useFieldForm, type Nav } from '@/components/dialogs/parts';
 
 /** 部署の追加 */
 export function CreateDepartment({ nav }: { nav: Nav }) {
@@ -98,28 +98,28 @@ export function DeleteDepartment({ nav, zone }: { nav: Nav; zone: ZoneLayout }) 
   );
 }
 
-/**
- * 部署のプロジェクト：Claude Desktop でプロジェクト一覧を開き（開くのは画面に入ったとき）、作ったプロジェクトの URL を貼る。
- * - 部署の詳細から（agentId なし）：キャンセルで閉じ、紐づけたら閉じる
- * - Claude のメニューから（agentId あり）：戻るでメニューへ、紐づけたら続けてセッションの紐づけへ
- */
-export function ProjectForm({ nav, zone, agentId }: { nav: Nav; zone: ZoneLayout; agentId?: string }) {
+/** 部署名の変更 */
+export function RenameDepartment({ nav, zone }: { nav: Nav; zone: ZoneLayout }) {
   const { actions } = useApp();
-  const zoneId = zone.dept.id;
+  const { id, name } = zone.dept;
+  return (
+    <RenameForm nav={nav} zone={zone} title={name} fieldName="部署名" name={name} max={DEPARTMENT_NAME_MAX} validate={validateDepartmentName} submit={(next) => actions.renameDepartment(id, next)} />
+  );
+}
+
+/** 部署のプロジェクト：Claude Desktop でプロジェクト一覧を開き（開くのは画面に入ったとき）、プロジェクトの URL を貼る */
+export function ProjectForm({ nav, zone }: { nav: Nav; zone: ZoneLayout }) {
+  const { actions } = useApp();
   return (
     <UrlForm
       nav={nav}
       zone={zone}
       title={zone.dept.name}
-      lead={`Claude Desktop でプロジェクト一覧を開きました。「新規プロジェクト」で「${zone.dept.name}」のプロジェクトを作成したら、その URL をここに貼ってください。`}
+      lead={`Claude Desktop でプロジェクト一覧を開きました。「${zone.dept.name}」のプロジェクト（無ければ「新規プロジェクト」で作成）を開き、その URL をここに貼ってください。`}
       fieldName="プロジェクトの URL"
-      {...(agentId
-        ? {
-            onBack: () => nav.go({ kind: 'agentMenu', agentId }),
-            done: () => nav.go({ kind: 'sessionUrl', agentId }),
-          }
-        : { onBack: nav.close, backLabel: 'キャンセル' })}
-      submit={(url) => actions.linkProject(zoneId, url)}
+      onBack={nav.close}
+      backLabel="キャンセル"
+      submit={(url) => actions.linkProject(zone.dept.id, url)}
     />
   );
 }

@@ -8,7 +8,6 @@ import { STATE_LOOK } from '@/domain/sessionState';
 export interface DirectorView {
   /** 絵文字の吹き出し。alert=注意をひく見た目（セッション未作成の ❗） */
   emote(agent: Agent, emoji: string | null, variant?: 'alert'): void;
-  request(zoneId: string, text: string): void;
 }
 
 /** 状態ごとの仕草（処理中は台本で家具の前にも行く） */
@@ -72,7 +71,6 @@ export class Director {
   private async runScenario(a: Agent, sc: Scenario, run: number): Promise<boolean> {
     const { fx } = a;
     a.resetFx();
-    this.view.request(a.zoneId, sc.request);
     for (const s of sc.steps) {
       if (!this.alive(a, run)) return false;
       await this.sleep(300);

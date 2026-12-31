@@ -32,7 +32,7 @@ const NOT_MINE = '#9aa3b8';
  * - sessions が増える・減る → scene.addAgent / removeAgent
  * - セッションが変わる → 名前・見た目（種類）・状態（Director）
  * - タスクのタブでは、部屋の代わりに工場。完了していないタスクの担当と Jira のチケットが、ステータスの持ち場にいる（一覧の絞り込みで隠したものは出さない）
- * あわせて、Claude のクリック（bus の agent:click）で Claude のメニューを開く。
+ * あわせて、工場の Claude のクリック（bus の agent:click）で、受け持つタスクを開く。
  */
 export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[], emoteTarget: RefObject<EmoteTarget | null>): void {
   const { state, dispatch } = useApp();
@@ -59,15 +59,15 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     sentWorld.current = null;
     const d = new Director(scene, new Map(scenarios.map((s) => [s.id, s])), {
       emote: (a, e, variant) => emoteTarget.current?.emote(a, e, variant),
-      request: (zoneId, text) => dispatch({ type: 'request/set', zoneId, text }),
     });
     setDirector(d);
-    // Claude をクリック → 部署では Claude のメニュー、工場ではそのタスク
+    // 工場の Claude をクリック → そのタスク。部署の Claude は、つまんで移すだけ（メニューは一覧の右クリックで開く）
     const off = bus.on('agent:click', ({ agentId }) => {
-      const parent = scene.world.stations && latest.current.family.parents.find((p) => parentIdOf(p) === agentId);
+      if (!scene.world.stations) return;
+      const parent = latest.current.family.parents.find((p) => parentIdOf(p) === agentId);
       if (parent) return void window.open(parent.url, '_blank', 'noopener');
-      const task = scene.world.stations ? factoryCrew(latest.current.shown, latest.current.sessions).find((c) => crewIdOf(c) === agentId)?.task : undefined;
-      dispatch({ type: 'dialog/open', dialog: task ? { kind: 'taskForm', taskId: task.id } : { kind: 'agentMenu', agentId } });
+      const task = factoryCrew(latest.current.shown, latest.current.sessions).find((c) => crewIdOf(c) === agentId)?.task;
+      if (task) dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm', taskId: task.id } });
     });
     return () => {
       off();

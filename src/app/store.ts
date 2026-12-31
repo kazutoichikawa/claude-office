@@ -8,18 +8,15 @@ import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Sessio
 export type DialogState =
   // 部署・Claude
   | { kind: 'createDepartment' }
-  /** 部署の Claude プロジェクトを開く（未紐づけなら URL を貼ってもらう） */
+  /** 未紐づけの部署に、Claude プロジェクトの URL を貼って紐づける */
   | { kind: 'departmentProject'; zoneId: string }
-  /** agentId あり：Claude のメニューから（戻るでメニュー、紐づけたら続けてセッションの紐づけへ） */
-  | { kind: 'projectForm'; zoneId: string; agentId?: string }
+  | { kind: 'renameDepartment'; zoneId: string }
   | { kind: 'deleteDepartment'; zoneId: string }
-  | { kind: 'agentMenu'; agentId: string }
   | { kind: 'renameAgent'; agentId: string }
   | { kind: 'deleteSession'; agentId: string }
   | { kind: 'addSession'; zoneId: string }
   | { kind: 'codeWaiting'; agentId: string; openUrl: string }
   | { kind: 'newChatUrl'; agentId: string; sessionKind: NewSessionKind; openUrl: string }
-  | { kind: 'sessionUrl'; agentId: string }
   /** すでにあるセッションの URL を貼って、未紐づけの Claude に登録する（プロジェクトは開かない） */
   | { kind: 'linkUrl'; agentId: string }
   // プロダクト
@@ -41,12 +38,15 @@ export type DialogState =
   /** タスクを Jira に移す */
   | { kind: 'taskToTicket'; taskId: string };
 
+/** 浮かぶメニュー（Claude か部署）と、出す位置（画面の左上から） */
+export type MenuState = { x: number; y: number } & ({ kind: 'agent'; agentId: string } | { kind: 'department'; zoneId: string });
+
 /** ダイアログを閉じたあとにフォーカスを戻す先（ID で持つ） */
 export interface ReturnTarget {
   zoneId?: string;
   productId?: string;
   agentId?: string;
-  /** 吹き出しから開いた（戻り先は名簿のボタンより吹き出しを先に探す） */
+  /** 吹き出しから開いた（戻り先は一覧のボタンより吹き出しを先に探す） */
   bubble?: boolean;
 }
 
@@ -64,9 +64,8 @@ export interface AppState {
   hiddenStatuses: string[];
   /** チケットの取得の様子。null はまだ読めていない */
   ticketSync: TicketSync | null;
-  requests: Record<string, string>;
-  /** 開いている部署のモーダル。dialog はこの上に重なる */
-  departmentId: string | null;
+  /** 右クリックなどで浮かべているメニュー */
+  menu: MenuState | null;
   dialog: DialogState | null;
   returnTo: ReturnTarget | null;
   bookshelf: { zoneId: string; anchor: { x: number; y: number } } | null;
@@ -112,9 +111,8 @@ export type Action =
   | { type: 'tasks/upsert'; task: Task }
   | { type: 'tasks/remove'; id: string }
   | { type: 'tasks/hide-statuses'; names: string[] }
-  | { type: 'request/set'; zoneId: string; text: string }
-  | { type: 'department/open'; zoneId: string }
-  | { type: 'department/close' }
+  | { type: 'menu/open'; menu: MenuState }
+  | { type: 'menu/close' }
   | { type: 'dialog/open'; dialog: DialogState; returnTo?: ReturnTarget }
   | { type: 'dialog/close' }
   | { type: 'bookshelf/open'; zoneId: string; anchor: { x: number; y: number } }
@@ -136,8 +134,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     tasks: null,
     hiddenStatuses: [],
     ticketSync: null,
-    requests: {},
-    departmentId: null,
+    menu: null,
     dialog: null,
     returnTo: null,
     bookshelf: null,
@@ -162,11 +159,6 @@ function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
   return list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
 }
 
-function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
-  const { [key]: _removed, ...rest } = rec;
-  return rest;
-}
-
 /** 消えた Claude をタスクから外す */
 const detachTasks = (tasks: Task[] | null, gone: Set<string>): Task[] | null =>
   tasks?.map((t) => (t.sessionId !== null && gone.has(t.sessionId) ? { ...t, sessionId: null } : t)) ?? null;
@@ -174,7 +166,7 @@ const detachTasks = (tasks: Task[] | null, gone: Set<string>): Task[] | null =>
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'view/set':
-      return { ...state, view: action.view, bookshelf: null };
+      return { ...state, view: action.view, bookshelf: null, menu: null };
     case 'floor/size': {
       const { width, free, list } = action;
       const { office, list: listHeight } = splitHeights(state.officeHeight, free, list);
@@ -206,8 +198,6 @@ export function reducer(state: AppState, action: Action): AppState {
         shelfItems: state.shelfItems.filter((i) => i.departmentId !== action.id),
         // サーバーと同じく、タスクは担当なしで残す
         tasks: detachTasks(state.tasks, gone),
-        requests: withoutKey(state.requests, action.id),
-        departmentId: state.departmentId === action.id ? null : state.departmentId,
         bookshelf: state.bookshelf?.zoneId === action.id ? null : state.bookshelf,
       };
     }
@@ -253,14 +243,12 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, tasks: upsertById(state.tasks ?? [], action.task) };
     case 'tasks/remove':
       return { ...state, tasks: state.tasks?.filter((t) => t.id !== action.id) ?? null };
-    case 'request/set':
-      return { ...state, requests: { ...state.requests, [action.zoneId]: action.text } };
-    case 'department/open':
-      return { ...state, departmentId: action.zoneId };
-    case 'department/close':
-      return { ...state, departmentId: null };
+    case 'menu/open':
+      return { ...state, menu: action.menu };
+    case 'menu/close':
+      return { ...state, menu: null };
     case 'dialog/open':
-      return { ...state, dialog: action.dialog, returnTo: action.returnTo ?? state.returnTo };
+      return { ...state, menu: null, dialog: action.dialog, returnTo: action.returnTo ?? state.returnTo };
     case 'dialog/close':
       return { ...state, dialog: null, returnTo: null };
     case 'bookshelf/open':

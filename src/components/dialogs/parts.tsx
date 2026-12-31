@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ZoneLayout } from '@/game/world/officeLayout';
 import type { Session } from '@/domain/types';
 import type { DialogState } from '@/app/store';
@@ -58,33 +58,6 @@ export function ErrorLine({ error }: { error?: string }) {
   );
 }
 
-export function MenuItem(props: {
-  icon: string;
-  label: string;
-  sub: string;
-  danger?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  buttonRef?: Ref<HTMLButtonElement>;
-}) {
-  return (
-    <button
-      ref={props.buttonRef}
-      type="button"
-      className={props.danger ? 'ditem danger' : 'ditem'}
-      role="menuitem"
-      disabled={props.disabled}
-      onClick={props.onClick}
-    >
-      <span className="dicon">{props.icon}</span>
-      <span className="dtext">
-        <span className="dlabel">{props.label}</span>
-        <span className="dsub">{props.sub}</span>
-      </span>
-    </button>
-  );
-}
-
 /** 確認の画面（戻る・削除する）。okLabel・busyLabel で「削除」以外の言い方にできる */
 export function ConfirmFooter(props: { backLabel: string; okLabel?: string; busyLabel?: string; onBack: () => void; onOk: () => Promise<Result>; onError: (error: string) => void; onDone: () => void }) {
   const untilClosed = useUntilClosed();
@@ -129,6 +102,74 @@ export function useFieldForm(select = false) {
     });
   };
   return { inputRef, error, setError, busy, setBusy, fail };
+}
+
+/** 名前を変えるフォーム（部署・Claude） */
+export function RenameForm(o: {
+  nav: Nav;
+  zone?: ZoneLayout;
+  title: string;
+  fieldName: string;
+  name: string;
+  max: number;
+  validate: (value: string) => { ok: true; name: string } | { ok: false; error: string };
+  submit: (name: string) => Promise<Result>;
+}) {
+  const untilClosed = useUntilClosed();
+  const [value, setValue] = useState(o.name);
+  const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm(true);
+
+  const onSubmit = async () => {
+    const check = o.validate(value);
+    if (!check.ok) return fail(check.error);
+    if (check.name === o.name) return o.nav.close();
+    setBusy(true);
+    const res = await untilClosed(o.submit(check.name));
+    if (!res) return;
+    if (res.ok) return o.nav.close();
+    fail(res.error);
+  };
+
+  return (
+    <>
+      <DialogHeader zone={o.zone} title={o.title} onClose={o.nav.close} />
+      <form
+        className="dform"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void onSubmit();
+        }}
+      >
+        <label className="dfield">
+          <span className="dfieldname">{o.fieldName}</span>
+          <input
+            ref={inputRef}
+            className="dinput"
+            type="text"
+            maxLength={o.max}
+            autoComplete="off"
+            value={value}
+            disabled={busy}
+            aria-invalid={error ? 'true' : undefined}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError('');
+            }}
+          />
+        </label>
+        <ErrorLine error={error} />
+        <div className="dfoot">
+          <button type="button" className="dbtn" disabled={busy} onClick={o.nav.close}>
+            キャンセル
+          </button>
+          <button type="submit" className="dbtn primary" disabled={busy}>
+            {busy ? '保存しています…' : '変更する'}
+          </button>
+        </div>
+      </form>
+    </>
+  );
 }
 
 export interface UrlFormProps {

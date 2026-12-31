@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
 import { furnitureRect, LOBBY_ID } from '@/game/world/officeLayout';
@@ -29,7 +29,7 @@ function applyEmote(e: HTMLElement, emoji: string | null, variant: Variant): voi
 }
 
 /**
- * キャンバスの上に重ねる DOM（部署の看板（押すと部署のモーダル）・本棚のボタン・名札・絵文字吹き出し・スクロールバー・トースト）。
+ * キャンバスの上に重ねる DOM（部署の看板（押すと部署のメニュー）・本棚のボタン・名札・絵文字吹き出し・スクロールバー・トースト）。
  * 文字はドット絵の解像度に縛られないよう DOM で描き、--u（1ドットあたりの px）で拡縮する。
  * 位置は scene.onFrame で毎フレーム ref の style に直接書く（React の再描画は位置では起こさない）。
  * 吹き出しの絵文字は Director が ref（EmoteTarget）を通して直接書く。
@@ -209,7 +209,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
   // ---------- クリック ----------
 
   // 吹き出しを押す → 紐づいたセッションを Claude Desktop で開く
-  //   承認待ち 🙋・回答待ち ❓ → その Code セッション / 未紐づけ ❗ → Claude のメニュー
+  //   承認待ち 🙋・回答待ち ❓ → その Code セッション / 未紐づけ ❗ → セッションの紐づけ
   const onBubble = (agentId: string) => {
     const a = scene?.agents.get(agentId);
     const session = sessions.find((s) => s.id === a?.sessionId);
@@ -218,7 +218,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     const task = crew.get(agentId);
     if (task) return dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm', taskId: task.id } });
     if (!session) return;
-    dispatch({ type: 'dialog/open', dialog: { kind: 'agentMenu', agentId }, returnTo: { agentId, bubble: true } });
+    dispatch({ type: 'dialog/open', dialog: { kind: 'linkUrl', agentId }, returnTo: { agentId, bubble: true } });
   };
   const onBubbleKey = (agentId: string) => (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -232,6 +232,13 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
     if (state.bookshelf?.zoneId === zoneId) return dispatch({ type: 'bookshelf/close' });
     const r = b.getBoundingClientRect();
     dispatch({ type: 'bookshelf/open', zoneId, anchor: { x: r.left, y: r.top } });
+  };
+
+  // 部屋の看板 → 部署のメニュー（看板のすぐ下に出す）
+  const onSign = (zoneId: string, e: MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    dispatch({ type: 'menu/open', menu: { kind: 'department', zoneId, x: r.left, y: r.bottom + 4 } });
   };
 
   // ref のコールバックは要素ごとに同じ関数を使う（描き直しのたびに付け外しされないように）
@@ -283,12 +290,13 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
             key={z.dept.id}
             type="button"
             className="zlabel"
-            aria-haspopup="dialog"
+            aria-haspopup="menu"
             data-zone-id={z.dept.id}
-            title={`${z.dept.name}の詳細`}
+            title={`${z.dept.name}のメニュー`}
             style={{ '--zc': z.dept.color } as CSSProperties}
             ref={setIn(labelEls, 'label', z.dept.id)}
-            onClick={() => dispatch({ type: 'department/open', zoneId: z.dept.id })}
+            onClick={(e) => onSign(z.dept.id, e)}
+            onContextMenu={(e) => onSign(z.dept.id, e)}
           >
             <i>{z.code}</i>
             {z.dept.name}
