@@ -11,6 +11,9 @@ import type { Due } from '@/domain/taskPlan';
 import type { SessionKind } from '@/domain/sessionState';
 import { bus } from '@/core/EventBus';
 
+/** キャンバスの細かさ（1ドットを何画素で描くか）。粗いと、Claude を半端な倍率で大きくしたときにドットの太さがそろわない */
+export const RESOLUTION = 4;
+
 export interface OfficeSceneData {
   world: WorldLayout;
   onReady?: (scene: OfficeScene) => void;
@@ -63,7 +66,7 @@ export class OfficeScene extends Phaser.Scene {
   create(): void {
     this.floor = new Floor(this.add.graphics().setDepth(0), this.world);
     // 表示枠（カメラ）だけを動かす。原点を左上にして scrollX/Y＝表示枠の左上にする（範囲は scrollBy で自前で制限）
-    this.cameras.main.setOrigin(0, 0);
+    this.cameras.main.setOrigin(0, 0).setZoom(RESOLUTION);
     this.onReady?.(this);
   }
 
@@ -92,7 +95,7 @@ export class OfficeScene extends Phaser.Scene {
     const agents = [...this.agents.values()];
     // ドラッグ中は、つまんでいる Claude の下にいる人を止めない
     const active = isOver && !p.wasTouch && !agents.some((a) => a.held);
-    const at = this.toWorld(p.x / this.view.width, p.y / this.view.height);
+    const at = this.toWorld(p.x / this.scale.width, p.y / this.scale.height);
     const hit = active ? agents.filter((a) => a.covers(at.x, at.y)).sort((a, b) => b.y - a.y)[0] : undefined;
     if (hit) this.ensureBotTextures(hit.color, hit.outfit, true);
     for (const a of agents) a.point(a === hit);
@@ -133,10 +136,10 @@ export class OfficeScene extends Phaser.Scene {
   /** 表示枠の大きさが変わったあと、キャンバスとカメラを合わせ直す */
   private fitView(): void {
     const { width, height } = this.view;
-    this.scale.setGameSize(width, height);
+    this.scale.setGameSize(width * RESOLUTION, height * RESOLUTION);
     this.scale.refresh(); // 表示枠（#stage）の縦横比が変わったので、キャンバスを枠に合わせ直す
-    this.cameras.main.setSize(width, height);
-    this.cameras.main.setZoom(Phaser.Math.Clamp(this.zoom, 1, OfficeScene.MAX_ZOOM));
+    this.cameras.main.setSize(width * RESOLUTION, height * RESOLUTION);
+    this.cameras.main.setZoom(Phaser.Math.Clamp(this.zoom, 1, OfficeScene.MAX_ZOOM) * RESOLUTION);
     this.scrollBy(0, 0); // 表示枠をオフィスの内側に収め直す
   }
 
@@ -156,7 +159,7 @@ export class OfficeScene extends Phaser.Scene {
 
   /** 拡大率（1＝標準。すべての部屋が見える） */
   get zoom(): number {
-    return this.cameras.main.zoom;
+    return this.cameras.main.zoom / RESOLUTION;
   }
 
   /** 表示枠に映るオフィスの広さ（ドット） */
@@ -178,11 +181,11 @@ export class OfficeScene extends Phaser.Scene {
   zoomTo(zoom: number, fx = 0.5, fy = 0.5): void {
     const cam = this.cameras.main;
     const next = Phaser.Math.Clamp(zoom, 1, OfficeScene.MAX_ZOOM);
-    if (next === cam.zoom) return;
+    if (next === this.zoom) return;
     const before = this.visibleSize;
     const wx = cam.scrollX + fx * before.width;
     const wy = cam.scrollY + fy * before.height;
-    cam.setZoom(next);
+    cam.setZoom(next * RESOLUTION);
     const after = this.visibleSize;
     cam.setScroll(wx - fx * after.width, wy - fy * after.height);
     this.scrollBy(0, 0);

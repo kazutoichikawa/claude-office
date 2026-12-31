@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { OfficeScene, type OfficeSceneData } from '@/game/scenes/OfficeScene';
+import { OfficeScene, RESOLUTION, type OfficeSceneData } from '@/game/scenes/OfficeScene';
 import type { WorldLayout } from '@/game/world/officeLayout';
 
 /** Phaser を起動し、OfficeScene の準備ができたら resolve する */
@@ -8,8 +8,8 @@ export function createGame(parent: HTMLElement, world: WorldLayout): Promise<Off
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent,
-      width: world.width,
-      height: world.height,
+      width: world.width * RESOLUTION,
+      height: world.height * RESOLUTION,
       backgroundColor: '#161a33',
       pixelArt: true,
       roundPixels: true,

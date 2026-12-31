@@ -368,7 +368,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 }
 
 /** Claude を囲む範囲（オフィス全体の座標） */
-const agentFrame = (a: Agent) => ({ x: a.x - 9, y: a.y - a.height - 3, width: 18, height: a.height + 8 });
+const agentFrame = (a: Agent) => ({ x: a.x - 11, y: a.y - a.height - 3, width: 22, height: a.height + 8 });
 
 /** --u（1ドットあたりの px）を表示枠の幅と拡大率から決める */
 function updateUnit(scene: OfficeScene, wrap: HTMLElement): void {

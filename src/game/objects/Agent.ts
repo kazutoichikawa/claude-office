@@ -11,6 +11,9 @@ import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/wor
  */
 export type Pose = 'still' | 'raise' | 'ponder' | 'hop';
 
+/** 絵のドットに対する、体の大きさ */
+const SIZE = 1.32;
+
 /** hop：1.4 秒ごとに 0.36 秒かけて 4 ドット跳ぶ */
 const HOP_EVERY = 1400;
 const HOP_DUR = 360;
@@ -159,7 +162,7 @@ export class Agent {
 
   /** 胴体の下端から頭のてっぺんまでの高さ（ロボットはアンテナの分だけ高い） */
   get height(): number {
-    return this.body.height;
+    return this.body.height * SIZE;
   }
 
   /** 体の小さい Claude（サブタスク） */
@@ -175,7 +178,7 @@ export class Agent {
 
   /** (x, y) が体の上か。跳ねて絵が上下しても変わらないよう、足元を基準にする */
   covers(x: number, y: number): boolean {
-    return Math.abs(x - this.x) <= 6 && y >= this.y - this.height && y <= this.y + 2;
+    return Math.abs(x - this.x) <= 6 * SIZE && y >= this.y - this.height && y <= this.y + 2;
   }
 
   /** カーソルが乗った・外れた。笑顔のテクスチャはシーンが用意しておく */
@@ -210,7 +213,6 @@ export class Agent {
     this.endMeeting();
     this.held = true;
     this.entering = false;
-    if (this.poppedAt !== null) for (const o of this.parts()) o.setScale(1); // 現れる途中でまたつまんだ
     this.poppedAt = null;
     this.stopWalking();
     this.x = x;
@@ -238,12 +240,16 @@ export class Agent {
     }
   }
 
-  /** 現れるあいだの大きさ：足元を中心に、何も無いところから少し大きくなって、元の大きさに落ち着く */
-  private pop(now: number, x0: number, y0: number): void {
-    if (this.poppedAt === null) return;
+  /** 現れるあいだの倍率：何も無いところから少し大きくなって、元の大きさに落ち着く */
+  private pop(now: number): number {
+    if (this.poppedAt === null) return 1;
     const t = Math.min(1, Math.max(0, (now - this.poppedAt) / POP_MS));
     if (t === 1) this.poppedAt = null;
-    const scale = t < 0.5 ? (t / 0.5) * POP_SCALE : POP_SCALE - ((t - 0.5) / 0.5) * (POP_SCALE - 1);
+    return t < 0.5 ? (t / 0.5) * POP_SCALE : POP_SCALE - ((t - 0.5) / 0.5) * (POP_SCALE - 1);
+  }
+
+  /** 絵のドットのまま置いた体と足を、足元 (x0, y0) を中心に拡大する */
+  private grow(scale: number, x0: number, y0: number): void {
     for (const o of this.parts()) o.setScale(scale).setPosition(x0 + (o.x - x0) * scale, y0 + (o.y - y0) * scale);
   }
 
@@ -379,7 +385,7 @@ export class Agent {
     const dir = this.meet?.faceLeft ? -1 : 1;
     for (const [i, m] of this.marks.entries()) {
       m.setVisible(talking && !this.greeting && i < shown);
-      m.setPosition(x0 + dir * (8 + i * 3) - 1, y0 - this.height + 5 - i);
+      m.setPosition(x0 + dir * (10 + i * 3) - 1, y0 - this.height + 5 - i);
       m.setDepth(101 + this.y);
     }
   }
@@ -490,13 +496,13 @@ export class Agent {
 
     const x0 = Math.round(this.x);
     const y0 = Math.round(this.y) - lift;
-    this.body.setPosition(x0 - 6, y0 - this.height);
+    this.body.setPosition(x0 - 6, y0 - this.body.height);
     const [hip, footL, footR] = this.feet;
     hip.setPosition(x0 - 3, y0);
     // 歩いているあいだは片足ずつ上げる
     footL.setSize(2, 1).setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
     footR.setSize(2, 1).setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
-    this.pop(now, x0, y0);
+    this.grow(SIZE * this.pop(now), x0, y0);
     for (const o of this.parts()) o.setDepth(100 + this.y);
     if (this.meet) this.drawSpeech(now, x0, y0);
   }
@@ -506,12 +512,13 @@ export class Agent {
     const kick = Math.floor(now / 80) % 2;
     const x0 = Math.round(this.x);
     const y0 = Math.round(this.y);
-    this.body.setPosition(x0 - 6, y0 - this.height);
+    this.body.setPosition(x0 - 6, y0 - this.body.height);
     const [hip, footL, footR] = this.feet;
     hip.setPosition(x0 - 3, y0);
     // 蹴り出した足は外へ短く、もう片方は下へ長く
     footL.setSize(2, kick ? 2 : 4).setPosition(x0 - (kick ? 5 : 3), y0 + 1);
     footR.setSize(2, kick ? 4 : 2).setPosition(x0 + (kick ? 1 : 3), y0 + 1);
+    this.grow(SIZE, x0, y0);
     for (const o of this.parts()) o.setDepth(100_000);
   }
 
