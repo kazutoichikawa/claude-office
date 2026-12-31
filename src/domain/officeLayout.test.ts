@@ -5,7 +5,7 @@ import type { Department } from '@/domain/types';
 import { computeWorld, doorOf, hallFloor, movedPoint, sameShape } from '@/game/world/officeLayout';
 
 const depts = ['a', 'b', 'c', 'd'].map((id) => ({ id }) as Department);
-const people = [1, 4, 5, 2];
+const people = [1, 8, 9, 2];
 
 test('computeWorld は、どの縦横比でも余白を残さず、部屋と通路が重ならない', () => {
   for (let ratio = 0; ratio < 3; ratio += 0.05)

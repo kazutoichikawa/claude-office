@@ -6,7 +6,7 @@ import type { ActKind, Department, FurnitureKey } from '@/domain/types';
 /** 外壁 / 部屋1カラムの幅・部屋の高さの下限 / 廊下の幅 */
 export const M = 8;
 const CW = 124;
-const RH = 144;
+const RH = 128;
 export const GAP = 20;
 /** 部屋の段の下を横に通る通路の高さ。未配属の人数が多くて列を分けると、LINE ずつ高くなる */
 const HALL_H = 30;

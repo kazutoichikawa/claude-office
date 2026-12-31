@@ -2,8 +2,8 @@
 const COLUMN_PX = 125;
 /** 境目の幅で行ったり来たりしないよう、カラムを減らすのは、これだけ余計に狭くなってから */
 const KEEP_PX = 30;
-/** 1カラムに入れる人数 */
-const PEOPLE_PER_COLUMN = 3;
+/** 1カラムに入れる人数。少ないと部屋が増えて、Claude が小さく映る（部署の定員10人で2カラム） */
+const PEOPLE_PER_COLUMN = 5;
 
 const fit = (width: number) => Math.max(2, Math.min(8, Math.floor(width / COLUMN_PX)));
 
