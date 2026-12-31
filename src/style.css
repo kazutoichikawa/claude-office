@@ -44,11 +44,13 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .stage canvas{display:block;image-rendering:pixelated}
 .ui{position:absolute;inset:0;pointer-events:none;z-index:1}
 .av{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center}
-/* 名札は、カーソルを乗せた Claude と、選んでいる Claude だけに出す。吹き出しを動かさないよう、その上に重ねる */
-.tag{position:absolute;left:50%;bottom:calc(100% + 3px);transform:translateX(calc(-50% + var(--dx,0px)));display:inline-flex;align-items:center;gap:4px;background:rgba(18,21,46,.9);color:#fff;font-size:max(9px,calc(5.4px*var(--u,2)));line-height:1;padding:3px 7px 3px 5px;border-radius:999px;white-space:nowrap}
-.tag .dot{width:6px;height:6px}
-.av:not(.greet,.sel) .tag{display:none}
+.tag{display:inline-flex;align-items:center;background:rgba(18,21,46,.9);color:#fff;font-size:max(9px,calc(5.4px*var(--u,2)));line-height:1;padding:3px 7px;border-radius:999px;white-space:nowrap}
+.av.lob:not(.sel,.greet) .tag span{max-width:calc(36px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
+.av.kid .tag{padding:2px 4px}
+.av.kid:not(.sel,.greet) .tag span{max-width:calc(24px*var(--u,2))}
 .av.greet{z-index:1}
+.av.nar:not(.sel) .tag span{max-width:calc(46px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
+.av.chat:not(.sel) .tag span{max-width:calc(17px*var(--u,2));overflow:hidden;text-overflow:ellipsis;line-height:1.3;margin:-.15em 0}
 /* 吹き出し（ドット絵）。--p=枠と点の1マス、--g=中の印の1マス。枠は上下左右へ1マスずつずらした影で、角が1マス欠ける */
 .em,.upd{--p:max(2px,round(calc(1px*var(--u,2)),.5px));--g:max(1.5px,round(calc(.8px*var(--u,2)),.5px));--fill:#fff;--edge:#141824;position:relative;pointer-events:auto;cursor:pointer;border:0;border-radius:0;background:var(--fill);margin-bottom:calc(3*var(--p) + 1px);box-shadow:0 calc(-1*var(--p)) var(--edge),0 var(--p) var(--edge),calc(-1*var(--p)) 0 var(--edge),var(--p) 0 var(--edge)}
 .em::after,.upd::after{content:"";position:absolute;left:calc(50% - var(--p)/2);top:calc(100% + var(--p));width:var(--p);height:var(--p);background:var(--fill);box-shadow:calc(-1*var(--p)) calc(-1*var(--p)) var(--fill),0 calc(-1*var(--p)) var(--fill),var(--p) calc(-1*var(--p)) var(--fill),calc(-1*var(--p)) 0 var(--edge),var(--p) 0 var(--edge),0 var(--p) var(--edge)}

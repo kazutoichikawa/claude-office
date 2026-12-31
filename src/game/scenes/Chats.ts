@@ -1,7 +1,7 @@
 import type { Agent } from '@/game/objects/Agent';
 import { LOBBY_ID, roomWalk, type Box, type WorldLayout } from '@/game/world/officeLayout';
 
-/** 向かい合って立つ間隔（ドット）。吹き出しが重ならない広さ */
+/** 向かい合って立つ間隔（ドット）。会話中の短い名札（style.css の .chat）が重ならない広さ */
 const APART = 34;
 /** これより離れている相手には話しかけない */
 const NEAR = 110;
