@@ -22,21 +22,22 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .sltab:focus-visible{outline-offset:-2px}
 .slbody{flex:1;min-height:0;overflow:auto}
 .slbody[hidden]{display:none}
-.sldepts{display:grid;border-bottom:1px solid var(--line);padding-bottom:6px}
-.sldepts .slsec{min-width:0;border-top:3px solid var(--zc);margin:8px 8px 0;border-radius:4px}
-.slhead{margin:0;padding:10px 12px 8px;font-size:13px;display:flex;gap:8px}
-.slhead i{color:var(--sub);font-weight:400}
-.slhead span{color:var(--sub);font-weight:400}
-.slist ul{list-style:none;margin:0;padding:0 6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:0 4px}
-.slitem{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:8px;align-items:center;width:100%;padding:6px;border:2px solid transparent;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.slcols{columns:190px;column-gap:8px;padding:6px 8px}
+.slsec{break-inside:avoid;margin-bottom:6px}
+.slsec.long{break-inside:auto}
+.slhead{break-after:avoid;margin:0;padding:3px 8px;border-left:3px solid var(--zc,var(--line));font-size:12px;line-height:18px;display:flex;gap:6px}
+.slhead i,.slhead span{color:var(--sub);font-weight:400}
+.slist ul{list-style:none;margin:0;padding:0}
+.slist li{break-inside:avoid}
+.slitem{display:flex;gap:7px;align-items:center;width:100%;padding:1px 6px;border:2px solid transparent;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .slitem:hover{background:var(--panel2)}
 .slitem:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .slitem[aria-current]{background:var(--panel2);border-color:#ffd84d}
-.slcolor{width:10px;height:10px;border-radius:3px}
-.slname{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slnew{width:9px;height:9px;border-radius:50%;background:#4da3ff}
-.slsub{grid-column:2/-1;color:var(--sub);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slempty{margin:0;padding:8px 12px;color:var(--sub);font-size:11px}
+.slcolor{flex:none;width:9px;height:9px;margin:0 3px;border-radius:3px}
+.slkind{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.slname{flex:1;min-width:0;font-size:13px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slnew{flex:none;width:8px;height:8px;border-radius:50%;background:#4da3ff}
+.slsub{flex:none;color:var(--sub);font-size:11px;white-space:nowrap}
 .wrap{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#000}
 /* aspect-ratio は Area でオフィスの大きさから設定 */
 .stage{position:relative;width:100%}
@@ -312,7 +313,6 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkdel:hover{background:#c9483b;color:#fff}
 .tkact{flex:none;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;font-size:11px;font-weight:600;line-height:1.3;padding:3px 9px;cursor:pointer}
 .tkact:hover{background:#8d7fff}
-.tkwhoc{flex:none;width:8px;height:8px;border-radius:2px}
 .tkmin{flex:none;margin-left:auto;padding-right:6px;color:var(--sub);font-size:11px}
 .tkbar{position:absolute;top:11px;height:28px;display:flex;align-items:center;padding:0 9px;border-radius:6px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 42%,var(--panel2));cursor:grab;touch-action:none}
 .tkbar:hover{z-index:1;filter:brightness(1.15)}
@@ -320,7 +320,7 @@ button:focus-visible,select:focus-visible,.zinput:focus-visible{outline:2px soli
 .tkbar.late{box-shadow:inset 0 0 0 1.5px #ff6b5e}
 .tkbar.ghosted{opacity:.35}
 .tkspan{position:sticky;left:calc(var(--label) + 9px);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden}
-.tkkind{flex:none;border:1px solid var(--line);border-radius:4px;color:var(--sub);font-size:10px;line-height:1.3;padding:1px 4px}
+.tkkind{flex:none;display:inline-flex}
 .tkcells.free{cursor:cell}
 .tkcells{position:relative;flex:1;background-image:linear-gradient(90deg,rgba(255,255,255,.035) var(--day),transparent var(--day),transparent calc(6*var(--day)),rgba(255,255,255,.035) calc(6*var(--day))),linear-gradient(90deg,rgba(58,65,117,.55) 1px,transparent 1px);background-size:calc(7*var(--day)) 100%,var(--day) 100%;background-position:var(--sun) 0,0 0}
 .tkedge{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;touch-action:none}
@@ -386,7 +386,7 @@ a.tkkey:hover{text-decoration:underline}
 .tkepicin .tkline .tkname,.tkepicname{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;font-size:13px;font-weight:600;line-height:1.35}
 .tkepicin .tkline:has(.tkname){flex-wrap:nowrap;align-items:flex-start}
 .tkepicin .tkst{margin-top:3px}
-.tkepicin .tkkind,.tkepicin .tkwhoc{display:none}
+.tkepicin .tkkind{display:none}
 .tkepicin .tkjst{flex:1 0 100%}
 .tkepicsum{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;width:100%;margin-top:2px;color:var(--sub);font-size:11px;line-height:1.3}
 .tkepicdue,.tkepicdone{white-space:nowrap}

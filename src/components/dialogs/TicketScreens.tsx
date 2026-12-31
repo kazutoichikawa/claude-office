@@ -76,16 +76,16 @@ export function TicketForm({ nav, task, titleId }: Props) {
           <input ref={inputRef} className="dinput" type="text" autoComplete="off" maxLength={TICKET_TITLE_MAX} value={v.title} disabled={locked} onChange={(e) => set({ title: e.target.value })} />
         </label>
         <fieldset className="dkinds">
-          <legend className="dfieldname">種別（このアプリだけの項目）</legend>
+          <legend className="dfieldname">セッションの種類</legend>
           <div className="fnext">
             {TASK_KINDS.map((k) => (
               <label key={k} className="fchip">
                 <input type="radio" name="ticket-kind" checked={v.kind === k} disabled={locked || kindFixed} onChange={() => set({ kind: k })} />
-                {TASK_KIND_LOOK[k].label}（{TASK_KIND_LOOK[k].sessionLabel}）
+                {TASK_KIND_LOOK[k].sessionLabel}
               </label>
             ))}
           </div>
-          {kindFixed ? <p className="dnote">セッションが始まっているので、種別は変えられません。</p> : null}
+          {kindFixed ? <p className="dnote">セッションが始まっているので、種類は変えられません。</p> : null}
         </fieldset>
         <div className="tkpair">
           {info.hasStartDate ? dateField('開始日', 'startDate') : null}

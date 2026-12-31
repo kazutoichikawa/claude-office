@@ -10,12 +10,12 @@ export const TASK_STATUS_LOOK: Record<TaskStatus, { label: string; color: string
   done: { label: '完了', color: '#3ddc84' },
 };
 
-/** 種別と、その仕事をするセッションの種類：調査はチャット、作業は Cowork、実装は Code */
+/** 種別と、その仕事をするセッションの種類：調査はチャット、作業は Cowork、実装は Code。画面には「セッションの種類」として出す */
 export const TASK_KINDS: TaskKind[] = ['research', 'work', 'build'];
-export const TASK_KIND_LOOK: Record<TaskKind, { label: string; session: NewSessionKind; sessionLabel: string }> = {
-  research: { label: '調査', session: 'chat', sessionLabel: 'チャット' },
-  work: { label: '作業', session: 'cowork', sessionLabel: 'Cowork' },
-  build: { label: '実装', session: 'code', sessionLabel: 'Code' },
+export const TASK_KIND_LOOK: Record<TaskKind, { session: NewSessionKind; sessionLabel: string }> = {
+  research: { session: 'chat', sessionLabel: 'チャット' },
+  work: { session: 'cowork', sessionLabel: 'Cowork' },
+  build: { session: 'code', sessionLabel: 'Code' },
 };
 
 export const TASK_TITLE_MAX = 80;
@@ -96,7 +96,7 @@ export function validateTaskInput(raw: unknown, partial: boolean): Check<Partial
     out.title = title;
   }
   if (wants('kind')) {
-    if (!TASK_KINDS.includes(r.kind as TaskKind)) return bad('種別（調査・作業・実装）を選んでください');
+    if (!TASK_KINDS.includes(r.kind as TaskKind)) return bad('セッションの種類（チャット・Cowork・Code）を選んでください');
     out.kind = r.kind as TaskKind;
   }
   for (const [k, label, max] of [['steps', '手順', TASK_STEPS_MAX], ['meeting', '発生した会議', TASK_MEETING_MAX]] as const) {

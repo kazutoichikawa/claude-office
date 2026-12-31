@@ -258,7 +258,7 @@ export function validateTicketPatch(raw: unknown): Check<TicketPatch> {
     out.title = title;
   }
   if (r.kind !== undefined) {
-    if (!TASK_KINDS.includes(r.kind as TaskKind)) return bad('種別（調査・作業・実装）を選んでください');
+    if (!TASK_KINDS.includes(r.kind as TaskKind)) return bad('セッションの種類（チャット・Cowork・Code）を選んでください');
     out.kind = r.kind as TaskKind;
   }
   if (r.startDate !== undefined || r.endDate !== undefined) {

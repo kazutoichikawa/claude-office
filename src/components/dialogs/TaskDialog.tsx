@@ -165,16 +165,16 @@ function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError
           <input ref={inputRef} className="dinput" type="text" autoComplete="off" maxLength={TASK_TITLE_MAX} value={v.title} disabled={busy} onChange={(e) => set({ title: e.target.value })} />
         </label>
         <fieldset className="dkinds">
-          <legend className="dfieldname">種別</legend>
+          <legend className="dfieldname">セッションの種類</legend>
           <div className="fnext">
             {TASK_KINDS.map((k) => (
               <label key={k} className="fchip">
                 <input type="radio" name="task-kind" checked={v.kind === k} disabled={busy || kindFixed} onChange={() => set({ kind: k })} />
-                {TASK_KIND_LOOK[k].label}（{TASK_KIND_LOOK[k].sessionLabel}）
+                {TASK_KIND_LOOK[k].sessionLabel}
               </label>
             ))}
           </div>
-          {kindFixed ? <p className="dnote">セッションが始まっているので、種別は変えられません。</p> : null}
+          {kindFixed ? <p className="dnote">セッションが始まっているので、種類は変えられません。</p> : null}
         </fieldset>
         <fieldset className="dkinds">
           <legend className="dfieldname">ステータス</legend>
@@ -252,7 +252,7 @@ function TaskUrl({ nav, task }: { nav: Nav; task: Task }) {
       nav={nav}
       title={task.ticket?.key ?? task.title}
       titleId={TITLE_ID}
-      lead={`「${task.title}」を進めているセッションの URL を貼ってください。種別は、セッションの種類（チャット・Cowork・Code）に合わせて変わります。`}
+      lead={`「${task.title}」を進めているセッションの URL を貼ってください。セッションの種類（チャット・Cowork・Code）は、URL に合わせて変わります。`}
       fieldName="セッションの URL"
       onBack={() => nav.go({ kind: 'taskForm', taskId: task.id })}
       clipboard

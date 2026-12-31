@@ -6,6 +6,7 @@ import { ColumnHandle } from '@/components/tasks/ColumnHandle';
 import { COLUMNS, fitColumns, loadColumns, saveColumns, type Column } from '@/app/taskColumns';
 import { TicketSyncBar } from '@/components/tasks/TicketSyncBar';
 import { StatusPicker } from '@/components/tasks/StatusPicker';
+import { KindIcon } from '@/components/KindIcon';
 import { useSessionSwitch, type SwitchItem } from '@/components/useSessionSwitch';
 import { useTaskDrag, type Drop, type Grab } from '@/components/tasks/useTaskDrag';
 import { boardGroups, boardRows, dayInfo, dueLabel, dueOf, monthStart, shownTasks, spanLabel, spanOf, TASK_KIND_LOOK, TASK_STATUS_LOOK, ticketStatuses, toDay, toIso, type BoardGroup, type DayInfo, type Span } from '@/domain/taskPlan';
@@ -234,6 +235,9 @@ export function TaskBoard() {
   const infoLine = (t: Task, tag: ReactNode = null) => {
     const session = sessions.find((s) => s.id === t.sessionId);
     const action = taskAction(t, session);
+    const look = TASK_KIND_LOOK[t.kind];
+    // 担当の Claude がいれば、アイコンがその色になる（名前はタスク名と同じなので出さない）
+    const kindName = `${look.sessionLabel}${session ? '（担当の Claude あり）' : ''}`;
     return (
       <div className="tkline">
         {tag}
@@ -242,15 +246,13 @@ export function TaskBoard() {
             {t.ticket.key}
           </a>
         ) : null}
-        <span className="tkkind">{TASK_KIND_LOOK[t.kind].label}</span>
+        <span className="tkkind" title={kindName}>
+          <KindIcon kind={look.session} color={session?.color ?? 'var(--sub)'} label={kindName} />
+        </span>
         {action ? (
           <button type="button" className="tkact" onClick={() => void act(t)}>
             {action.label}
           </button>
-        ) : null}
-        {session ? (
-          // Claude の名前はタスク名と同じなので、色の印だけにする
-          <i className="tkwhoc" style={{ background: session.color }} title="担当の Claude" />
         ) : null}
         {t.ticket ? <span className="tkjst" title={`Jira のステータス：${t.ticket.statusName}`}>{t.ticket.statusName}</span> : null}
         {t.minutes ? <span className="tkmin">{t.minutes}分</span> : null}

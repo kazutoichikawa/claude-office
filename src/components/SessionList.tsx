@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { useApp, useWorld } from '@/app/AppContext';
 import { useSeatOrder } from '@/app/useOfficeScene';
+import { KindIcon, kindLabel } from '@/components/KindIcon';
 import { useSessionSwitch } from '@/components/useSessionSwitch';
 import { LOBBY_ID, type ZoneLayout } from '@/game/world/officeLayout';
-import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK, type SessionKind } from '@/domain/sessionState';
-import { planRooms } from '@/domain/floorPlan';
+import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK } from '@/domain/sessionState';
 import type { Session } from '@/domain/types';
 
-const KIND_LABEL: Record<SessionKind, string> = { code: 'Code', chat: 'チャット', cowork: 'Cowork', scheduler: 'スケジュール', none: '' };
+/** これより人の多い部署は、途中で次の列に続けてよい */
+const LONG = 8;
 
 /**
- * フロアの下の枠（ListPanel）の「オフィス」のタブ。画面の幅に合わせた列数で並ぶ、連携セッション（Claude Desktop で開けるもの）の一覧。上に部署ごとの枠（幅は部屋と同じく人数で決まる。中は席の順）、いちばん下に未配属。
+ * フロアの下の枠（ListPanel）の「オフィス」のタブ。連携セッション（Claude Desktop で開けるもの）の一覧。部署ごとに（中は席の順）、最後に未配属を並べる。
+ * 新聞のように、上から下へ、列の終わりで次の列の上へ流す。キーで選ぶときに、行き先がいつも「1つ下」になるように。列の数は幅で決まる（.slcols）。
  * control + ] / [ でも選んで開ける（useSessionSwitch）
  */
 export function SessionList() {
   const { state, actions } = useApp();
   const { sessions, unread, selectedAgentId: selected } = state;
   const { zones } = useWorld();
-  // 枠の幅は部屋と同じく人数で決める。フロアは画面の高さでも段が変わるので、一覧の並びは別に決める（一覧の高さ→フロアの高さ→一覧の高さ、と回らないように）
-  const plan = planRooms(zones.map((z) => sessions.filter((s) => s.departmentId === z.dept.id).length), state.floorCols);
   const { byZone } = useSeatOrder();
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +40,9 @@ export function SessionList() {
     if (selected) listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  const sub = (s: Session) => (s.claudeCodeConnected ? STATE_LOOK[agentStateOf(s)].label : KIND_LABEL[sessionKindOf(s)]);
+  /** 1行に収めるため、状態の分かるものだけ出す。種類はアイコンで出す（カーソルを乗せると名前も出る） */
+  const stateOf = (s: Session) => (s.claudeCodeConnected ? STATE_LOOK[agentStateOf(s)].label : '');
+  const hint = (s: Session) => `「${s.title}」を Claude Desktop で開く${kindLabel(sessionKindOf(s)) ? `（${kindLabel(sessionKindOf(s))}）` : ''}`;
 
   const row = ({ agentId, session }: (typeof items)[number]) => (
     <li key={agentId}>
@@ -48,34 +50,34 @@ export function SessionList() {
         type="button"
         className="slitem"
         aria-current={selected === agentId ? 'true' : undefined}
-        title={`「${session.title}」を Claude Desktop で開く`}
+        title={hint(session)}
         onClick={() => actions.openSession(session)}
       >
-        <i className="slcolor" style={{ background: session.color }} />
+        <KindIcon kind={sessionKindOf(session)} color={session.color} />
         <span className="slname">{session.title}</span>
         {unread[session.id] ? <i className="slnew" role="img" aria-label="未読の返答があります" title="未読の返答があります" /> : null}
-        <span className="slsub">{sub(session)}</span>
+        {stateOf(session) ? <span className="slsub">{stateOf(session)}</span> : null}
       </button>
     </li>
   );
-  const section = (id: string, title: string, zone?: ZoneLayout, span = 1) => {
+  const section = (id: string, title: string, zone?: ZoneLayout) => {
     const list = items.filter((i) => i.dept.id === id);
     return (
-      <section key={id} className="slsec" aria-label={title} style={zone ? ({ '--zc': zone.dept.color, gridColumn: `span ${span}` } as CSSProperties) : undefined}>
+      <section key={id} className={list.length > LONG ? 'slsec long' : 'slsec'} aria-label={title} style={zone ? ({ '--zc': zone.dept.color } as CSSProperties) : undefined}>
         <h2 className="slhead">
           {zone ? <i className="zcode">{zone.code}</i> : null}
           {title}
           <span>{list.length}</span>
         </h2>
-        {list.length ? <ul>{list.map(row)}</ul> : <p className="slempty">セッションはありません</p>}
+        {list.length ? <ul>{list.map(row)}</ul> : null}
       </section>
     );
   };
 
   return (
-    <div ref={listRef}>
-      <div className="sldepts" style={{ gridTemplateColumns: `repeat(${plan.cols}, minmax(0, 1fr))` }}>{zones.map((z, i) => section(z.dept.id, z.dept.name, z, plan.rooms[i].span))}</div>
-      {section(LOBBY_ID, '未配属')}
+    <div ref={listRef} className="slcols">
+      {zones.map((z) => section(z.dept.id, z.dept.name, z))}
+      {items.some((i) => i.dept.id === LOBBY_ID) ? section(LOBBY_ID, '未配属') : null}
     </div>
   );
 }
