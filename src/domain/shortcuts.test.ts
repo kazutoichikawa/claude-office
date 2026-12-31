@@ -7,7 +7,7 @@ const press = (key: string, code: string, mods: Partial<Record<'ctrlKey' | 'meta
   key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods,
 });
 const ctrl = { ctrlKey: true };
-const { next, prev, sessions, tasks } = DEFAULT_SHORTCUTS;
+const { next, prev, sessions, tasks, newTask } = DEFAULT_SHORTCUTS;
 
 test('matches: はじめのキー。] [ は配列によらず文字で、数字は位置で見分ける', () => {
   assert.ok(matches(next, press(']', 'BracketRight', ctrl)));
@@ -18,6 +18,8 @@ test('matches: はじめのキー。] [ は配列によらず文字で、数字�
   assert.ok(matches(sessions, press('1', 'Digit1', ctrl)));
   assert.ok(matches(tasks, press('\u0000', 'Digit2', ctrl)));
   assert.ok(matches(tasks, press('2', '', ctrl)));
+  assert.ok(matches(newTask, press(';', 'Semicolon', ctrl)));
+  assert.ok(!matches(newTask, press(';', 'Semicolon')));
   assert.ok(!matches(next, press(']', 'BracketRight')));
   for (const mod of ['metaKey', 'altKey', 'shiftKey']) assert.ok(!matches(sessions, press('1', 'Digit1', { ...ctrl, [mod]: true })));
 });

@@ -11,8 +11,8 @@ export interface KeyPress {
   shiftKey: boolean;
 }
 
-/** office=オフィスを開く・閉じる（Mac アプリだけ）、next / prev=一覧で下・上へ選ぶ、sessions / tasks=タブを開く */
-export const SHORTCUT_ACTIONS = ['office', 'next', 'prev', 'sessions', 'tasks'] as const;
+/** office=オフィスを開く・閉じる（Mac アプリだけ）、next / prev=一覧で下・上へ選ぶ、sessions / tasks=タブを開く、newTask=タスクを追加する画面を開く */
+export const SHORTCUT_ACTIONS = ['office', 'next', 'prev', 'sessions', 'tasks', 'newTask'] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
 export interface Shortcut {
@@ -34,6 +34,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   prev: { ...NO_MODS, key: '[', code: null, ctrl: true },
   sessions: { ...NO_MODS, key: '1', code: 'Digit1', ctrl: true },
   tasks: { ...NO_MODS, key: '2', code: 'Digit2', ctrl: true },
+  newTask: { ...NO_MODS, key: ';', code: 'Semicolon', ctrl: true },
 };
 
 export const SHORTCUT_LABEL: Record<ShortcutAction, string> = {
@@ -42,6 +43,7 @@ export const SHORTCUT_LABEL: Record<ShortcutAction, string> = {
   prev: '一覧で上を選ぶ',
   sessions: '「オフィス」のタブを開く',
   tasks: '「タスク」のタブを開く',
+  newTask: 'タスクを追加する',
 };
 
 /** 押したまま選び、離すと開くもの */

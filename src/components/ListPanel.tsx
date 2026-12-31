@@ -36,18 +36,19 @@ export function ListPanel() {
     dispatch({ type: 'view/set', view: next });
   };
 
-  // ショートカットキー（はじめは control + 1 / 2）で切り替える。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない。設定ページからは、戻って切り替える
+  // ショートカットキー（はじめは control + 1 / 2）で切り替える。タスクを追加するキー（control + ;）は、「タスク」に切り替えてから追加の画面を開く。モーダルや本棚を開いているあいだは、入力中のものを残すため切り替えない。設定ページからは、戻って切り替える
   const latest = useRef({ pick, settings, busy: false });
   latest.current = { pick, settings, busy: !!state.dialog || !!state.departmentId || !!state.bookshelf };
   useEffect(() => {
-    return listenShortcuts(['sessions', 'tasks'], (next, e) => {
+    return listenShortcuts(['sessions', 'tasks', 'newTask'], (next, e) => {
       e?.preventDefault();
       const now = latest.current;
       if (now.busy || e?.repeat) return;
       if (now.settings) window.location.hash = HOME_HREF;
-      now.pick(next === 'tasks' ? 'tasks' : 'sessions');
+      now.pick(next === 'sessions' ? 'sessions' : 'tasks');
+      if (next === 'newTask') dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm' } });
     });
-  }, []);
+  }, [dispatch]);
   const height = listHeight ?? (tab === 'tasks' ? Math.max(TASKS_MIN, autoHeight.current) : undefined);
   const tabButton = (id: View, label: string, keys: string, count?: number) => (
     <button

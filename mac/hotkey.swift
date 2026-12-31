@@ -1,4 +1,4 @@
-// どのアプリを使っていても効くショートカット（オフィスを開く・閉じるキーと、オフィスが開いているあいだの、一覧で選ぶ・タブを開くキー）。
+// どのアプリを使っていても効くショートカット（オフィスを開く・閉じるキーと、オフィスが開いているあいだの、一覧で選ぶ・タブを開く・タスクを追加するキー）。
 // キーは画面の設定ページで変える（src/app/shortcuts.ts）。画面を読み込む前から効くよう、受け取ったものを覚えておく
 // Carbon の仕組みを使うと、キー入力を監視する許可（アクセシビリティ）が要らない
 import AppKit
@@ -21,6 +21,7 @@ struct Shortcut: Codable {
         "prev": Shortcut(key: "[", ctrl: true),
         "sessions": Shortcut(key: "1", code: "Digit1", ctrl: true),
         "tasks": Shortcut(key: "2", code: "Digit2", ctrl: true),
+        "newTask": Shortcut(key: ";", code: "Semicolon", ctrl: true),
     ]
 
     @MainActor var keyCode: Int? { code.map { Self.keyCodes[$0] } ?? HotKey.keyCode(for: key) }
@@ -145,7 +146,7 @@ enum HotKey {
     }
 }
 
-/// ショートカットキーの設定と登録。オフィスを開く・閉じるキーはいつも、一覧で選ぶ・タブを開くキーは、オフィスが開いていてほかのアプリを使っているあいだだけ受ける。
+/// ショートカットキーの設定と登録。オフィスを開く・閉じるキーはいつも、一覧で選ぶ・タブを開く・タスクを追加するキーは、オフィスが開いていてほかのアプリを使っているあいだだけ受ける。
 /// オフィスを使っているあいだは、画面がキーをじかに受けるので登録しない（押し続けたときの繰り返しも、そのまま効く）
 @MainActor
 final class ShortcutKeys {
@@ -199,7 +200,7 @@ final class ShortcutKeys {
     private func register() {
         unregister()
         guard !paused else { return }
-        for (i, action) in ["office", "next", "prev", "sessions", "tasks"].enumerated() where action == "office" || outside {
+        for (i, action) in ["office", "next", "prev", "sessions", "tasks", "newTask"].enumerated() where action == "office" || outside {
             guard let shortcut = shortcuts[action], let key = shortcut.keyCode else { continue }
             let ref = HotKey.register(id: UInt32(i + 1), key: key, modifiers: shortcut.carbonModifiers) { [weak self] in
                 if action == "office" { self?.onOffice() } else { self?.pressed(action, shortcut) }
