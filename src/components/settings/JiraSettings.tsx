@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '@/app/AppContext';
 import { UntilClosedScope, useUntilClosed } from '@/components/dialogs/Modal';
 import { ConfirmFooter, ErrorLine, useFieldForm } from '@/components/dialogs/parts';
+import { JiraToken } from '@/components/settings/JiraToken';
 import { TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { TICKET_STAGES, type TicketConnection, type TicketConnectionInput, type TicketMapping, type TicketProbe, type TicketStage } from '@/domain/ticket';
 import type { TicketConnectionState } from '@/services/dataSource';
@@ -38,6 +39,12 @@ export function JiraSettings() {
     setRound((n) => n + 1);
   };
 
+  /** トークンだけが変わった。入力の途中のスペースの欄は、そのまま残す */
+  const tokenChanged = () => {
+    setError('');
+    setRound((n) => n + 1);
+  };
+
   const list = saved?.connections ?? [];
   const target = view.kind === 'list' ? undefined : list.find((c) => c.id === view.id);
   let body: ReactNode = null;
@@ -56,7 +63,10 @@ export function JiraSettings() {
   return (
     <section className="setcard" aria-labelledby="set-jira">
       <h2 id="set-jira">Jira 連携</h2>
-      <UntilClosedScope>{body}</UntilClosedScope>
+      <UntilClosedScope>
+        {saved && view.kind !== 'remove' ? <JiraToken source={saved.tokenSource} problem={saved.tokenError} changed={tokenChanged} /> : null}
+        {body}
+      </UntilClosedScope>
       <ErrorLine error={error} />
     </section>
   );
@@ -122,7 +132,7 @@ function SettingsForm({ saved, connection: c, back, done }: FormProps) {
   const [probe, setProbe] = useState<TicketProbe | null>(null);
   const [mapping, setMapping] = useState<TicketMapping | null>(null);
   /** 接続先の欄を開いているか。つながっているあいだは、対応だけを見せる */
-  const [placeOpen, setPlaceOpen] = useState(!c || !saved.tokenSet);
+  const [placeOpen, setPlaceOpen] = useState(!c || !saved.tokenSource);
   /** 入力を変えたら、もう一度確かめる */
   const set = (change: Partial<TicketConnectionInput>) => {
     setV((now) => ({ ...now, ...change }));
@@ -147,7 +157,7 @@ function SettingsForm({ saved, connection: c, back, done }: FormProps) {
   // 設定済みなら、開いたらすぐ対応を変えられるように、保存してある接続先で読み込む
   // biome-ignore lint/correctness/useExhaustiveDependencies: 開いたときに1回だけ
   useEffect(() => {
-    if (c && saved.tokenSet) void connect();
+    if (c && saved.tokenSource) void connect();
   }, []);
 
   const submit = async () => {
@@ -184,15 +194,6 @@ function SettingsForm({ saved, connection: c, back, done }: FormProps) {
         void submit();
       }}
     >
-      {saved.tokenSet ? null : (
-        <p className="dnote">
-          API トークンがありません。
-          <a className="pdurl" href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener noreferrer">
-            Atlassian のページ
-          </a>
-          で「スコープ付き」のトークン（read:jira-work・write:jira-work・read:jira-user）を作り、このアプリのフォルダの .env に JIRA_API_TOKEN= として書いてください。画面には入れません。
-        </p>
-      )}
       <details className="tkplace" open={placeOpen} onToggle={(e) => setPlaceOpen(e.currentTarget.open)}>
         <summary>接続先{probe ? `：${probe.spaceName}（${probe.spaceKey}）／${probe.accountName || probe.accountId}` : c ? `：${v.spaceKey}` : ''}</summary>
         <div className="dform">
@@ -213,7 +214,7 @@ function SettingsForm({ saved, connection: c, back, done }: FormProps) {
             ← 一覧へ
           </button>
         ) : null}
-        <button type="submit" className="dbtn primary" disabled={busy || !saved.tokenSet}>
+        <button type="submit" className="dbtn primary" disabled={busy || !saved.tokenSource}>
           {busy ? '確かめています…' : probe ? '保存する' : '接続を確認'}
         </button>
       </div>

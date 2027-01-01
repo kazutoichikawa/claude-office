@@ -308,6 +308,8 @@ button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:
 .tkpick:has(input:disabled){opacity:.5}
 .tkplace summary{cursor:pointer;font-size:12px;color:var(--sub);overflow-wrap:anywhere}
 .tkplace[open] summary{margin-bottom:10px}
+.tktoken{display:flex;align-items:center;gap:8px;font-size:13px}
+.tktoken>:first-child{flex:1}
 .tkspaces{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tkspaces li{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border:1px solid var(--line);border-radius:10px}
 .tkspname{flex:1;min-width:0;overflow-wrap:anywhere}

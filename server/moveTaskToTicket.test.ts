@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, test } from 'node:test';
@@ -10,6 +10,9 @@ import type { RouterContext } from '@koa/router';
 const dir = mkdtempSync(path.join(tmpdir(), 'claude-office-move-'));
 process.env.DB_FILE = path.join(dir, 'test.db');
 process.env.JIRA_API_TOKEN = 'test-token';
+// 本物の Keychain を読まない（44 は「登録が無い」）
+process.env.CLAUDE_OFFICE_SECURITY = path.join(dir, 'security');
+writeFileSync(process.env.CLAUDE_OFFICE_SECURITY, '#!/bin/sh\nexit 44\n', { mode: 0o755 });
 execFileSync(process.execPath, ['--import', 'tsx', 'server/migrate.ts'], { stdio: 'pipe' });
 const repo = await import('@server/repository');
 const { moveTaskToTicket } = await import('@server/api/tickets/moveTaskToTicket');

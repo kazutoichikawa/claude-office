@@ -47,7 +47,7 @@ Claude くんが画面の下を歩き、クリックするとオフィスが開�
 
 ### 5. Jira（任意）
 
-- Jira のチケットを出すには、`.env`（無ければ `cp .env.example .env`）の `JIRA_API_TOKEN` にトークンを書き、設定ページ（「オフィス」「タスク」のタブの右の「⚙ 設定」）でつなぐ。くわしくは「Jira のチケット」。
+- Jira のチケットを出すには、設定ページ（「オフィス」「タスク」のタブの右の「⚙ 設定」）で API トークンを登録し、スペースをつなぐ。くわしくは「Jira のチケット」。
 
 ### 6. 前の PC のデータを引き継ぐ（任意）
 
@@ -64,7 +64,7 @@ Claude くんが画面の下を歩き、クリックするとオフィスが開�
 sqlite3 ~/Library/Application\ Support/Claude\ Office/claude-office.db ".backup '$HOME/Desktop/claude-office-backup.db'"
 ```
 
-- `.env` も Git に入らないので、新しい PC で作り直す。トークンやパスワードはチャットやメールで送らない。
+- `.env` も Git に入らないので、新しい PC で作り直す。Jira の API トークンは Keychain にあり、フォルダを写しても付いてこないので、新しい PC の設定ページで登録し直す。トークンやパスワードはチャットやメールで送らない。
 - この Mac の Claude Code のセッションは、その Mac の中にしか無い。引き継いでも、新しい PC からは続きを開けない。
 
 ## 開発
@@ -185,8 +185,11 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 ### 設定
 
 1. https://id.atlassian.com/manage-profile/security/api-tokens で「スコープ付き」の API トークンを作る（`read:jira-work`・`write:jira-work`・`read:jira-user`）。期限は最長1年。
-2. `.env` に `JIRA_API_TOKEN=` として書く（毎回読むので、サーバーの再起動は要らない）。DB・画面・ログには出さない。
-3. 設定ページ（タブの右の「⚙ 設定」）の「Jira 連携」で、サイトの URL・スペースのキー・メールアドレスを入れて「接続を確認」→「保存する」。サイトの ID・自分の識別子は Jira から調べる。2つめからは「＋ スペースを追加」。トークンは1つなので、どのスペースも同じ Atlassian アカウントで開けるものにする。同じキーのスペースは、サイトが違っても2つは入れられない（チケットをキーで見分けるため）。
+2. 設定ページ（タブの右の「⚙ 設定」）の「Jira 連携」に貼り、「Keychain に保存」を押す。この Mac のログインのキーチェーンに「Claude Office」の名前で入る（`server/lib/keychain.ts`）。変更と削除も同じところでできる。
+   - 登録したトークンは、DB・API の返事・ログに出さない。画面で分かるのは、登録してあるかどうかだけ。
+   - 前からの `.env` の `JIRA_API_TOKEN` は、Keychain に無いときだけ使う。登録したら、`.env` のその行は消す（自動では消さない）。
+   - 同じユーザーで動くほかのプログラムも、macOS の `security` コマンドを使えば読める。
+3. 同じ「Jira 連携」で、サイトの URL・スペースのキー・メールアドレスを入れて「接続を確認」→「保存する」。サイトの ID・自分の識別子は Jira から調べる。2つめからは「＋ スペースを追加」。トークンは1つなので、どのスペースも同じ Atlassian アカウントで開けるものにする。同じキーのスペースは、サイトが違っても2つは入れられない（チケットをキーで見分けるため）。
 4. 設定したあとは、同じところの一覧の「設定」で、スペースごとに Jira との対応を変えられる（はじめてのときは「接続を確認」のあと。接続先は「接続先」を押すと出る。`validateMapping`。サイトやスペースが違っても、ここで合わせる）。
    - ステータスと持ち場：Jira のステータスごとに、TODO・進行中・レビュー中を選ぶ。はじめは Jira の分類（未着手・進行中）で決まり、変えたものだけを `ticket_connections.status_map` に残す（`stageOf`）。Jira で「完了」に分類されるものは変えられない。
    - 開始日に使う項目：サイトにある日付の項目から選ぶ。はじめは「Start date」か「開始日」。使わなければ、期限だけの1日のバーになる。
@@ -283,6 +286,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET | `/api/ticket-connections/:id/issue-types` | 作れるチケットの種類と、設定の種類 `{ types, firstId }` |
 | GET | `/api/ticket-connections/:id/parents?issueTypeId=&q=` | その種類の親にできるチケット（担当は問わない） |
 | POST | `/api/ticket-connections/test` | 保存せずに確かめる |
+| PUT / DELETE | `/api/ticket-token` | Jira の API トークンを Keychain に登録する `{ token }` / 消す |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |
 | POST | `/api/departments` | 部署の作成 `{ name }`。並び順（空いている最初の場所）・色・台本はサーバーが自動で決める |
@@ -449,7 +453,7 @@ task_files（参照資料。中身は Mac の中のファイル）
 
 ticket_links（Jira のチケットとの紐付け。中身は持たない）
       connection_id（ON DELETE CASCADE） / issue_id（connection_id との組で UNIQUE） / issue_key / kind: 種別（tasks と同じ） / session_id（担当の Claude）  NULL 可 / ON DELETE SET NULL
-ticket_connections（Jira の接続設定。1スペースに1行。API トークンは .env）
+ticket_connections（Jira の接続設定。1スペースに1行。API トークンは Keychain）
       site_url / cloud_id / space_id / space_key（UNIQUE） / account_email / account_id / issue_type_id / start_date_field_id（NULL 可）
 ```
 

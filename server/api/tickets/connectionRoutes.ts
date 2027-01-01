@@ -1,13 +1,25 @@
 import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { readJsonBody, sendError } from '@server/lib/http';
-import { jiraToken, probe } from '@server/lib/jiraClient';
-import { inTurn, refresh, removeSpace, resetTickets } from '@server/lib/ticketSync';
-import { validateConnectionInput, validateMapping } from '@/domain/ticket';
+import { findToken, JiraError, probe } from '@server/lib/jiraClient';
+import * as keychain from '@server/lib/keychain';
+import { inTurn, refresh, removeSpace, resetTickets, syncTickets } from '@server/lib/ticketSync';
+import { errorForLog } from '@/domain/secrets';
+import { validateConnectionInput, validateMapping, validateToken } from '@/domain/ticket';
 
-const current = async () => ({ connections: await repo.listTicketConnections(), tokenSet: (await jiraToken()) !== null });
+/** トークンのある場所。Keychain を読めなくても、設定の画面は開けるように、わけを返す */
+async function tokenState() {
+  try {
+    return { tokenSource: (await findToken()).source, tokenError: null };
+  } catch (e) {
+    if (!(e instanceof JiraError)) throw e;
+    return { tokenSource: null, tokenError: e.message };
+  }
+}
 
-/** GET /api/ticket-connections — { connections（1スペースに1つ）, tokenSet }。トークンそのものは返さない */
+const current = async () => ({ connections: await repo.listTicketConnections(), ...(await tokenState()) });
+
+/** GET /api/ticket-connections — { connections（1スペースに1つ）, tokenSource（keychain / env / null）, tokenError }。トークンそのものは返さない */
 export async function listConnections(ctx: RouterContext): Promise<void> {
   ctx.body = await current();
 }
@@ -44,5 +56,24 @@ export async function saveConnection(ctx: RouterContext): Promise<void> {
 /** DELETE /api/ticket-connections/:id — スペースの連携を外す（紐付けを消す。Jira のチケットは変わらない） */
 export async function deleteConnection(ctx: RouterContext): Promise<void> {
   await inTurn(() => removeSpace(ctx.params.id));
+  ctx.status = 204;
+}
+
+/** トークンが変わったので、待たせずに取得し直す（失敗したわけは「タスク」に出る） */
+const syncSoon = () => void syncTickets().catch((e) => console.error('[tickets] 取得に失敗しました', errorForLog(e)));
+
+/** PUT /api/ticket-token — API トークンを Keychain に登録する（あれば置き換える） { token } → { tokenSource, tokenError } */
+export async function saveToken(ctx: RouterContext): Promise<void> {
+  const check = validateToken(readJsonBody(ctx)?.token);
+  if (!check.ok) return sendError(ctx, 400, check.error);
+  await keychain.saveToken(check.value);
+  syncSoon();
+  ctx.body = await tokenState();
+}
+
+/** DELETE /api/ticket-token — API トークンを Keychain から消す（.env のものは消さない） */
+export async function deleteToken(ctx: RouterContext): Promise<void> {
+  await keychain.removeToken();
+  syncSoon();
   ctx.status = 204;
 }
