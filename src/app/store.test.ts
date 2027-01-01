@@ -89,3 +89,19 @@ test('部署や Claude が消えても、タスクは担当なしで残る', () 
   assert.deepEqual(where(reducer(s, { type: 'department/remove', id: 'd1' })), [null, 'b']);
   assert.deepEqual(where(reducer(s, { type: 'sessions/remove', id: 'a' })), [null, 'b']);
 });
+
+test('tasks/moved は、代わりのチケットが届いたときに、元のタスクと一度に入れ替える', () => {
+  const t = (id: string, ticket?: Task['ticket']): Task => ({
+    id, title: id, kind: 'research', status: 'todo', startDate: null, endDate: null, sessionId: null, refUrl: '', meeting: '', minutes: null, steps: '', files: [], stepsState: 'none', ...(ticket ? { ticket } : {}),
+  });
+  const jira = t('link-1', { key: 'ABC-1' } as Task['ticket']);
+  const ids = (s: AppState) => s.tasks?.map((x) => x.id);
+  const start: AppState = { ...initialState({ departments: [], sessions: [], products: [], shelfItems: [] }), tasks: [t('a'), t('b')] };
+  const moved = reducer(start, { type: 'tasks/moved', from: 'a', to: 'link-1' });
+  assert.deepEqual(ids(moved), ['a', 'b']);
+  const sync = { spaces: [], syncedAt: null, error: null } as unknown as NonNullable<AppState['ticketSync']>;
+  assert.deepEqual(ids(reducer(moved, { type: 'tickets/set', tickets: [jira], sync })), ['b', 'link-1']);
+  // 画面の返事が先でも後でも同じ
+  assert.deepEqual(ids(reducer(moved, { type: 'tasks/upsert', task: jira })), ['b', 'link-1']);
+  assert.deepEqual(ids(reducer({ ...start, tasks: [t('a'), jira] }, { type: 'tasks/moved', from: 'a', to: 'link-1' })), ['link-1']);
+});

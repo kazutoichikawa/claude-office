@@ -23,6 +23,8 @@ export type LiveEvent =
   | { type: 'task-changed'; task: Task }
   /** タスクの Claude が、手順を書き終えた・作業を終えた */
   | { type: 'task-updated'; task: Task }
+  /** タスクを Jira に移した。from は元のタスク、to は代わりになるチケットの ID（チケットは、続けて届く tickets にある） */
+  | { type: 'task-moved'; from: string; to: string }
   /** Jira のチケットを取得した（全部を送る） */
   | ({ type: 'tickets' } & TicketList);
 

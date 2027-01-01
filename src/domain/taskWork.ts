@@ -124,13 +124,13 @@ export function crewOf(tasks: Task[] | null): Map<string, Task> {
   return crew;
 }
 
-/** 工場にいる Claude。session が無いのは、担当のセッションがまだ無い Jira のチケット */
+/** 工場にいる Claude。session が無いのは、担当のセッションがまだ無いタスク */
 export interface CrewTask {
   task: Task;
   session?: Session;
 }
 
-/** 工場に出す Claude：完了していないタスクの担当と、担当がまだいない Jira のチケット（チケットは、セッションの有無に関わらず出す） */
+/** 工場に出す Claude：完了していないタスクの担当と、担当がまだいないタスク（作ったばかりのタスクや、Jira のチケット） */
 export function factoryCrew(tasks: Task[] | null, sessions: Session[]): CrewTask[] {
   const crew = crewOf(tasks);
   const known = new Set(sessions.map((s) => s.id));
@@ -139,7 +139,7 @@ export function factoryCrew(tasks: Task[] | null, sessions: Session[]): CrewTask
       const task = crew.get(session.id);
       return task ? [{ task, session }] : [];
     }),
-    ...(tasks ?? []).filter((t) => t.ticket && t.status !== 'done' && !(t.sessionId && known.has(t.sessionId))).map((task) => ({ task })),
+    ...(tasks ?? []).filter((t) => t.status !== 'done' && !(t.sessionId && known.has(t.sessionId))).map((task) => ({ task })),
   ];
 }
 

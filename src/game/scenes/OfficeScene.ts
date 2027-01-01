@@ -3,7 +3,7 @@ import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
 import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type CrewPlace } from '@/game/world/factoryLayout';
 import { Floor, type FamilyLink } from '@/game/world/Floor';
-import { doorOf, EXIT_ID, LOBBY_ID, movedPoint, officeExit, roomWalk, sameShape, within, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
+import { doorOf, EXIT_ID, exitRoute, LOBBY_ID, movedPoint, officeExit, roomWalk, sameShape, within, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Mark, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute, nearestHall, nearestIn, type Point } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
@@ -111,7 +111,7 @@ export class OfficeScene extends Phaser.Scene {
     this.floor.setWorld(world);
     if (this.dropped && from.halls.length && world.halls.length && sameShape(world, from)) Object.assign(this.dropped, movedPoint(from, world, this.dropped));
     for (const a of [...this.agents.values()]) {
-      if (a.zoneId === LOBBY_ID || a.zoneId === FACTORY_ID) continue;
+      if (a.leaving || a.zoneId === LOBBY_ID || a.zoneId === FACTORY_ID) continue;
       const z = this.zone(a.zoneId);
       if (z) {
         a.setWalkArea(roomWalk(z), { x: z.ox, y: z.oy, width: z.width });
@@ -121,7 +121,9 @@ export class OfficeScene extends Phaser.Scene {
     }
     // 通路の形が変わったら、部屋を横切って歩かないよう、その場で並び直す。大きさだけなら、いまいるところを保つ
     const changed = !sameShape(world, from);
-    if (!changed) for (const a of this.agentsIn(LOBBY_ID)) Object.assign(a, movedPoint(from, world, a));
+    if (!changed) for (const a of this.staying(LOBBY_ID)) Object.assign(a, movedPoint(from, world, a));
+    // 出ていく途中の Claude は、いまいるところから新しい出口へ向かい直す
+    if (world.halls.length) for (const a of this.agents.values()) if (a.leaving) a.leave(exitRoute(world, a));
     if (changed) this.hallOf.clear();
     this.spreadHalls(changed);
     this.placeCrew(true); // 持ち場の広さが変わったら、立ち位置もその場で直す
@@ -231,7 +233,7 @@ export class OfficeScene extends Phaser.Scene {
 
   /** その位置にいる Claude（重なっていれば手前） */
   agentAt(x: number, y: number): Agent | undefined {
-    return [...this.agents.values()].filter((a) => a.covers(x, y)).sort((a, b) => b.y - a.y)[0];
+    return [...this.agents.values()].filter((a) => !a.leaving && a.covers(x, y)).sort((a, b) => b.y - a.y)[0];
   }
 
   /** その位置に Claude を落とす先。オフィスなら部署の ID（部屋の外なら LOBBY_ID、右下の出口なら EXIT_ID）、工場ならタスクのステータス。無ければ null */
@@ -297,6 +299,11 @@ export class OfficeScene extends Phaser.Scene {
     return [...this.agents.values()].filter((a) => a.zoneId === zoneId);
   }
 
+  /** 出ていく途中の人を除いた、その部署（か通路）の Claude */
+  private staying(zoneId: string): Agent[] {
+    return this.agentsIn(zoneId).filter((a) => !a.leaving);
+  }
+
   /** 部署の部屋に Claude を入れて歩かせる。満席なら null。zoneId が LOBBY_ID なら、部屋の外の通路を歩かせる。enter なら、部屋の入口から歩いて入ってくる。ドラッグで落としたなら、落とした場所に現れる */
   addAgent(req: SeatRequest, enter = false): Agent | null {
     const station = this.world.stations?.[0];
@@ -313,7 +320,7 @@ export class OfficeScene extends Phaser.Scene {
     const z = this.zone(req.zoneId);
     if (!z) return null;
     // 席番号は、一覧での並び順と部署の定員のために持つ
-    const taken = new Set(this.agentsIn(req.zoneId).map((a) => a.seat));
+    const taken = new Set(this.staying(req.zoneId).map((a) => a.seat));
     const seat = [...Array(SEATS_PER_DEPARTMENT).keys()].find((s) => !taken.has(s));
     if (seat === undefined) return null;
     const area = roomWalk(z);
@@ -330,7 +337,7 @@ export class OfficeScene extends Phaser.Scene {
     const { halls } = this.world;
     const groups: Agent[][] = halls.map(() => []);
     const fresh: Agent[] = [];
-    for (const a of this.agentsIn(LOBBY_ID)) (groups[this.hallOf.get(a.id) ?? -1] ?? fresh).push(a);
+    for (const a of this.staying(LOBBY_ID)) (groups[this.hallOf.get(a.id) ?? -1] ?? fresh).push(a);
     for (const a of fresh) {
       const row = groups.reduce((best, g, i) => (g.length < groups[best].length ? i : best), 0);
       groups[row].push(a);
@@ -371,9 +378,26 @@ export class OfficeScene extends Phaser.Scene {
     const { stations } = this.world;
     const a = this.agents.get(id);
     if (!a || !stations) return;
-    const { x, y } = exitOf(stations);
     this.ensureBotTextures(a.color, a.outfit, true);
-    a.leave(x, y);
+    a.finish(exitOf(stations));
+  }
+
+  /** 削除された Claude を、オフィスの出口か工場の出荷口まで歩かせて、退場させる */
+  walkOut(id: string): void {
+    const { stations } = this.world;
+    const a = this.agents.get(id);
+    if (!a || a.leaving) return;
+    if (stations) {
+      const { x, y } = exitOf(stations);
+      a.leave([{ x, y: y + 14 }, { x, y }]);
+      return;
+    }
+    a.leave(exitRoute(this.world, a));
+    if (a.zoneId === LOBBY_ID) {
+      this.hallOf.delete(id);
+      this.spreadHalls();
+    }
+    bus.emit('agent:removed', { agentId: id, zoneId: a.zoneId }); // 席は、もう空いた
   }
 
   private place(req: Omit<AgentOptions, 'x' | 'y' | 'landed'>, at: Point | null = null): Agent {
@@ -411,6 +435,12 @@ export class OfficeScene extends Phaser.Scene {
     const outfit: Outfit = mark ? `${clothes}+${mark}` : clothes;
     this.ensureBotTextures(agent.color, outfit);
     agent.setLook(outfit);
+  }
+
+  /** その場で着替える。before は、着替える前のテクスチャ（いまの見た目が、着替えたあと） */
+  changeClothes(agent: Agent, before: string): void {
+    this.ensureBotTextures(agent.color, agent.outfit, true);
+    agent.changeClothes(before);
   }
 
   removeAgent(id: string): void {

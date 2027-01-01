@@ -3,6 +3,7 @@ import { botTexKey, flushed, isMini, type Outfit } from '@/game/world/sprites';
 import type { Point } from '@/domain/hallWalk';
 import type { Due } from '@/domain/taskPlan';
 import { batonAt, commandAt, stamp, type Place } from '@/game/world/factoryLayout';
+import { fillRect } from '@/game/world/paint';
 import { createAgentFx, furnitureRect, type AgentFx, type Box } from '@/game/world/officeLayout';
 
 /**
@@ -60,6 +61,8 @@ const POP_MS = 280;
 const POP_SCALE = 1.35;
 /** 現れるときに散る、煙の点の数 */
 const PUFFS = 8;
+/** 着替え（ミリ秒）：カーテンが下りきる → 服が替わる → 上がり始める → 上がりきる → 見せ終わる */
+const CHANGE = { closed: 260, swap: 750, open: 1_250, done: 1_550, end: 2_500 };
 /** 部屋に入るとき、入口からこれだけ外の通路から歩き始める */
 const OUTSIDE = 18;
 
@@ -120,16 +123,21 @@ export class Agent {
   /** ドロップした場所に現れ始めた時刻（現れ終わっていれば null） */
   private poppedAt: number | null = null;
 
+  /** 着替え始めた時刻と、着替える前のテクスチャ、体を隠すカーテン */
+  private changing: { at: number; before: string; curtain: Phaser.GameObjects.Graphics } | null = null;
+
   /** 部屋の入口を通って、中へ歩いている（着くまで、承認待ちでも立ち止まらない） */
   private entering = false;
 
   /** 工場での仕事（部署や通路にいるなら null） */
   job: Job | null = null;
-  /** 完了して、出荷口へ向かっている */
+  /** 完了したか、削除されて、出口へ向かっている */
   leaving = false;
+  /** 出ていく前に、お金を受け取る（削除されたなら受け取らない） */
+  private paying = false;
   /** お金を受け取り始めた時刻（まだなら null） */
   paidAt: number | null = null;
-  /** 出荷口から出た（シーンが外す） */
+  /** 出口から出た（シーンが外す） */
   gone = false;
 
   /** 会話：立つ場所・向き・いまのようす（近寄っているあいだは null） */
@@ -194,8 +202,13 @@ export class Agent {
 
   /** いまの顔にする：カーソルが乗っているか、お金を受け取ったら笑顔（正面を向いた顔）、期日を過ぎていれば赤くなる（点滅） */
   private dress(now: number): void {
+    const t = this.changing ? now - this.changing.at : null;
+    if (this.changing && t !== null && t < CHANGE.swap) {
+      if (this.body.texture.key !== this.changing.before) this.body.setTexture(this.changing.before);
+      return;
+    }
     const red = !this.leaving && !this.greeting && this.job?.due === 'late' && now % 700 < 450;
-    const key = botTexKey(red ? flushed(this.color) : this.color, this.outfit, this.paidAt !== null || this.greeting);
+    const key = botTexKey(red ? flushed(this.color) : this.color, this.outfit, this.paidAt !== null || this.greeting || t !== null);
     if (this.body.texture.key !== key) this.body.setTexture(key);
   }
 
@@ -212,6 +225,7 @@ export class Agent {
   /** つまみ上げる。(x, y) は持っている頭の位置。離すまで足をバタバタさせる */
   hold(x: number, y: number): void {
     this.endMeeting();
+    this.stopChanging();
     this.held = true;
     this.entering = false;
     this.poppedAt = null;
@@ -287,7 +301,7 @@ export class Agent {
 
   /** 工場の持ち場に着いて、仕事をしている */
   get working(): boolean {
-    return !!this.job && !this.target && !this.held && !this.greeting && this.pose === 'still';
+    return !!this.job && !this.target && !this.changing && !this.held && !this.greeting && this.pose === 'still';
   }
 
   /** 監督室の指揮台に立って、指揮している（❗ が出ていても続ける） */
@@ -313,10 +327,20 @@ export class Agent {
   }
 
   /** 仕事を終えて、(x, y) の出荷口へ行き、手前でお金を受け取ってから、笑顔で出ていく。笑顔のテクスチャはシーンが用意しておく */
-  leave(x: number, y: number): void {
+  finish({ x, y }: Point): void {
+    this.paying = true;
+    this.leave([{ x, y: y + PAY_AT }]);
+  }
+
+  /** 道順（最後が出口）のとおりに歩いて、出ていく */
+  leave(route: Point[]): void {
+    this.endMeeting();
+    this.stopChanging();
     this.leaving = true;
     this.held = false;
-    this.target = { x, y: y + PAY_AT };
+    this.entering = false;
+    this.path = [...route];
+    this.target = this.path.shift() ?? null;
     this.hurrying = true;
   }
 
@@ -339,9 +363,61 @@ export class Agent {
     return to.x === this.x && to.y === this.y ? null : to;
   }
 
+  /** その場で着替える：試着室のカーテンが下り、中でごそごそして、開くと新しい服で跳ねる。before は着替える前のテクスチャ。笑顔のテクスチャはシーンが用意しておく */
+  changeClothes(before: string): void {
+    this.stopChanging();
+    this.changing = { at: performance.now(), before, curtain: this.scene.add.graphics() };
+  }
+
+  private stopChanging(): void {
+    this.changing?.curtain.destroy();
+    this.changing = null;
+  }
+
+  /** 着替えの1コマ。終わったら false */
+  private drawChange(now: number): boolean {
+    if (!this.changing) return false;
+    const { at, curtain } = this.changing;
+    const t = now - at;
+    if (t >= CHANGE.end) {
+      this.stopChanging();
+      return false;
+    }
+    const inside = t >= CHANGE.closed && t < CHANGE.open;
+    // 中では足踏みし、着替え終わったら2回跳ねる
+    const lift = t < CHANGE.done ? 0 : Math.round(Math.abs(Math.sin(((t - CHANGE.done) / (CHANGE.end - CHANGE.done)) * 2 * Math.PI)) * 5);
+    this.draw(now, lift, inside ? Math.floor(now / 110) % 2 : -1);
+
+    const wide = this.mini ? 18 : 24;
+    const tall = Math.ceil(this.height) + 3;
+    const left = Math.round(this.x) - wide / 2;
+    const top = Math.round(this.y) - tall - 1;
+    curtain.clear().setDepth(101 + this.y);
+    const shut = t < CHANGE.closed ? t / CHANGE.closed : t < CHANGE.open ? 1 : Math.max(0, 1 - (t - CHANGE.open) / (CHANGE.done - CHANGE.open));
+    if (shut > 0) {
+      const sway = inside ? Math.floor(now / 110) % 2 : 0;
+      const length = Math.round(tall * shut);
+      for (let x = 0; x < wide; x += 3) {
+        const fold = (x / 3 + sway) % 2;
+        fillRect(curtain, left + x, top, 3, length - fold, fold ? '#3a7bd5' : '#4c9aff');
+      }
+      fillRect(curtain, left - 2, top - 2, wide + 4, 2, '#e8ecf8'); // カーテンレール
+    } else {
+      // 新しい服のきらめき
+      const p = (t - CHANGE.done) / (CHANGE.end - CHANGE.done);
+      for (const [i, [dx, dy]] of [[-13, -16], [12, -20], [-11, -4], [13, -7]].entries()) {
+        const size = Math.floor(now / 120 + i) % 2 ? 2 : 0;
+        const x = this.x + dx * (1 + p * 0.3);
+        fillRect(curtain, x - size, this.y + dy, size * 2 + 1, 1, '#ffffff', 1 - p);
+        fillRect(curtain, x, this.y + dy - size, 1, size * 2 + 1, '#ffffff', 1 - p);
+      }
+    }
+    return true;
+  }
+
   /** 手が空いていて、話しかけられる */
   get canChat(): boolean {
-    return !this.job && !this.held && !this.hurrying && !this.meet && this.idle;
+    return !this.job && !this.held && !this.leaving && !this.hurrying && !this.meet && this.idle;
   }
 
   /** 仕事の動きも、利用者を待つ仕草もしていない */
@@ -412,16 +488,17 @@ export class Agent {
       this.dangle(now);
       return;
     }
+    if (this.drawChange(now)) return;
     // カーソルが乗っているあいだは、その場で止まる。外れたら、続きから動く
     if (this.greeting) {
       this.draw(now, 0, -1);
       return;
     }
     const spot = this.furnitureSpot();
-    if (this.job) {
-      if (this.leaving) {
-        if (this.paidAt !== null && !this.target && now - this.paidAt >= PAY_MS) this.target = { x: this.x, y: this.y - PAY_AT };
-      } else if (!this.target && now >= this.restUntil) this.target = this.nextStep(this.job, now);
+    if (this.leaving) {
+      if (this.paidAt !== null && !this.target && now - this.paidAt >= PAY_MS) this.target = { x: this.x, y: this.y - PAY_AT };
+    } else if (this.job) {
+      if (!this.target && now >= this.restUntil) this.target = this.nextStep(this.job, now);
     } else if (this.entering) {
       // 中に着くまでは、ほかのことをしない
     } else if (this.pose === 'raise' || this.pose === 'ponder') this.stopWalking();
@@ -448,9 +525,9 @@ export class Agent {
         this.y = this.target.y;
         this.target = this.path.shift() ?? null;
         if (!this.target) this.entering = false;
-        this.hurrying = this.entering;
-        if (this.leaving) {
-          this.gone = this.paidAt !== null;
+        this.hurrying = this.entering || (this.leaving && !!this.target);
+        if (this.leaving && !this.target) {
+          this.gone = !this.paying || this.paidAt !== null;
           if (!this.gone) this.paidAt = now;
         }
         if (!this.target) this.restUntil = this.job?.due ? now + (this.panicking(now) ? 0 : REST_MIN / 2) : now + REST_MIN + Math.random() * (REST_MAX - REST_MIN);
@@ -564,6 +641,7 @@ export class Agent {
   }
 
   destroy(): void {
+    this.stopChanging();
     for (const o of [...this.parts(), ...this.marks]) o.destroy();
   }
 }

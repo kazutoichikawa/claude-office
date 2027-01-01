@@ -64,6 +64,8 @@ export interface AppState {
   shelfItems: ShelfItem[];
   /** タスクと、Jira のチケット（ticket が付いたもの）。null はまだ読めていない */
   tasks: Task[] | null;
+  /** Jira に移したタスクの ID → 代わりのチケットの ID。チケットが届いたら、元のタスクは外す */
+  movedTasks: Record<string, string>;
   /** 「タスク」の絞り込みで隠している、Jira のステータスの名前。一覧と工場の両方に効く */
   hiddenStatuses: string[];
   /** チケットの取得の様子。null はまだ読めていない */
@@ -114,6 +116,7 @@ export type Action =
   | ({ type: 'tickets/set' } & TicketList)
   | { type: 'tasks/upsert'; task: Task }
   | { type: 'tasks/remove'; id: string }
+  | { type: 'tasks/moved'; from: string; to: string }
   | { type: 'tasks/hide-statuses'; names: string[] }
   | { type: 'menu/open'; menu: MenuState }
   | { type: 'menu/close' }
@@ -128,6 +131,13 @@ export type Action =
   | { type: 'floor/office-height'; height: number | null }
   | { type: 'agent/select'; agentId: string | null };
 
+/** Jira に移したタスクを、代わりのチケットがそろったところで外す（一度に入れ替えて、工場の Claude が着替えられるように） */
+function withoutMoved(state: AppState): AppState {
+  const ids = new Set(state.tasks?.map((t) => t.id));
+  const gone = (id: string) => id in state.movedTasks && ids.has(state.movedTasks[id]);
+  return state.tasks?.some((t) => gone(t.id)) ? { ...state, tasks: state.tasks.filter((t) => !gone(t.id)) } : state;
+}
+
 export function initialState(data: { departments: Department[]; sessions: Session[]; products: Product[]; shelfItems: ShelfItem[] }): AppState {
   return {
     view: 'sessions',
@@ -136,6 +146,7 @@ export function initialState(data: { departments: Department[]; sessions: Sessio
     products: data.products,
     shelfItems: data.shelfItems,
     tasks: null,
+    movedTasks: {},
     hiddenStatuses: [],
     ticketSync: null,
     menu: null,
@@ -240,11 +251,13 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'tasks/set':
       return { ...state, tasks: action.tasks };
     case 'tickets/set':
-      return { ...state, ticketSync: action.sync, tasks: state.tasks && [...state.tasks.filter((t) => !t.ticket), ...action.tickets] };
+      return withoutMoved({ ...state, ticketSync: action.sync, tasks: state.tasks && [...state.tasks.filter((t) => !t.ticket), ...action.tickets] });
     case 'tasks/hide-statuses':
       return { ...state, hiddenStatuses: action.names };
     case 'tasks/upsert':
-      return { ...state, tasks: upsertById(state.tasks ?? [], action.task) };
+      return withoutMoved({ ...state, tasks: upsertById(state.tasks ?? [], action.task) });
+    case 'tasks/moved':
+      return withoutMoved({ ...state, movedTasks: { ...state.movedTasks, [action.from]: action.to } });
     case 'tasks/remove':
       return { ...state, tasks: state.tasks?.filter((t) => t.id !== action.id) ?? null };
     case 'menu/open':

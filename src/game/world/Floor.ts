@@ -42,7 +42,9 @@ export class Floor {
     this.drawGround();
     this.factory?.draw(agentsOf(FACTORY_ID), now, this.dropZone, family, agent);
     if (this.factory) return;
-    this.drawExit(this.dropZone === EXIT_ID);
+    const exit = officeExit(this.world);
+    const near = (a: Agent) => a.leaving && a.x > exit.x - 16 && a.y > exit.y;
+    this.drawExit(this.dropZone === EXIT_ID || [LOBBY_ID, ...this.rooms.map((r) => r.zoneId)].some((id) => agentsOf(id).some(near)));
     for (const room of this.rooms) room.draw(agentsOf(room.zoneId), now);
     // 使用中の家具の枠と点線は、隣の部屋より上に重ねる
     for (const room of this.rooms) room.drawHighlights(agentsOf(room.zoneId), now);

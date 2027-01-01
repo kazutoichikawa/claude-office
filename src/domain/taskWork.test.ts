@@ -34,14 +34,14 @@ test('crewOf は、いちばん進んでいる未完了のタスクで持ち場�
   assert.equal(crewOf(null).size, 0);
 });
 
-test('factoryCrew は、担当のいるタスクと、担当がまだいないチケットを出す', () => {
+test('factoryCrew は、完了していないタスクを、担当がまだいなくても出す', () => {
   const ticket = { key: 'ABC-1' } as Task['ticket'];
   const tasks = [
     task({ id: 'local' }), task({ id: 'mine', sessionId: 'a' }), task({ id: 'j-new', ticket }), task({ id: 'j-on', ticket, sessionId: 'b' }),
     task({ id: 'j-lost', ticket, sessionId: 'gone' }), task({ id: 'j-done', ticket, status: 'done' }),
   ];
   const crew = factoryCrew(tasks, [session('b', null), session('a', null), session('x', null)]);
-  assert.deepEqual(crew.map((c) => [c.task.id, c.session?.id]), [['j-on', 'b'], ['mine', 'a'], ['j-new', undefined], ['j-lost', undefined]]);
+  assert.deepEqual(crew.map((c) => [c.task.id, c.session?.id]), [['j-on', 'b'], ['mine', 'a'], ['local', undefined], ['j-new', undefined], ['j-lost', undefined]]);
   assert.deepEqual(factoryCrew(null, []), []);
 });
 

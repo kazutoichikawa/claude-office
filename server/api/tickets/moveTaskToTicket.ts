@@ -6,6 +6,7 @@ import { readJsonBody, sendError } from '@server/lib/http';
 import { addAttachment, createIssue, deleteIssue, JiraError } from '@server/lib/jiraClient';
 import { connection, ticketOf } from '@server/lib/ticketAccess';
 import { removeTaskFolder } from '@server/lib/taskFiles';
+import { publish } from '@server/lib/liveEvents';
 import { inTurn, refresh } from '@server/lib/ticketSync';
 import { taskDescription, type TicketConnection } from '@/domain/ticket';
 import type { Task } from '@/domain/types';
@@ -83,6 +84,7 @@ export async function moveTaskToTicket(ctx: RouterContext): Promise<void> {
       throw new JiraError(`Jira に ${issue.key} を作りましたが、このアプリのタスクを置き換えられませんでした。もう一度移すと二重になるので、タスクを手で削除してください`, 500, 0);
     }
     if (link === 'files-changed') return cancel(c, issue, '移しているあいだに参照資料が足されました');
+    publish({ type: 'task-moved', from: task.id, to: link.id }); // チケットの一覧が届く前に、入れ替わりだと分かるようにする
     await removeTaskFolder(task.id).catch((e) => console.error('[tickets] 移したタスクの資料の写しを消せませんでした', errorForLog(e)));
     // 進めていたタスクは、チケットも進行中にする
     if (task.status === 'doing' || task.status === 'review') await tryMove(c, issue.id, 'doing');

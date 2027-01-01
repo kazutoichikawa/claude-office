@@ -66,6 +66,10 @@ export function AppProvider(props: {
     events.addEventListener('latest-runs', (ev) => h.latestRuns(parse<{ runs: LatestRuns }>(ev).runs));
     events.addEventListener('task-changed', (ev) => h.taskChanged(parse<{ task: Task }>(ev).task));
     events.addEventListener('task-updated', (ev) => h.taskUpdated(parse<{ task: Task }>(ev).task));
+    events.addEventListener('task-moved', (ev) => {
+      const { from, to } = parse<{ from: string; to: string }>(ev);
+      h.taskMoved(from, to);
+    });
     events.addEventListener('tickets', (ev) => h.ticketsFetched(parse<TicketList>(ev)));
     return () => events.close();
   }, [fallback]);

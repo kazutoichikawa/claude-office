@@ -598,8 +598,10 @@ export function makeActions(
     moveTaskToTicket: async (taskId, connectionId) => {
       try {
         const { ticket, key, dated } = await source.moveTaskToTicket(taskId, connectionId);
-        dispatch({ type: 'tasks/remove', id: taskId });
-        if (ticket) dispatch({ type: 'tasks/upsert', task: ticket });
+        if (ticket) {
+          dispatch({ type: 'tasks/moved', from: taskId, to: ticket.id });
+          dispatch({ type: 'tasks/upsert', task: ticket });
+        } else dispatch({ type: 'tasks/remove', id: taskId });
         toast(dated ? `Jira に ${key} を作って移しました` : `Jira に ${key} を作って移しました（日付は説明文に入れました）`);
         return { ok: true };
       } catch (e) {
@@ -693,6 +695,10 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
     taskUpdated(task: Task): void {
       dispatch({ type: 'tasks/upsert', task });
       toast(task.status === 'todo' ? `「${task.title}」の手順ができました` : `「${task.title}」の作業が終わりました。確認してください`);
+    },
+    /** タスクを Jira に移した（ほかの画面でも） */
+    taskMoved(from: string, to: string): void {
+      dispatch({ type: 'tasks/moved', from, to });
     },
     /** Jira のチケットを取得した */
     ticketsFetched({ tickets, sync }: TicketList): void {

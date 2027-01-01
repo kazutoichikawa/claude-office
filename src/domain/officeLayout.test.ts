@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Department } from '@/domain/types';
-import { computeWorld, doorOf, hallFloor, movedPoint, officeExit, sameShape } from '@/game/world/officeLayout';
+import { computeWorld, doorOf, exitRoute, hallFloor, movedPoint, officeExit, sameShape } from '@/game/world/officeLayout';
 
 const depts = ['a', 'b', 'c', 'd'].map((id) => ({ id }) as Department);
 const people = [1, 8, 9, 2];
@@ -75,4 +75,25 @@ test('officeExit は、オフィスの右下にあり、部屋にかからない
       assert.ok(exit.x > w.width / 2 && exit.x + exit.width <= w.width && exit.y + exit.height <= w.height);
       for (const z of w.zones) assert.ok(exit.y >= z.oy + z.height);
     }
+});
+
+test('exitRoute は、部屋の入口とすきまを通って、右下の出口で終わる', () => {
+  for (const ratio of [0, 0.8, 1.2]) {
+    const w = computeWorld(depts, 4, people, 14, ratio);
+    const inRoom = (x: number, y: number) => w.zones.find((z) => x > z.ox && x < z.ox + z.width && y > z.oy && y < z.oy + z.height);
+    const starts = [...w.zones.map((z) => ({ x: z.ox + 40, y: z.oy + 60 })), ...w.halls.map((h) => ({ x: h.x + 5, y: h.y + 2 }))];
+    for (const from of starts) {
+      const home = inRoom(from.x, from.y);
+      const route = [from, ...exitRoute(w, from)];
+      const end = route[route.length - 1];
+      assert.ok(end.x > w.width - 8 && end.x <= w.width && end.y > officeExit(w).y && end.y < w.height - 8);
+      for (const [i, b] of route.slice(1).entries())
+        for (let t = 0; t <= 1; t += 0.05) {
+          const a = route[i];
+          const room = inRoom(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+          // ほかの部屋に入るのは、すきまの無い段（1部屋だけの段）を通り抜けるときだけ
+          if (room && room !== home) assert.equal(w.zones.filter((z) => z.oy === room.oy).length, 1);
+        }
+    }
+  }
 });

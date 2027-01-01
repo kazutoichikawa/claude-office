@@ -56,6 +56,9 @@ export const CLAUDE_COLORS = [
 
 export const randomClaudeColor = (): string => CLAUDE_COLORS[Math.floor(Math.random() * CLAUDE_COLORS.length)];
 
+/** ID から決まる、いつも同じ体の色（まだセッションの無いタスクの Claude） */
+export const claudeColorOf = (id: string): string => CLAUDE_COLORS[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 0) % CLAUDE_COLORS.length];
+
 export type ClaudeUrlCheck = { ok: true; url: string } | { ok: false; error: string };
 
 /**

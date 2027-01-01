@@ -188,6 +188,37 @@ export function movedPoint(from: WorldLayout, to: WorldLayout, { x, y }: Point):
   return { x: gap < 0 ? x : b.gaps[gap].x, y: b.y - ((a.y - y) / depth(from)) * depth(to) };
 }
 
+/**
+ * いまいるところ（部屋の中・通路・すきま）から、右下の出口までの道順。部屋からは入口を通って通路に出て、すきまを通って下の段へ降りる。
+ * 段いっぱいに広がった部屋の前ではすきまが無いので、その部屋の中を通り抜ける
+ */
+export function exitRoute(w: WorldLayout, from: Point): Point[] {
+  const route: Point[] = [];
+  const room = w.zones.find((z) => within({ x: z.ox, y: z.oy, width: z.width, height: z.height }, from.x, from.y));
+  const found = w.halls.findIndex((h) => from.y <= h.y + h.height);
+  let row = found < 0 ? w.halls.length - 1 : found;
+  let x = from.x;
+  if (room) {
+    const walk = roomWalk(room);
+    x = doorOf(room).x;
+    route.push({ x, y: Math.max(from.y, walk.y + walk.height) });
+  }
+  if (from.y < w.halls[row].y) route.push({ x, y: w.halls[row].y });
+  for (; row < w.halls.length - 1; row++) {
+    const hall = w.halls[row];
+    const next = w.halls[row + 1];
+    const below = next.gaps.filter((g) => g.to <= next.y).map((g) => g.x);
+    const doors = w.zones.filter((z) => z.oy > hall.y && z.oy < next.y).map((z) => doorOf(z).x);
+    const ways = below.length ? below : doors;
+    x = ways.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a), ways[0] ?? x);
+    route.push({ x, y: hall.y + hall.height }, { x, y: next.y });
+  }
+  const exit = officeExit(w);
+  const y = exit.y + exit.height - 6;
+  route.push({ x: exit.x + 8, y }, { x: w.width - M / 2, y });
+  return route;
+}
+
 /** Claude 1体ぶんの演出状態（本が飛び出る・ボードに印が付く など） */
 export interface AgentFx {
   act: ActKind | 'idle';

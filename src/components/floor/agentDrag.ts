@@ -46,7 +46,7 @@ export function attachAgentDrag(wrap: HTMLElement, scene: OfficeScene, assign: (
     /** 毎フレーム：カーソルについていき、落とす先を光らせる */
     const follow = () => {
       if (!dragging) return;
-      if (scene.agents.get(agentId) !== agent) return finish(); // 削除などでいなくなった
+      if (scene.agents.get(agentId) !== agent || agent.leaving) return finish(); // 削除などでいなくなった
       let p = locate();
       if (p.inside && (p.fromTop < EDGE || p.fromBottom < EDGE)) {
         scene.scrollBy(0, p.fromTop < EDGE ? -EDGE_SPEED : EDGE_SPEED);
