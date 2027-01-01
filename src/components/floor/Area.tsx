@@ -16,11 +16,13 @@ import { attachScrollControls } from '@/components/floor/scrollControls';
  * フロアの準備ができたら scene を AppContext に登録し、ストアの変化をフロアへ送る（useOfficeScene）。
  */
 export function Area({ scenarios }: { scenarios: Scenario[] }) {
-  const { scene, setScene, dispatch, actions } = useApp();
+  const { state, scene, setScene, dispatch, actions } = useApp();
   const world = useFloorWorld();
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<EmoteTarget>(null);
+  const menuOpen = useRef(false);
+  menuOpen.current = state.menu !== null;
   /** フロアは最初の部署で作る（そのあとの変化は useOfficeScene が setWorld で送る） */
   const initialWorld = useRef(world).current;
 
@@ -67,21 +69,6 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     });
   }, [scene, actions, dispatch]);
 
-  // 何もないところのダブルクリックで、そこに作るセッションの種類を選ぶメニューを出す。部屋の中ならその部署、外なら部署に属さない。工場では出さない
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!scene || !stage) return;
-    const onDoubleClick = (e: MouseEvent) => {
-      const r = stage.getBoundingClientRect();
-      const at = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-      const target = scene.dropAt(at.x, at.y);
-      if (e.button !== 0 || scene.world.stations || !target || target === EXIT_ID || scene.agentAt(at.x, at.y)) return;
-      dispatch({ type: 'menu/open', menu: { kind: 'newSession', zoneId: target === LOBBY_ID ? null : target, at, x: e.clientX, y: e.clientY } });
-    };
-    stage.addEventListener('dblclick', onDoubleClick);
-    return () => stage.removeEventListener('dblclick', onDoubleClick);
-  }, [scene, dispatch]);
-
   // オフィスの Claude（と、その吹き出し）の右クリックで、一覧と同じメニューを出す。工場では出さない
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -100,28 +87,37 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     return () => wrap.removeEventListener('contextmenu', onContextMenu);
   }, [scene, dispatch]);
 
-  // 工場の持ち場の空いているところのクリックで、そのステータスのタスクを作る画面を開く。Claude を押した・ドラッグしたときは開かない
+  // 何もないところのクリック。オフィスでは、そこに作るセッションの種類を選ぶメニューを出す（部屋の中ならその部署、外なら部署に属さない）。
+  // 工場では、その持ち場のステータスのタスクを作る画面を開く。Claude を押した・ドラッグしたときと、開いているメニューを閉じるために押したときは、何もしない
   useEffect(() => {
     const stage = stageRef.current;
     if (!scene || !stage) return;
-    const statusOf = (e: MouseEvent) => {
+    const spotOf = (e: MouseEvent) => {
       const r = stage.getBoundingClientRect();
-      const { x, y } = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-      return scene.world.stations && !scene.agentAt(x, y) ? stationAt(scene.world.stations, x, y) : null;
+      const at = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      const { stations } = scene.world;
+      if (scene.agentAt(at.x, at.y)) return { at, target: null };
+      const target = stations ? stationAt(stations, at.x, at.y) : scene.dropAt(at.x, at.y);
+      return { at, target: target === EXIT_ID ? null : target };
     };
-    let pressed: TaskStatus | null = null;
+    let pressed: string | null = null;
     const onDown = (e: PointerEvent) => {
-      pressed = e.button === 0 ? statusOf(e) : null;
+      const empty = e.button === 0 && !menuOpen.current && e.target instanceof Node && stage.contains(e.target);
+      pressed = empty ? spotOf(e).target : null;
     };
     const onClick = (e: MouseEvent) => {
-      const status = statusOf(e);
-      if (status && status === pressed) dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm', status } });
+      const { at, target } = spotOf(e);
+      const same = target !== null && target === pressed;
       pressed = null;
+      if (!same) return;
+      if (scene.world.stations) dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm', status: target as TaskStatus } });
+      else dispatch({ type: 'menu/open', menu: { kind: 'newSession', zoneId: target === LOBBY_ID ? null : target, at, x: e.clientX, y: e.clientY } });
     };
-    stage.addEventListener('pointerdown', onDown, { capture: true });
+    // メニューは window の pointerdown で閉じる（FloatingMenu）。閉じる前に開いていたかを見るため、それより先に window で受ける
+    window.addEventListener('pointerdown', onDown, { capture: true });
     stage.addEventListener('click', onClick);
     return () => {
-      stage.removeEventListener('pointerdown', onDown, { capture: true });
+      window.removeEventListener('pointerdown', onDown, { capture: true });
       stage.removeEventListener('click', onClick);
     };
   }, [scene, dispatch]);
