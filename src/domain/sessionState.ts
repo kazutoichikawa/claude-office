@@ -1,4 +1,4 @@
-import type { AgentState, NewSessionKind, SessionStatus } from '@/domain/types';
+import type { AgentState, NewSessionKind, SessionStatus, StartKind } from '@/domain/types';
 import { CLAUDE_NAME_MAX, toClaudeDesktopUrl } from '@/domain/rules';
 
 /** Claude Code のフックから届く JSON（使う項目だけ） */
@@ -131,10 +131,26 @@ export function findLinkToken(prompt: unknown): string | null {
  */
 export const linkLine = (kind: NewSessionKind, token: string | undefined): string => (kind === 'code' && token ? linkMarker(token) : '');
 
-/** 作成したセッションを Claude Desktop で始めるリンク（最初のメッセージを入力欄に入れて開く。送信は利用者） */
-export function newSessionOpenUrl(kind: NewSessionKind, o: { department: string; name: string; token?: string }): string {
-  const intro = `${o.department}の「${o.name}」として作業を始めます。`;
+/** 作成したセッションを Claude Desktop で始めるリンク（最初のメッセージを入力欄に入れて開く。送信は利用者）。department が無ければ、部署に属さない Claude */
+export function newSessionOpenUrl(kind: StartKind, o: { department?: string; name: string; token?: string }): string {
+  const who = `${o.department ? `${o.department}の` : ''}「${o.name}」`;
+  // スケジュールを作る画面を直接開くリンクは無いので、Cowork に頼む
+  if (kind === 'scheduler') return newSessionUrl('cowork', `${who}のスケジュールのタスクを作ります。いつ、何をするかを私に聞いてから、作成してください。`);
+  const intro = `${who}として作業を始めます。`;
   return newSessionUrl(kind, [intro, linkLine(kind, o.token)].filter(Boolean).join('\n\n'));
+}
+
+/**
+ * 送信された最初のメッセージの「〇〇として作業を始めます」から、〇〇（Claude の名前）を読む。送る前に書き換えた名前を、セッション名にするため。
+ * 「」は無くてもよく、前の部署名は除く。読めなければ null
+ */
+export function nameFromPrompt(prompt: unknown, department?: string): string | null {
+  const who = typeof prompt === 'string' ? /^\s*([^\n]+?)として作業を始めます/.exec(prompt)?.[1].trim() : undefined;
+  if (!who) return null;
+  const lead = department && [`${department}の`, `「${department}」の`].find((d) => who.startsWith(d));
+  const rest = lead ? who.slice(lead.length).trim() : who;
+  const name = (/^(?:.*?の)?「(.+)」$/.exec(rest)?.[1] ?? rest).trim();
+  return name ? autoSessionTitle(name, null) : null;
 }
 
 /** 新しいセッションを、入力欄に q を入れて Claude Desktop で開くリンク */

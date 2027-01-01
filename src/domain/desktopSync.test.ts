@@ -60,3 +60,13 @@ test('openedItem は、開いたあとに始まった会話を、直前に開い
   assert.equal(pick('aaaaaaaa', [items[1], chat('id-4', 30_000)]), 'ambiguous');
   assert.equal(pick('aaaaaaaa', [items[1], chat('id-4', 30_000)], ['https://claude.ai/chat/id-4']), 'id-1');
 });
+
+test('openedItem は、スケジュールを待つ Claude に、できたスケジュールだけを渡す（頼んだ Cowork の会話は渡さない）', () => {
+  const opened = [{ token: 'cccccccc', kind: 'cowork' as const, at: 10_000 }, { token: 'ssssssss', kind: 'scheduler' as const, at: 50_000 }];
+  const talk: DesktopItem = { id: 'cse_01T', title: '', url: 'https://claude.ai/cowork/cse_01T', kind: 'cowork', activeAt: 60_000, createdAt: 60_000 };
+  const made = (id: string, createdAt: number): DesktopItem => ({ id, title: '', url: `https://claude.ai/scheduled-task/${id}`, kind: null, activeAt: null, createdAt });
+  const pick = (token: string, items: DesktopItem[]) => openedItem(items, { token, opened, taken: [] });
+  assert.equal(pick('ssssssss', [talk, made('trig_01Old', 1_000)]), null);
+  assert.equal(pick('cccccccc', [talk]), null);
+  assert.deepEqual(pick('ssssssss', [talk, made('trig_01Old', 1_000), made('trig_01New', 90_000)]), made('trig_01New', 90_000));
+});

@@ -2,6 +2,7 @@ import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { readJsonBody, sendJson } from '@server/lib/http';
 import { logHook } from '@server/lib/hookLog';
+import { renameByPrompt } from '@server/lib/renameByPrompt';
 import { publish } from '@server/lib/liveEvents';
 import { advanceTasks } from '@server/lib/taskProgress';
 import { claudeCodeOpenUrl, findLinkToken, isClaudeCodeSessionId, isDesktopSessionId, stateFromHook, type HookInput } from '@/domain/sessionState';
@@ -54,7 +55,8 @@ export async function receiveClaudeCodeHook(ctx: RouterContext): Promise<void> {
       });
       logHook(h, status, pending.id, host);
       if (typeof h.cwd === 'string') await repo.setSessionCwd(pending.id, h.cwd);
-      if (linked) publish({ type: 'session-linked', session: linked });
+      // 送る前に名前を書き換えていたら、それに合わせる
+      if (linked) publish({ type: 'session-linked', session: (await renameByPrompt(linked, h.prompt)) ?? linked });
       return sendJson(ctx, 202, { matched: pending.id, status, linked: true });
     }
   }

@@ -2,7 +2,7 @@ import { floorColumns, splitHeights } from '@/domain/floorPlan';
 import type { TicketList, TicketSync } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
-import type { Department, LedgerKind, LedgerRow, NewSessionKind, Product, Session, ShelfItem, Task } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, Product, Session, ShelfItem, StartKind, Task } from '@/domain/types';
 
 /** 開いているモーダルの画面 */
 export type DialogState =
@@ -16,7 +16,7 @@ export type DialogState =
   | { kind: 'deleteSession'; agentId: string }
   | { kind: 'addSession'; zoneId: string }
   | { kind: 'codeWaiting'; agentId: string; openUrl: string }
-  | { kind: 'newChatUrl'; agentId: string; sessionKind: NewSessionKind; openUrl: string }
+  | { kind: 'newChatUrl'; agentId: string; sessionKind: StartKind; openUrl: string }
   /** すでにあるセッションの URL を貼って、未紐づけの Claude に登録する（プロジェクトは開かない） */
   | { kind: 'linkUrl'; agentId: string }
   // プロダクト
@@ -38,8 +38,12 @@ export type DialogState =
   /** タスクを Jira に移す */
   | { kind: 'taskToTicket'; taskId: string };
 
-/** 浮かぶメニュー（Claude か部署）と、出す位置（画面の左上から） */
-export type MenuState = { x: number; y: number } & ({ kind: 'agent'; agentId: string } | { kind: 'department'; zoneId: string });
+/** 浮かぶメニュー（Claude・部署・セッションを作る種類）と、出す位置（画面の左上から） */
+export type MenuState = { x: number; y: number } & ({ kind: 'agent'; agentId: string } | { kind: 'department'; zoneId: string } | { kind: 'newSession'; /** null は部署に属さない */ zoneId: string | null; /** Claude を出す、フロアの中の位置 */ at: { x: number; y: number } });
+
+/** セッションを作って Claude Desktop を開いたあと、送信を待つ画面 */
+export const waitingDialog = (kind: StartKind, agentId: string, openUrl: string): DialogState =>
+  kind === 'code' ? { kind: 'codeWaiting', agentId, openUrl } : { kind: 'newChatUrl', agentId, sessionKind: kind, openUrl };
 
 /** ダイアログを閉じたあとにフォーカスを戻す先（ID で持つ） */
 export interface ReturnTarget {

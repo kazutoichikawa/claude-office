@@ -10,6 +10,7 @@ import {
   findLinkToken,
   isDesktopSessionId,
   linkMarker,
+  nameFromPrompt,
   newSessionOpenUrl,
   sessionKindOf,
   sessionOpenUrl,
@@ -53,9 +54,26 @@ test('newSessionOpenUrl builds the Desktop deep link for each kind', () => {
   assert.equal(chat.searchParams.get('surface'), 'chat');
   assert.equal(chat.searchParams.get('q'), '企画部の「A」として作業を始めます。');
 
+  const lobby = new URL(newSessionOpenUrl('chat', { name: 'A' }));
+  assert.equal(lobby.searchParams.get('q'), '「A」として作業を始めます。');
+
+  const scheduler = new URL(newSessionOpenUrl('scheduler', { department: '企画部', name: 'A', token: 'abcd1234' }));
+  assert.equal(`${scheduler.protocol}//${scheduler.host}${scheduler.pathname}`, 'claude://cowork/new');
+  assert.match(scheduler.searchParams.get('q') ?? '', /^企画部の「A」のスケジュールのタスクを作ります。/);
+
   const cowork = new URL(newSessionOpenUrl('cowork', { department: '企画部', name: 'A', token: 'abcd1234' }));
   assert.equal(`${cowork.protocol}//${cowork.host}${cowork.pathname}`, 'claude://cowork/new');
   assert.equal(cowork.searchParams.get('q'), '企画部の「A」として作業を始めます。');
+});
+
+test('nameFromPrompt は、「〇〇として作業を始めます」の〇〇を読む', () => {
+  const sent = (o: { department?: string; name: string }) => new URL(newSessionOpenUrl('code', { ...o, token: 'abcd1234' })).searchParams.get('q');
+  assert.equal(nameFromPrompt(sent({ department: '開発', name: 'ログイン修正' }), '開発'), 'ログイン修正');
+  assert.equal(nameFromPrompt(sent({ name: 'Claude 2' })), 'Claude 2');
+  // 送る前に書き換えた・「」を外した
+  for (const p of ['開発の「調査の係」', '開発の調査の係', '「開発」の調査の係', '別の部署の「調査の係」']) assert.equal(nameFromPrompt(`${p}として作業を始めます。\n\n続き`, '開発'), '調査の係', p);
+  assert.equal(nameFromPrompt(`「${'あ'.repeat(30)}」として作業を始めます。`), `${'あ'.repeat(19)}…`);
+  for (const p of ['こんにちは', '開発の「」として作業を始める', 'タスク「A」の作業を始めます。', '開発のとして作業を始めます。', undefined]) assert.equal(nameFromPrompt(p, '開発'), null);
 });
 
 test('sessionKindOf: URL first, then Claude Code link, then the chosen kind', () => {

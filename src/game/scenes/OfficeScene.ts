@@ -229,6 +229,11 @@ export class OfficeScene extends Phaser.Scene {
     return this.world.zones.find((z) => x >= z.ox && x < z.ox + z.width && y >= z.oy && y < z.oy + z.height)?.dept.id;
   }
 
+  /** その位置に Claude がいるか */
+  occupied(x: number, y: number): boolean {
+    return [...this.agents.values()].some((a) => a.covers(x, y));
+  }
+
   /** その位置に Claude を落とす先。オフィスなら部署の ID（部屋の外なら LOBBY_ID）、工場ならタスクのステータス。無ければ null */
   dropAt(x: number, y: number): string | null {
     const { stations } = this.world;
@@ -248,15 +253,24 @@ export class OfficeScene extends Phaser.Scene {
     this.floor.dropZone = zoneId;
   }
 
-  /** ドラッグで落とした場所（保存を待つあいだ）。移った先で、そこに現れる。inRoom は、落とした部屋の歩ける範囲の中での位置（0〜1）。人数で部屋の大きさが変わっても、同じあたりに出す */
-  dropped: { agentId: string; x: number; y: number; inRoom: Point | null } | null = null;
+  /** ドラッグで落とした場所か、Claude を作る場所（保存を待つあいだ。作るあいだは agentId が null で、target に来た新しい Claude のものになる）。移った先で、そこに現れる。inRoom は、落とした部屋の歩ける範囲の中での位置（0〜1）。人数で部屋の大きさが変わっても、同じあたりに出す */
+  dropped: { agentId: string | null; target: string; x: number; y: number; inRoom: Point | null } | null = null;
 
   /** 別の部署か通路（target）に落とした。移り終えるまで、場所を覚えておく */
   drop(a: Agent, target: string): void {
+    this.keepSpot(a.id, target, a);
+  }
+
+  /** 部署か通路（target）の (x, y) に、これから Claude を作る。できたら、そこに現れる */
+  spawnAt(target: string, x: number, y: number): void {
+    this.keepSpot(null, target, { x, y });
+  }
+
+  private keepSpot(agentId: string | null, target: string, p: Point): void {
     const z = this.zone(target);
     const area = z && roomWalk(z);
-    const at = area && nearestIn(area, a);
-    this.dropped = { agentId: a.id, x: a.x, y: a.y, inRoom: at ? { x: (at.x - area.x) / area.width, y: (at.y - area.y) / area.height } : null };
+    const at = area && nearestIn(area, p);
+    this.dropped = { agentId, target, x: p.x, y: p.y, inRoom: at ? { x: (at.x - area.x) / area.width, y: (at.y - area.y) / area.height } : null };
   }
 
   /** いまいる部屋か通路の中に落とした。その場所に現れる（工場では、持ち場の決まった位置に戻る） */
@@ -286,6 +300,7 @@ export class OfficeScene extends Phaser.Scene {
   addAgent(req: SeatRequest, enter = false): Agent | null {
     const station = this.world.stations?.[0];
     if (req.zoneId === FACTORY_ID) return station ? this.place({ ...req, seat: this.agentsIn(FACTORY_ID).length, walkArea: station }) : null; // 持ち場は setCrew で決める
+    if (enter && this.dropped?.agentId === null && this.dropped.target === req.zoneId) this.dropped.agentId = req.id;
     if (req.zoneId === LOBBY_ID) {
       const at = this.dropped?.agentId === req.id ? nearestHall(this.world.halls, this.dropped) : null;
       const agent = this.place({ ...req, seat: this.agentsIn(LOBBY_ID).length, walkArea: this.world.halls[0] }, at);

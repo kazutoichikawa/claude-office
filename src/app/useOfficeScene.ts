@@ -169,7 +169,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
 
     // 落とした Claude が移り終えた
     const drop = scene.dropped;
-    if (drop && here.get(drop.agentId)?.zoneId !== p.here.get(drop.agentId)?.zoneId) scene.dropped = null;
+    if (drop?.agentId && here.get(drop.agentId)?.zoneId !== p.here.get(drop.agentId)?.zoneId) scene.dropped = null;
 
     prev.current = { departments, here };
   }, [scene, director, departments, sessions, tasks, shown, family, world, today, dispatch]);

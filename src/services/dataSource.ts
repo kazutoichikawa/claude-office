@@ -1,4 +1,4 @@
-import type { NewSessionKind } from '@/domain/types';
+import type { StartKind } from '@/domain/types';
 import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
 import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe, TicketSubtask } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, ShelfItem, ShelfItemInput, Task, TaskFile, TaskInput } from '@/domain/types';
@@ -26,7 +26,8 @@ export interface CompanyDataSource {
   /** 部署名を変更して、変更後の部署を返す */
   renameDepartment(id: string, name: string): Promise<Department>;
   /** 部署にセッション（Claude）を1つ追加して返す。title は Claude の名前、色はサーバーがランダムに決める */
-  createSession(departmentId: string, title: string, kind?: NewSessionKind): Promise<CreatedSession>;
+  /** departmentId が null なら、部署に属さない（未配属） */
+  createSession(departmentId: string | null, title: string, kind?: StartKind): Promise<CreatedSession>;
   /** Claude の名前を変える */
   renameSession(sessionId: string, title: string): Promise<Session>;
   /** 部署に Claude プロジェクトを紐づける（https://claude.ai/… の URL）。紐づけ後の部署を返す */
@@ -131,8 +132,8 @@ export class MockDataSource implements CompanyDataSource {
   }
 
   /** モックは保存しない（再読み込みで消える） */
-  async createSession(departmentId: string, title: string, kind?: NewSessionKind): Promise<CreatedSession> {
-    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle', ...(kind ? { kind } : {}) };
+  async createSession(departmentId: string | null, title: string, kind?: StartKind): Promise<CreatedSession> {
+    return { id: `mock-${crypto.randomUUID()}`, title, color: randomClaudeColor(), departmentId, status: 'idle', ...(kind && kind !== 'scheduler' ? { kind } : {}) };
   }
 
   /** モックは保存しない（再読み込みで元に戻る） */
@@ -242,7 +243,7 @@ export class HttpDataSource implements CompanyDataSource {
     });
   }
 
-  createSession(departmentId: string, title: string, kind?: NewSessionKind) {
+  createSession(departmentId: string | null, title: string, kind?: StartKind) {
     return this.request<CreatedSession>('/sessions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

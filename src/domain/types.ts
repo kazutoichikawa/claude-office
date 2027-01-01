@@ -42,6 +42,8 @@ export type AgentState = SessionStatus | 'unlinked' | 'offline';
 
 /** 作成時に選ぶセッションの種類（Claude Desktop で始めるもの） */
 export type NewSessionKind = 'code' | 'chat' | 'cowork';
+/** 画面で作るときに選ぶ種類。スケジュールは Cowork に頼んで作るので、できて紐づくまでは種類なしで保存する */
+export type StartKind = NewSessionKind | 'scheduler';
 
 /** Claude のセッション。部署の子（多対1）。1セッション = 部署の席に座る Claude 1体 */
 export interface Session {

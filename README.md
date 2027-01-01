@@ -286,7 +286,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
-| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。kind は `code` / `chat` / `cowork`。種類があれば、紐づけの目印 `linkToken` と、Claude Desktop で始めるリンク `openUrl` を返す。部署が満席=10件なら 409 |
+| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。departmentId が `null` なら未配属。kind は `code` / `chat` / `cowork` / `scheduler`（紐づくまで種類なしで保存する）。種類があれば、紐づけの目印 `linkToken` と、Claude Desktop で始めるリンク `openUrl` を返す。部署が満席=10件なら 409 |
 | PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
@@ -459,6 +459,7 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
 - 一覧の部署名を押すと、紐づいた Claude（chat/cowork）のプロジェクトを Claude Desktop で開く（`https://claude.ai/<パス>` を `claude://claude.ai/<パス>` にして開く）。
   - 未紐づけなら、部署のメニューに「プロジェクトを紐づける」が出る。押すと Claude Desktop のプロジェクト一覧（`claude://claude.ai/projects`）を開き、アプリに URL の入力欄を出す。プロジェクトの URL を貼ると `departments.claude_project_url` に保存し、そのプロジェクトを開く。
   - プロジェクトの自動作成はしない（claude.ai のプロジェクト作成には公開 API がなく、ログイン情報が必要なため）。
+- 始めるときのメッセージ「（部署名）の「〇〇」として作業を始めます。」の〇〇が、セッションの名前になる（`nameFromPrompt`）。送信する前に書き換えると、紐づいたときに名前も変わる（20文字を超えたら「…」で略す）。チャットと Cowork は Claude Desktop の記録から読むので、少し遅れるか、読めなければ元の名前のまま。スケジュールは変わらない。
 - 追加した Claude の体の色はランダム。Claude のメニュー → 「名前を変更」で名前を変えられる。
 - Claude のメニュー → 「セッションを削除」で、確認のうえセッションを削除する（Claude も消える）。
   - Claude Desktop 側（chat / Cowork）のセッションは自動では削除できない（削除用のリンクがなく、claude.ai の削除にはログイン情報が必要なため）。紐づいていれば削除後に Claude Desktop でそのセッションを開くので、そこで手動で削除する。
@@ -469,6 +470,7 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
 - セッションの一覧の行を右クリックすると、その場所に Claude のメニューが浮かぶ（部屋の Claude は、押しても何も開かない）。紐づいたセッションは、行を押せば Claude Desktop で開く。
 - 未紐づけの Claude のメニュー → 「セッションを紐づける」（行か ❗ を押しても同じ）で、すでにあるセッションの URL（`https://claude.ai/…`）を貼って紐づける。部署のプロジェクトは要らず、未配属の Claude でも使える。この Mac の Code のセッションには claude.ai の URL が無いので、最初のメッセージの目印で紐づける。
 - 部署のメニューの「セッションを追加」で、部署の部屋に Claude が増える（1部署10席まで。満席なら押せなくなる）。
+- 部屋の何もないところをダブルクリックすると、種類（チャット・Cowork・スケジュール・Code）を選ぶメニューが浮かび、選ぶとその部署にセッションが1つ作られて、押した場所に現れる。部屋の外の通路なら、部署に属さない（未配属の）ものになる。名前は「Claude」「Claude 2」…で、Claude Desktop が開くので、入力欄のメッセージを送信すると始まる。スケジュールは、作る画面を直接開くリンクが無いので Cowork に頼む形で開き、できたスケジュールが紐づく（頼んだ Cowork の会話は、同期で未配属に入る）。「タスク」のタブの工場では作らない。
 - 一覧の枠のいちばん下の「＋ 部署を追加」（「オフィス」のタブのときだけ出る）で部署（部屋）を増やせる。部屋は並び順に左上から右へ並ぶ。部屋の幅は人数で決まり（5人ごとに1カラム）、段の余りは混んでいる部屋を広げて埋める。カラムの数は、フロアの枠の幅に入る範囲で、余りが少なくなるように決まる（`src/domain/floorPlan.ts`）。連携セッションの一覧の枠も、同じ決め方で並べる。
 - Claude をドラッグして別の部署の部屋で離すと、その部署へ移る。部屋の外の通路で離すと、部署から外れて未配属になる（タスクを受け持っていれば「タスク」のタブの工場だけに出る。セッションは消えない）。まだセッションが始まっていない Claude は、タスクを受け持っていなければ外せない。
 - Claude にカーソルを乗せると、歩くのや仕事をやめ、こちらを向いて笑顔になる（「タスク」のタブの工場でも同じ）。カーソルを外すと、続きから動く。

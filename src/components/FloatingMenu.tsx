@@ -1,15 +1,18 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useApp, useWorld } from '@/app/AppContext';
 import { agentIdOf } from '@/app/ids';
-import type { DialogState, MenuState } from '@/app/store';
+import { waitingDialog, type DialogState, type MenuState } from '@/app/store';
 import { useSeatOrder } from '@/app/useOfficeScene';
+import { KindIcon, kindLabel } from '@/components/KindIcon';
+import type { StartKind } from '@/domain/types';
+import { LOBBY_ID } from '@/game/world/officeLayout';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import { agentStateOf } from '@/domain/sessionState';
 
 const GAP = 8;
 
 interface Item {
-  icon: string;
+  icon: ReactNode;
   label: string;
   danger?: boolean;
   disabled?: boolean;
@@ -24,7 +27,7 @@ interface Group {
 }
 
 /**
- * 押した場所に浮かぶメニュー（モーダルにしない）。一覧の Claude・部署の右クリックと、フロアの看板で開く。
+ * 押した場所に浮かぶメニュー（モーダルにしない）。一覧の Claude・部署の右クリックと、フロアの看板、フロアの何もないところのダブルクリックで開く。
  * 上下キーで選び、Esc・Tab・メニューの外を押す・ウインドウを離れると閉じる。
  */
 export function FloatingMenu() {
@@ -77,6 +80,7 @@ function Menu({ menu }: { menu: MenuState }) {
     if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
       close();
+      if (menu.kind === 'newSession') return;
       const id = menu.kind === 'agent' ? `.slitem[data-agent-id="${CSS.escape(menu.agentId)}"]` : `.zlabel[data-zone-id="${CSS.escape(menu.zoneId)}"]`;
       document.querySelector<HTMLElement>(id)?.focus();
       return;
@@ -93,7 +97,7 @@ function Menu({ menu }: { menu: MenuState }) {
       close();
       return item.run?.();
     }
-    dispatch({ type: 'dialog/open', dialog: item.dialog, returnTo: menu.kind === 'agent' ? { agentId: menu.agentId } : { zoneId: menu.zoneId } });
+    dispatch({ type: 'dialog/open', dialog: item.dialog, returnTo: menu.kind === 'agent' ? { agentId: menu.agentId } : { zoneId: menu.zoneId ?? undefined } });
   };
 
   return (
@@ -116,9 +120,11 @@ function Menu({ menu }: { menu: MenuState }) {
   );
 }
 
+const START_KINDS: StartKind[] = ['chat', 'cowork', 'scheduler', 'code'];
+
 /** メニューの中身。対象がいなければ null。紐づけは、まだ紐づいていないときだけ出す（紐づいたものは、一覧を押せば開く） */
 function useMenuContent(menu: MenuState): { title: string; groups: Group[] } | null {
-  const { state, actions } = useApp();
+  const { state, actions, scene, dispatch } = useApp();
   const { zones } = useWorld();
   const { byZone } = useSeatOrder();
 
@@ -132,6 +138,25 @@ function useMenuContent(menu: MenuState): { title: string; groups: Group[] } | n
     ];
     if (agentStateOf(session) === 'unlinked') items.unshift({ icon: '🔗', label: 'セッションを紐づける', dialog: { kind: 'linkUrl', agentId } });
     return { title: session.title, groups: [{ items }] };
+  }
+
+  if (menu.kind === 'newSession') {
+    const { zoneId: to, at } = menu;
+    const name = to && zones.find((z) => z.dept.id === to)?.dept.name;
+    if (to && !name) return null;
+    if (to && (byZone[to] ?? []).length >= SEATS_PER_DEPARTMENT) return { title: `${name}`, groups: [{ items: [{ icon: '＋', label: `満席です（${SEATS_PER_DEPARTMENT}席）`, disabled: true }] }] };
+    const create = async (kind: StartKind) => {
+      scene?.spawnAt(to ?? LOBBY_ID, at.x, at.y);
+      const res = await actions.addSession(to, actions.suggestName(to), kind);
+      if (!res.ok) {
+        if (scene) scene.dropped = null;
+        return actions.toast(res.error);
+      }
+      actions.openUrl(res.openUrl);
+      dispatch({ type: 'dialog/open', dialog: waitingDialog(kind, res.agentId, res.openUrl) });
+    };
+    const items = START_KINDS.map((kind): Item => ({ icon: <KindIcon kind={kind} color="currentColor" />, label: kindLabel(kind), run: () => void create(kind) }));
+    return { title: name ? `${name}にセッションを作る` : '部署に属さないセッションを作る', groups: [{ items }] };
   }
 
   const { zoneId } = menu;

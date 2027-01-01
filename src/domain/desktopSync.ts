@@ -1,4 +1,4 @@
-import type { NewSessionKind } from '@/domain/types';
+import type { NewSessionKind, StartKind } from '@/domain/types';
 
 /** Claude Desktop の一覧にあったセッション1つ（このアプリに足すのに使う項目だけ） */
 export interface DesktopItem {
@@ -10,7 +10,7 @@ export interface DesktopItem {
   kind: NewSessionKind | null;
   /** 最後に動いた時刻（ミリ秒）。null なら古さで外さない（スケジュールのタスク） */
   activeAt: number | null;
-  /** 作った時刻と、この一覧を取得した時刻（ミリ秒。チャットと Cowork だけ） */
+  /** 作った時刻と、この一覧を取得した時刻（ミリ秒。チャット・Cowork・スケジュールだけ） */
   createdAt?: number;
   listedAt?: number;
   /** この Mac の Code のセッションだけ */
@@ -85,7 +85,7 @@ export function itemsFromCache(queries: CachedQuery[]): DesktopItem[] {
       for (const x of list) {
         const id = idOf(x.id, /^trig_[A-Za-z0-9]+$/);
         if (!id || x.endedReason) continue;
-        add({ id, title: str(x.displayName) ?? 'スケジュール', url: `https://claude.ai/scheduled-task/${id}`, kind: null, activeAt: null });
+        add({ id, title: str(x.displayName) ?? 'スケジュール', url: `https://claude.ai/scheduled-task/${id}`, kind: null, activeAt: null, createdAt: time(x.createdAt), listedAt });
       }
     }
   }
@@ -107,7 +107,7 @@ export function missingItems(items: DesktopItem[], known: { urls: string[]; ids:
 /** Claude Desktop を開いた記録（token は開いた Claude の目印） */
 export interface Opened {
   token: string;
-  kind: NewSessionKind;
+  kind: StartKind;
   at: number;
 }
 
@@ -116,14 +116,16 @@ const CLOCK_SLACK = 5_000;
 
 /**
  * Desktop を開いたあとに始まった会話を、一覧から選ぶ。会話は、その直前に同じ種類で開いた Claude のもの。
+ * スケジュールは Cowork に頼んで作るので、そのあいだの Cowork の会話は、どの Claude のものにもしない。
  * まだ載っていなければ null、1つに決められなければ ambiguous。taken は、もう別の Claude のもの
  */
 export function openedItem(items: DesktopItem[], o: { token: string; opened: Opened[]; taken: string[] }): DesktopItem | 'ambiguous' | null {
   const mine = items.filter((i) => {
     const at = i.createdAt;
     if (!at || o.taken.some((u) => u.includes(bareId(i.id)))) return false;
-    const before = o.opened.filter((p) => p.kind === i.kind && p.at <= at + CLOCK_SLACK).sort((a, b) => b.at - a.at);
-    return before[0]?.token === o.token;
+    const kind: StartKind = i.kind ?? 'scheduler';
+    const last = o.opened.filter((p) => (p.kind === kind || (kind === 'cowork' && p.kind === 'scheduler')) && p.at <= at + CLOCK_SLACK).sort((a, b) => b.at - a.at)[0];
+    return last?.token === o.token && last.kind === kind;
   });
   return mine.length > 1 ? 'ambiguous' : (mine[0] ?? null);
 }

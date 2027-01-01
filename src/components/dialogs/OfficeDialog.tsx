@@ -148,6 +148,8 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
         return <DeleteSession nav={nav} zone={zone} agent={agent} />;
       case 'linkUrl':
         return <LinkUrl nav={nav} zone={zone} agent={agent} />;
+      case 'codeWaiting':
+        return <CodeWaiting nav={nav} zone={zone} agent={agent} openUrl={dialog.openUrl} />;
       case 'newChatUrl':
         return <NewChatUrl nav={nav} zone={zone} agent={agent} sessionKind={dialog.sessionKind} openUrl={dialog.openUrl} />;
     }
@@ -165,5 +167,4 @@ function Screen({ dialog, nav, zone, agent }: { dialog: OfficeDialogState; nav: 
         <AddSession nav={nav} zone={zone} />
       );
   }
-  if (agent && dialog.kind === 'codeWaiting') return <CodeWaiting nav={nav} zone={zone} agent={agent} openUrl={dialog.openUrl} />;
 }

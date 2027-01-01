@@ -1,6 +1,6 @@
 import type { CompanyDataSource, TicketConnectionState } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
-import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, ShelfItemInput, Task, TaskInput, TaskStatus } from '@/domain/types';
+import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, ShelfItemInput, StartKind, Task, TaskInput, TaskStatus } from '@/domain/types';
 import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe, TicketSubtask } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
@@ -23,7 +23,8 @@ export interface Actions {
   deleteDepartment(zoneId: string): Promise<Result>;
   linkProject(zoneId: string, url: string): Promise<Result>;
   // Claude（セッション）。agentId は `claude:${session.id}`
-  addSession(zoneId: string, name: string, kind?: NewSessionKind): Promise<{ ok: true; agentId: string; openUrl: string } | { ok: false; error: string }>;
+  /** zoneId が null なら、部署に属さない（未配属） */
+  addSession(zoneId: string | null, name: string, kind?: StartKind): Promise<{ ok: true; agentId: string; openUrl: string } | { ok: false; error: string }>;
   renameSession(agentId: string, name: string): Promise<Result>;
   deleteSession(agentId: string): Promise<Result>;
   linkSession(agentId: string, url: string, open?: boolean): Promise<Result>;
@@ -31,7 +32,7 @@ export interface Actions {
   syncSessions(first?: boolean, opened?: boolean): Promise<void>;
   /** Claude を部署に入れる（別の部署にいれば移す） */
   assignDepartment(agentId: string, zoneId: string | null): Promise<Result>;
-  suggestName(zoneId: string): string;
+  suggestName(zoneId: string | null): string;
   // プロダクト
   createProduct(zoneId: string, input: ProductInput): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
   updateProduct(productId: string, input: ProductInput): Promise<Result>;
@@ -250,8 +251,8 @@ export function makeActions(
       try {
         const { linkToken, openUrl: startUrl, ...created } = await source.createSession(zoneId, name, kind);
         dispatch({ type: 'sessions/upsert', session: created });
-        const dept = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
-        toast(fallback ? 'DB未接続のため、この追加は保存されません' : `${dept}に「${created.title}」が着席しました`);
+        const dept = getState().departments.find((d) => d.id === zoneId)?.name;
+        toast(fallback ? 'DB未接続のため、この追加は保存されません' : dept ? `${dept}に「${created.title}」が着席しました` : `部署に属さない「${created.title}」を作りました`);
         return {
           ok: true,
           agentId: agentIdOf(created.id),

@@ -62,6 +62,21 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     });
   }, [scene, actions]);
 
+  // 何もないところのダブルクリックで、そこに作るセッションの種類を選ぶメニューを出す。部屋の中ならその部署、外なら部署に属さない。工場では出さない
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!scene || !stage) return;
+    const onDoubleClick = (e: MouseEvent) => {
+      const r = stage.getBoundingClientRect();
+      const at = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      const target = scene.dropAt(at.x, at.y);
+      if (e.button !== 0 || scene.world.stations || !target || scene.occupied(at.x, at.y)) return;
+      dispatch({ type: 'menu/open', menu: { kind: 'newSession', zoneId: target === LOBBY_ID ? null : target, at, x: e.clientX, y: e.clientY } });
+    };
+    stage.addEventListener('dblclick', onDoubleClick);
+    return () => stage.removeEventListener('dblclick', onDoubleClick);
+  }, [scene, dispatch]);
+
   // 枠の幅から部屋を並べるカラムの数を、画面の高さの残りからフロアと一覧の高さを決める（下に余白を残さない。splitHeights）
   useLayoutEffect(() => {
     const stage = stageRef.current;
