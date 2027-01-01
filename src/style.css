@@ -333,6 +333,7 @@ a.tkkey:hover{text-decoration:underline}
 .tkmoves .dbtn{display:flex;align-items:center;gap:8px;text-align:left}
 .tkmoves .tkdot{flex:none}
 .tkmoves small{color:var(--sub)}
+.tksubs{margin:6px 0 0;padding-left:18px;max-height:180px;overflow-y:auto;overflow-wrap:anywhere}
 .tkgroup{display:flex;border-bottom:2px solid var(--line)}
 .tkrows{flex:1;min-width:0;display:flex;flex-direction:column}
 .tkrows .tkrow:last-child{flex:1 0 auto;border-bottom:0}

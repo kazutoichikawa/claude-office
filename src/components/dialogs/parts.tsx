@@ -58,8 +58,8 @@ export function ErrorLine({ error }: { error?: string }) {
   );
 }
 
-/** 確認の画面（戻る・削除する）。okLabel・busyLabel で「削除」以外の言い方にできる */
-export function ConfirmFooter(props: { backLabel: string; okLabel?: string; busyLabel?: string; onBack: () => void; onOk: () => Promise<Result>; onError: (error: string) => void; onDone: () => void }) {
+/** 確認の画面（戻る・削除する）。okLabel・busyLabel で「削除」以外の言い方にできる。okDisabled のあいだは進めない */
+export function ConfirmFooter(props: { backLabel: string; okLabel?: string; busyLabel?: string; okDisabled?: boolean; onBack: () => void; onOk: () => Promise<Result>; onError: (error: string) => void; onDone: () => void }) {
   const untilClosed = useUntilClosed();
   const [busy, setBusy] = useState(false);
   const backRef = useFocusOnMount<HTMLButtonElement>();
@@ -78,7 +78,7 @@ export function ConfirmFooter(props: { backLabel: string; okLabel?: string; busy
       <button ref={backRef} type="button" className="dbtn" disabled={busy} onClick={props.onBack}>
         {props.backLabel}
       </button>
-      <button type="button" className="dbtn danger" disabled={busy} onClick={() => void ok()}>
+      <button type="button" className="dbtn danger" disabled={busy || props.okDisabled} onClick={() => void ok()}>
         {busy ? (props.busyLabel ?? '削除しています…') : (props.okLabel ?? '削除する')}
       </button>
     </div>

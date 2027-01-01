@@ -1,10 +1,10 @@
 import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { readJsonBody, sendError } from '@server/lib/http';
-import { deleteIssue, doTransition, editIssue, JiraError, listTransitions } from '@server/lib/jiraClient';
+import { deleteIssue, doTransition, editIssue, getIssue, JiraError, listTransitions } from '@server/lib/jiraClient';
 import { linkOf, ticketOf } from '@server/lib/ticketAccess';
 import { closeLink, forgetIssue, inTurn, refresh, syncTickets, ticketList } from '@server/lib/ticketSync';
-import { toMove, validateTicketPatch, type TicketConnection } from '@/domain/ticket';
+import { subtasksOf, toMove, validateTicketPatch, type TicketConnection } from '@/domain/ticket';
 
 /** GET /api/tickets — 取得済みのチケットと、取得の様子（Jira には問い合わせない） */
 export async function listTickets(ctx: RouterContext): Promise<void> {
@@ -54,21 +54,37 @@ export async function updateTicket(ctx: RouterContext): Promise<void> {
   });
 }
 
-/** DELETE /api/tickets/:id — Jira のチケットを消す（元に戻せない）。サブタスクがあれば消さない */
+const fetchSubtasks = async (c: TicketConnection, issueId: string) => subtasksOf(await getIssue(c, issueId, ['subtasks']));
+
+/** GET /api/tickets/:id/subtasks — 一緒に消えるサブタスク（削除の確認に出す） */
+export async function listSubtasks(ctx: RouterContext): Promise<void> {
+  const { c, link } = await linkOf(ctx.params.id);
+  ctx.body = await fetchSubtasks(c, link.issueId);
+}
+
+/**
+ * DELETE /api/tickets/:id?subtasks=ID,ID — Jira のチケットを、サブタスクごと消す（元に戻せない）。
+ * subtasks は画面で確認したサブタスク。いまの Jira と違えば、何も消さずに 409
+ */
 export async function deleteTicket(ctx: RouterContext): Promise<void> {
+  const confirmed = String(ctx.query.subtasks ?? '').split(',').filter(Boolean);
+  const changed = () => new JiraError('確認していないサブタスクがあるか、サブタスクが変わっています。画面を開き直して確かめてください。それでも消せなければ、Jira で消してください', 409, 0);
   await inTurn(async () => {
     const { c, link } = await linkOf(ctx.params.id);
+    let gone = [link.issueId];
     try {
-      await deleteIssue(c, link.issueId);
+      const subtasks = (await fetchSubtasks(c, link.issueId)).map((s) => s.id);
+      if (subtasks.length !== confirmed.length || subtasks.some((id) => !confirmed.includes(id))) throw changed();
+      await deleteIssue(c, link.issueId, subtasks.length > 0);
+      gone = [link.issueId, ...subtasks];
     } catch (e) {
-      // Jira で先に消えていた
-      if (!(e instanceof JiraError && e.jiraStatus === 404)) {
-        if (e instanceof JiraError && e.jiraStatus === 400) throw new JiraError(`${e.message}（サブタスクのあるチケットは、このアプリからは消せません）`, 409, 400);
-        throw e;
-      }
+      // 確かめた直後にサブタスクが足された
+      if (e instanceof JiraError && e.jiraStatus === 400) throw changed();
+      // 404 は、Jira で先に消えていた
+      if (!(e instanceof JiraError && e.jiraStatus === 404)) throw e;
     }
-    forgetIssue(c.id, link.issueId);
-    await closeLink(link.id);
+    for (const id of gone) forgetIssue(c.id, id);
+    for (const l of await repo.listTicketLinks()) if (l.connectionId === c.id && gone.includes(l.issueId)) await closeLink(l.id);
     await refresh(c);
   });
   ctx.status = 204;

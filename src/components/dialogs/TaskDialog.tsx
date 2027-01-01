@@ -5,7 +5,7 @@ import type { DialogState } from '@/app/store';
 import { Modal, useUntilClosed } from '@/components/dialogs/Modal';
 import { type FileRow, TaskFiles, taskFileUrl } from '@/components/tasks/TaskFiles';
 import { ConfirmFooter, DialogHeader, ErrorLine, UrlForm, useFieldForm, type Nav } from '@/components/dialogs/parts';
-import { TaskToTicket, TicketForm, TicketMoves } from '@/components/dialogs/TicketScreens';
+import { DeleteTicket, TaskToTicket, TicketForm, TicketMoves } from '@/components/dialogs/TicketScreens';
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { checkTaskFile, TASK_FILES_MAX } from '@/domain/taskFiles';
 import { canLinkUrl, isUnsent, otherAction, type TaskAction, taskAction } from '@/domain/taskWork';
@@ -35,7 +35,8 @@ export function TaskDialog() {
       {/* 開いているあいだに Claude が手順を書き終えたら、入力欄も新しくする */}
       {open && dialog.kind === 'taskForm' && task?.ticket ? <TicketForm key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
       {open && dialog.kind === 'taskForm' && !task?.ticket ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} firstError={dialog.error} /> : null}
-      {open && dialog.kind === 'deleteTask' && task ? <DeleteTask nav={nav} task={task} /> : null}
+      {open && dialog.kind === 'deleteTask' && task?.ticket ? <DeleteTicket key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
+      {open && dialog.kind === 'deleteTask' && task && !task.ticket ? <DeleteTask nav={nav} task={task} /> : null}
       {open && dialog.kind === 'taskUrl' && task ? <TaskUrl nav={nav} task={task} /> : null}
       {open && dialog.kind === 'moveTicket' && task?.ticket ? <TicketMoves key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
       {open && dialog.kind === 'taskToTicket' && task && !task.ticket ? <TaskToTicket nav={nav} task={task} titleId={TITLE_ID} /> : null}
@@ -266,14 +267,8 @@ function DeleteTask({ nav, task }: { nav: Nav; task: Task }) {
   const [error, setError] = useState('');
   return (
     <>
-      <DialogHeader title={task.ticket ? 'Jira のチケットを削除' : 'タスクを削除'} onClose={nav.close} titleId={TITLE_ID} />
-      {task.ticket ? (
-        <p className="dlead">
-          {task.ticket.key}「{task.title}」を削除します。<b>このアプリだけでなく Jira からも消え、元に戻せません。</b>Claude Desktop のセッションは残ります。
-        </p>
-      ) : (
-        <p className="dlead">タスク「{task.title}」を削除します。この操作は元に戻せません。{task.files.length ? '参照資料も消えます。' : ''}Claude Desktop のセッションは残ります。</p>
-      )}
+      <DialogHeader title="タスクを削除" onClose={nav.close} titleId={TITLE_ID} />
+      <p className="dlead">タスク「{task.title}」を削除します。この操作は元に戻せません。{task.files.length ? '参照資料も消えます。' : ''}Claude Desktop のセッションは残ります。</p>
       <ErrorLine error={error} />
       <ConfirmFooter backLabel="キャンセル" onBack={nav.close} onOk={() => actions.deleteTask(task.id)} onError={setError} onDone={nav.close} />
     </>

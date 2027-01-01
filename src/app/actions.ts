@@ -1,7 +1,7 @@
 import type { CompanyDataSource, TicketConnectionState } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, ShelfItemInput, Task, TaskInput, TaskStatus } from '@/domain/types';
-import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe } from '@/domain/ticket';
+import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe, TicketSubtask } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
@@ -52,7 +52,8 @@ export interface Actions {
   deleteTaskFile(taskId: string, fileId: string): Promise<Result>;
   /** 画面を先に変えてから保存する。保存できなければ元に戻す */
   updateTask(taskId: string, patch: Partial<TaskInput>): Promise<Result>;
-  deleteTask(taskId: string): Promise<Result>;
+  /** subtaskIds は、一緒に消すと確認した Jira のサブタスク */
+  deleteTask(taskId: string, subtaskIds?: string[]): Promise<Result>;
   /** 工場で Claude を持ち場（か出荷口）に落とした：受け持っているタスクのステータスを変える */
   moveOnFactory(agentId: string, status: TaskStatus): Promise<Result>;
   /** 担当に、すでにあるセッションの URL を紐づける（担当がいなければ作る） */
@@ -63,6 +64,7 @@ export interface Actions {
   /** いますぐ取得する */
   syncTickets(): Promise<Result>;
   getTicketMoves(ticketId: string): Promise<TicketMove[]>;
+  getTicketSubtasks(ticketId: string): Promise<TicketSubtask[]>;
   moveTicket(ticketId: string, move: TicketMove): Promise<Result>;
   moveTaskToTicket(taskId: string, connectionId: string): Promise<Result>;
   getTicketConnections(): Promise<TicketConnectionState>;
@@ -515,11 +517,11 @@ export function makeActions(
       return res;
     },
 
-    deleteTask: async (taskId) => {
+    deleteTask: async (taskId, subtaskIds) => {
       const task = getState().tasks?.find((t) => t.id === taskId);
       const title = task?.title ?? '';
       try {
-        await (task?.ticket ? source.deleteTicket(taskId) : source.deleteTask(taskId));
+        await (task?.ticket ? source.deleteTicket(taskId, subtaskIds) : source.deleteTask(taskId));
         dispatch({ type: 'tasks/remove', id: taskId });
         toast(task?.ticket ? `${task.ticket.key} を Jira から削除しました` : `タスク「${title}」を削除しました`);
         return { ok: true };
@@ -581,6 +583,7 @@ export function makeActions(
       }
     },
     getTicketMoves: (ticketId) => source.getTicketMoves(ticketId),
+    getTicketSubtasks: (ticketId) => source.getTicketSubtasks(ticketId),
     moveTicket: async (ticketId, move) => {
       const key = getState().tasks?.find((t) => t.id === ticketId)?.ticket?.key ?? '';
       try {

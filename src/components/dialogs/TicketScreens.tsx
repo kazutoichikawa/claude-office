@@ -2,10 +2,10 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { useApp } from '@/app/AppContext';
 import type { Result } from '@/app/actions';
 import { useUntilClosed } from '@/components/dialogs/Modal';
-import { DialogHeader, ErrorLine, useFieldForm, useFocusOnMount, type Nav } from '@/components/dialogs/parts';
+import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, useFocusOnMount, type Nav } from '@/components/dialogs/parts';
 import { TASK_KIND_LOOK, TASK_KINDS, TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { canLinkUrl, isUnsent, taskAction } from '@/domain/taskWork';
-import { TICKET_TITLE_MAX, validateTicketPatch, type TicketMove, type TicketPatch } from '@/domain/ticket';
+import { TICKET_TITLE_MAX, validateTicketPatch, type TicketMove, type TicketPatch, type TicketSubtask } from '@/domain/ticket';
 import type { Task } from '@/domain/types';
 
 interface Props { nav: Nav; task: Task; titleId: string }
@@ -114,6 +114,55 @@ export function TicketForm({ nav, task, titleId }: Props) {
           </button>
         </div>
       </form>
+    </>
+  );
+}
+
+/** チケットの削除の確認。一緒に消えるサブタスクを Jira から読み、見せてからでないと消せない */
+export function DeleteTicket({ nav, task, titleId }: Props) {
+  const { actions } = useApp();
+  const [subtasks, setSubtasks] = useState<TicketSubtask[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    actions.getTicketSubtasks(task.id).then(
+      (list) => live && setSubtasks(list),
+      (e: unknown) => live && setError(e instanceof Error ? e.message : 'サブタスクを読み込めませんでした'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [actions, task.id]);
+
+  return (
+    <>
+      <DialogHeader title="Jira のチケットを削除" onClose={nav.close} titleId={titleId} />
+      <p className="dlead">
+        {task.ticket?.key}「{task.title}」を削除します。<b>このアプリだけでなく Jira からも消え、元に戻せません。</b>Claude Desktop のセッションは残ります。
+      </p>
+      {subtasks || error ? null : <p className="dnote">サブタスクを確かめています…</p>}
+      {subtasks?.length ? (
+        <div className="dnote">
+          <b>次のサブタスク {subtasks.length}件も Jira から消えます</b>（ほかの人の担当や、完了したものも含みます）
+          <ul className="tksubs">
+            {subtasks.map((s) => (
+              <li key={s.id}>
+                {s.key}「{s.title}」<small>{s.statusName}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <ErrorLine error={error} />
+      <ConfirmFooter
+        backLabel="キャンセル"
+        okLabel={subtasks?.length ? 'サブタスクごと削除する' : undefined}
+        okDisabled={!subtasks}
+        onBack={nav.close}
+        onOk={() => actions.deleteTask(task.id, subtasks?.map((s) => s.id))}
+        onError={setError}
+        onDone={nav.close}
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import type { NewSessionKind } from '@/domain/types';
 import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
-import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe } from '@/domain/ticket';
+import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe, TicketSubtask } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, ShelfItem, ShelfItemInput, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
@@ -72,7 +72,9 @@ export interface CompanyDataSource {
   getTickets(sync?: boolean): Promise<TicketList>;
   /** ticket は、対象から外れた（完了したなど）なら null。startSkipped は、開始日だけ変えられなかった */
   updateTicket(id: string, patch: TicketPatch): Promise<{ ticket: Task | null; startSkipped: boolean }>;
-  deleteTicket(id: string): Promise<void>;
+  /** サブタスクごと消す。subtaskIds は確認したサブタスクで、Jira と違えば消さずに失敗する */
+  deleteTicket(id: string, subtaskIds?: string[]): Promise<void>;
+  getTicketSubtasks(id: string): Promise<TicketSubtask[]>;
   getTicketMoves(id: string): Promise<TicketMove[]>;
   moveTicket(id: string, moveId: string): Promise<{ ticket: Task | null }>;
   /** チケットを Claude に頼む。moved=false は、Jira を進行中にできなかった */
@@ -180,6 +182,7 @@ export class MockDataSource implements CompanyDataSource {
   async getTickets(): Promise<TicketList> { throw new Error(TASK_OFFLINE); }
   async updateTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async deleteTicket(): Promise<void> { throw new Error(TASK_OFFLINE); }
+  async getTicketSubtasks(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async getTicketMoves(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async moveTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async startTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
@@ -388,7 +391,8 @@ export class HttpDataSource implements CompanyDataSource {
   private ticketPath(id: string, rest = ''): string { return `/tickets/${encodeURIComponent(id)}${rest}`; }
   getTickets(sync = false) { return sync ? this.send<TicketList>('POST', '/tickets/sync', {}) : this.get<TicketList>('/tickets'); }
   updateTicket(id: string, patch: TicketPatch) { return this.send<{ ticket: Task | null; startSkipped: boolean }>('PATCH', this.ticketPath(id), patch); }
-  deleteTicket(id: string) { return this.remove(this.ticketPath(id)); }
+  deleteTicket(id: string, subtaskIds: string[] = []) { return this.remove(this.ticketPath(id, subtaskIds.length ? `?subtasks=${subtaskIds.map(encodeURIComponent).join(',')}` : '')); }
+  getTicketSubtasks(id: string) { return this.get<TicketSubtask[]>(this.ticketPath(id, '/subtasks')); }
   getTicketMoves(id: string) { return this.get<TicketMove[]>(this.ticketPath(id, '/transitions')); }
   moveTicket(id: string, moveId: string) { return this.send<{ ticket: Task | null }>('POST', this.ticketPath(id, '/transitions'), { moveId }); }
   startTicket(id: string) { return this.send<TaskStart & { moved: boolean }>('POST', this.ticketPath(id, '/start'), {}); }

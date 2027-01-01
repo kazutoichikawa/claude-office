@@ -2,7 +2,7 @@ import { Router } from '@koa/router';
 import { deleteConnection, listConnections, saveConnection, testConnection } from '@server/api/tickets/connectionRoutes';
 import { moveTaskToTicket } from '@server/api/tickets/moveTaskToTicket';
 import { getTicketPrompt, startTicket } from '@server/api/tickets/startTicket';
-import { deleteTicket, listMoves, listTickets, moveTicket, syncNow, updateTicket } from '@server/api/tickets/ticketRoutes';
+import { deleteTicket, listMoves, listSubtasks, listTickets, moveTicket, syncNow, updateTicket } from '@server/api/tickets/ticketRoutes';
 
 /** Jira のチケット */
 export const ticketRouter = new Router();
@@ -12,6 +12,7 @@ ticketRouter
   .post('/tickets/sync', syncNow)
   .patch('/tickets/:id', updateTicket)
   .delete('/tickets/:id', deleteTicket)
+  .get('/tickets/:id/subtasks', listSubtasks)
   .get('/tickets/:id/transitions', listMoves)
   .post('/tickets/:id/transitions', moveTicket)
   .get('/tickets/:id/prompt', getTicketPrompt)

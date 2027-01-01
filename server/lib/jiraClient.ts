@@ -119,8 +119,9 @@ export function addAttachment(c: TicketConnection, id: string, name: string, dat
   return call(c, 'POST', `${issuePath(id)}/attachments`, `「${name}」の添付`, form);
 }
 
-/** 消すと元に戻せない。サブタスクがあれば Jira が断る（一緒には消さない） */
-export const deleteIssue = (c: TicketConnection, id: string) => call<null>(c, 'DELETE', issuePath(id), 'チケットの削除');
+/** 消すと元に戻せない。サブタスクがあるのに withSubtasks でなければ、Jira が 400 で断る */
+export const deleteIssue = (c: TicketConnection, id: string, withSubtasks = false) =>
+  call<null>(c, 'DELETE', `${issuePath(id)}${withSubtasks ? '?deleteSubtasks=true' : ''}`, 'チケットの削除');
 
 export const listTransitions = async (c: TicketConnection, id: string): Promise<JiraTransition[]> =>
   (await call<{ transitions?: JiraTransition[] }>(c, 'GET', `${issuePath(id)}/transitions?expand=transitions.fields`, 'ステータスの候補')).transitions ?? [];

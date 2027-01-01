@@ -196,7 +196,7 @@ test('チケットは、タスクと混ぜて持ち、変更・削除は Jira �
     getTickets: async () => { if (down) throw new Error('x'); return { tickets: [ticket], sync }; },
     updateTicket: async (id, patch) => { sent.push(`patch ${id} ${JSON.stringify(patch)}`); return { ticket: { ...ticket, title: 'Jira の返事' }, startSkipped: false }; },
     moveTicket: async (id, moveId) => { sent.push(`move ${id} ${moveId}`); return { ticket: null }; },
-    deleteTicket: async (id) => void sent.push(`delete ${id}`),
+    deleteTicket: async (id, subtaskIds) => void sent.push(`delete ${id} ${subtaskIds?.join()}`),
   });
   await actions.loadTasks();
   assert.deepEqual(get().tasks?.map((t) => t.id), ['t1', 'k1']);
@@ -212,4 +212,9 @@ test('チケットは、タスクと混ぜて持ち、変更・削除は Jira �
   await actions.moveTicket('k1', { id: '41', name: '完了へ', to: 'done', toName: '完了', needs: [] });
   assert.deepEqual(get().tasks?.map((t) => t.id), ['t1'], '完了したら一覧から外れる');
   assert.deepEqual(sent, ['patch k1 {"title":"新しい件名"}', 'move k1 41']);
+
+  down = false;
+  await actions.loadTasks();
+  assert.deepEqual(await actions.deleteTask('k1', ['7', '8']), { ok: true });
+  assert.equal(sent.at(-1), 'delete k1 7,8', '確認したサブタスクを添えて消す');
 });

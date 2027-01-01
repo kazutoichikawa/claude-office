@@ -75,6 +75,9 @@ export interface TicketList { tickets: Task[]; sync: TicketSync }
 /** ステータスの選択肢。needs は、Jira の画面で入れないといけない項目（あれば、このアプリからは選べない） */
 export interface TicketMove { id: string; name: string; to: TaskStatus; toName: string; needs: string[] }
 
+/** 削除の前に見せる、サブタスク（担当も完了も問わない） */
+export interface TicketSubtask { id: string; key: string; title: string; statusName: string }
+
 /** チケットの種類。hierarchyLevel は、エピックが 1（その上もありうる）、ふつうのチケットが 0、サブタスクが -1 */
 interface JiraIssueType { hierarchyLevel?: number; subtask?: boolean }
 
@@ -94,6 +97,7 @@ export interface JiraIssue {
     parent?: { key?: string; fields?: { summary?: string; issuetype?: JiraIssueType; status?: JiraStatus } } | null;
     description?: unknown;
     attachment?: { filename?: string }[];
+    subtasks?: { id: string; key: string; fields?: { summary?: string; status?: JiraStatus } }[];
     [field: string]: unknown;
   };
 }
@@ -372,6 +376,9 @@ export interface JiraTransition {
   to?: JiraStatus;
   fields?: Record<string, { required?: boolean; hasDefaultValue?: boolean; name?: string }>;
 }
+
+export const subtasksOf = (issue: JiraIssue): TicketSubtask[] =>
+  (issue.fields.subtasks ?? []).map(({ id, key, fields }) => ({ id, key, title: fields?.summary ?? '', statusName: fields?.status?.name ?? '' }));
 
 export const toMove = (t: JiraTransition, map: StatusMap): TicketMove => ({
   id: t.id,

@@ -196,7 +196,7 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 - 一覧の上の「Jira」の札で、Jira のステータス（BACKLOG・To Do など）ごとに表示・非表示を切り替えられる（`ticketStatuses`・`shownTasks`）。このアプリのタスクは、いつも出す。エピックは、中に出すものがあれば見出しとして残す。隠したチケットの Claude は、工場からも外れる（`useFactoryTasks`。隠した親との線も消える）。
 - 丸を押すと、いま選べる Jira のステータスが出る（解決状況などの入力が要るものは、Jira で変える）。工場で Claude を動かしたときも、ここで選ぶ。工場の持ち場は、設定の「ステータスと持ち場」で決まる（はじめは、Jira の「進行中」に分類されるものは、名前がレビュー中でも進行中に置く）。
 - 「作業開始」で、説明文を Jira から取って指示に入れ、種別に合うセッションを1つ発行して紐づけ、Jira を進行中にする。行き先が1つに決まらないときは、画面で選ぶ。そのあとのステータスは自動では動かさない。「手順を作成」は無い（手順の保存先が無いため）。エピックには「作業開始」も出さない（始まったセッションがあれば「作業確認」は出る）。
-- 削除は、確認のうえ Jira からも消す（元に戻せない）。サブタスクのあるチケットは消せない。
+- 削除は、確認のうえ Jira からも消す（元に戻せない）。サブタスクがあれば、確認の画面に一覧を出し（ほかの人の担当や完了したものも含む）、親ごと消す。確認したあとにサブタスクが変わっていたら、何も消さずに知らせる（`deleteTicket`）。
 - タスクの編集画面の「Jira に移す…」で、タスクを自分が担当のチケットにする（スペースがいくつもあれば、移す先を選ぶ）。手順・参照URL・会議・目安時間・期間は説明文に入り、参照資料はチケットに添付する。すべて添付できたらタスクと、この Mac の資料の写しを消し、種別と担当の Claude を紐付けに引き継ぐ。途中で失敗したら、作りかけのチケットを消して、タスクを残す。
 
 ## 未配属（Claude Desktop からの自動の同期）
@@ -257,7 +257,8 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | --- | --- | --- |
 | GET | `/api/health` | DB 接続確認 |
 | GET / POST | `/api/tickets`・`/api/tickets/sync` | 取得済みの Jira のチケットと取得の様子 / いますぐ取得する |
-| PATCH / DELETE | `/api/tickets/:id` | 件名・日程・種別を変える / Jira から消す |
+| PATCH / DELETE | `/api/tickets/:id` | 件名・日程・種別を変える / Jira からサブタスクごと消す（`?subtasks=ID,ID` は確認したサブタスク。いまの Jira と違えば 409） |
+| GET | `/api/tickets/:id/subtasks` | 一緒に消えるサブタスク |
 | GET / POST | `/api/tickets/:id/transitions` | 選べるステータス / ステータスを変える `{ moveId }` |
 | PUT | `/api/tickets/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`/api/tasks/:id/claude-session` と同じ。Jira は変えない） |
 | GET / POST | `/api/tickets/:id/prompt`・`/api/tickets/:id/start` | 貼り付ける指示 / Claude に頼む |
