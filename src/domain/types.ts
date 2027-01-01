@@ -57,7 +57,7 @@ export interface Session {
   /** 名前を Claude Desktop のタイトルに合わせ続けている（手で名前を変えるまで） */
   autoTitle?: boolean;
   status: SessionStatus;
-  /** 紐づく Claude（chat/cowork）のセッションの URL（https://claude.ai/…）。「作業を確認する」で開く */
+  /** 紐づく Claude（chat/cowork）のセッションの URL（https://claude.ai/…）。一覧の行を押すと開く */
   url?: string;
   /** Claude Code のフックのイベントを受け取ったことがあるか（= Claude Code と連携済み） */
   claudeCodeConnected?: boolean;

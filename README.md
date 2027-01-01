@@ -366,13 +366,13 @@ Mac アプリでオフィスを閉じているあいだは、画面の下を歩�
 
 吹き出しと中の印はドット絵で描く（オフィスは `src/components/floor/pixelMarks.ts`、Claude くんは `mac/sprite.swift` の `Glyph`。❗ の高さのほかは、両方を同じ絵にそろえる）。
 
-吹き出しが無いときにセッションを開くには、Claude を押して「作業を確認する」か、右の連携セッションの一覧から選ぶ。
+吹き出しが無いときにセッションを開くには、フロアの下の連携セッションの一覧で行を押す（オフィスの Claude を押しても何も開かない）。
 
 Desktop の Code セッション ID（`local_…`）は、フックの送信先 URL の `?host_session=${CLAUDE_CODE_HOST_SESSION_ID}` で届き、`sessions.claude_desktop_session_id` に保存する。
 
 ## セッションを増やす（Claude Desktop で始める）
 
-部署のメニューの「セッションを追加」で、Claude の名前と種類（Code / チャット / Cowork）を選ぶ。
+部署のメニューの「セッションを追加」で、Claude の名前と種類（Code / チャット / Cowork / スケジュール）を選ぶ。
 Claude Desktop に新しいセッションを開き、最初のメッセージを入力欄に入れる（送信は利用者が押す）。
 
 | 種類 | 開くリンク | 紐づけ（DB の `url`） |
@@ -525,14 +525,14 @@ src/
 │  ├─ AppContext.tsx          AppProvider / useApp（状態・操作・scene を配る。SSE の購読）
 │  └─ useOfficeScene.ts       ストアの変化を Phaser のフロアへ送る（部屋・着席・状態）
 ├─ core/
-│  └─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:click / agent:added / agent:removed）
+│  └─ EventBus.ts             Phaser ⇄ React 間の型付きイベント（agent:press / agent:click / agent:added / agent:removed）
 ├─ domain/
 │  ├─ types.ts                Department / Session / Scenario / Product（費用・売上実績の LedgerRow）の型
 │  ├─ rules.ts                画面・API で共通の決まり（入力チェック・上限・金額の表示）。rules.test.ts がテスト
 │  ├─ taskPlan.ts            タスクの決まり（種別・ステータス・日付の計算・入力チェック）。taskPlan.test.ts がテスト
 │  ├─ taskFiles.ts           参照資料の決まり（形式・上限）。taskFiles.test.ts がテスト
 │  ├─ taskWork.ts            タスクと Claude のつながり（指示・返答の読み取り・ボタン・工場にいる人）。taskWork.test.ts がテスト
-│  ├─ seedData.ts             部署・セッション・プロダクトの初期データ
+│  ├─ seedData.ts             部署・セッションの初期データ
 │  └─ scenarios.ts            デモ用の台本（部署ごとの仕事）
 ├─ services/
 │  ├─ dataSource.ts           データ取得口。API（/api）→ 失敗時はモック
@@ -550,7 +550,7 @@ src/
 │     ├─ paint.ts             ドット描画の共通ヘルパー
 │     └─ sprites.ts           Claude のドット配列
 └─ components/                DOM 側（React）
-   ├─ App.tsx                 画面全体（フロア・下の行・連携セッションの一覧・ダイアログ・本棚）
+   ├─ App.tsx                 画面全体（フロア・つまみ・一覧の枠・ダイアログ・本棚・メニュー・設定ページ）
    ├─ ListPanel.tsx           フロアの下の枠（「オフィス」と「タスク」のタブ）
    ├─ useSessionSwitch.ts     control + ] / [ で選んで開く（オフィスとタスクの一覧で共通）
    ├─ tasks/                  タスクのタイムライン（TaskBoard）・ドラッグ（useTaskDrag）・参照資料の欄（TaskFiles）
@@ -578,10 +578,8 @@ claude/
 
 | やりたいこと | 触る場所 |
 | --- | --- |
-| 部署（部屋）を増やす | `departments` テーブルに行を追加（`grid_col` / `grid_row` が並び順。列→段の順に数える）。オフィスの大きさは自動計算 |
-| セッション作成で Claude を増やす | `scene.addAgent({ id, name, zoneId, sessionId })`。部屋（各部屋10席まで）を歩き、名札・カード件数も自動更新 |
-| クリックでセッションへジャンプ | `Session.url` を入れると、吹き出しを押したとき（`OverlayLayer.tsx`）に Claude Desktop で開く |
-| API から集計データを取得 | `server/index.ts` にルート、`server/repository.ts` にクエリを追加 |
+| セッション作成で Claude を増やす | `scene.addAgent({ id, name, color, zoneId, sessionId })`。部屋（各部屋10席まで）を歩き、名札も付く |
+| API から集計データを取得 | `server/routes/api_router.ts` にルート、`server/api/` に処理、`server/repository.ts` にクエリを追加 |
 | 台本ではなく実イベントで動かす | `Director` の代わりに、実イベントで `agent.fx` と `DirectorView` を更新するクラスを作る |
 
 開発時は `window.__claudeOffice.scene`（シーン）、`state`（ストアの今の状態）、`actions`（操作。`actions.toast('…')` など）を触れます。

@@ -328,7 +328,6 @@ button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:
 a.tkkey:hover{text-decoration:underline}
 .tkjst{flex:1;min-width:0;color:var(--sub);font-size:calc(11px*var(--t,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkjst,.tkkey{line-height:1.3}
-.tkrow:has(.tkkey) .tkwho{flex:none}
 .tksync{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--sub);font-size:calc(11px*var(--t,1))}
 .tksynct{max-width:46ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tksync.bad{color:#ff9a8a}
