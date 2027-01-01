@@ -266,6 +266,9 @@ final class Pet {
         }
     }
 
+    /// 画面に出ているか（オフィスを開いて、飛び上がって消えるところは除く）
+    var isOut: Bool { panel.isVisible && !leaving }
+
     /// 体の見えている範囲
     private var bodyFrame: NSRect {
         NSRect(x: panel.frame.midX - bodySize.width / 2, y: panel.frame.minY, width: bodySize.width, height: bodySize.height)

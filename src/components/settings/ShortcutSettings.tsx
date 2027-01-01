@@ -65,7 +65,7 @@ export function ShortcutSettings() {
       <h2 id="set-keys">ショートカットキー</h2>
       <p className="dnote">
         キーを押すと変えられます。「一覧で選ぶ」は、control などを押したまま選び、離すと開きます。
-        {shell === 'app' ? 'オフィスが開いていれば、ほかのアプリを使っているときも効きます。' : null}
+        {shell === 'app' ? 'ほかのアプリを使っているときも効きます。オフィスを閉じていれば、開いてから動きます。' : null}
         {shell === 'old' ? 'ほかのアプリを使っているときのキーと、オフィスを開く・閉じるキーは、Claude Office を終了して開き直すと変えられます。' : null}
       </p>
       <ul className="setkeys">

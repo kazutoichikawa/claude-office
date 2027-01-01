@@ -141,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             onOffice: { [weak self] in self?.toggleOffice() },
             onPress: { [weak self] in self?.pressedOutside($0) },
             onRelease: { [weak self] in self?.sendShortcut($0, "release") })
+        updateSwitchKeys()
         showOpenKey()
         connect()
         watchAttention()
@@ -187,16 +188,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func applicationDidHide(_ notification: Notification) { updateSwitchKeys() }
     func applicationDidUnhide(_ notification: Notification) { updateSwitchKeys() }
 
-    /// オフィスが閉じているあいだは、ほかのアプリのキーを取らない
-    private func updateSwitchKeys() { shortcutKeys?.set(outside: window.isVisible && !NSApp.isHidden && !NSApp.isActive) }
+    /// 画面がキーをじかに受けられないあいだ（Claude くんが歩いている・ほかのアプリを使っている）は、アプリで受ける。開いたオフィスを ⌘H で隠しているあいだは、ほかのアプリのキーを取らない
+    private func updateSwitchKeys() {
+        shortcutKeys?.set(outside: pet.isOut || (window.isVisible && !NSApp.isHidden && !NSApp.isActive))
+    }
 
-    /// 選んでいるところが見え、続きのキー（Esc など）も届くように、オフィスを手前に出す
+    /// 選んでいるところが見え、続きのキー（Esc など）も届くように、オフィスを手前に出す。閉じていれば開く
     private func pressedOutside(_ action: String) {
-        guard window.isVisible else { return }
         sendShortcut(action, "press")
-        window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(webView)
-        NSApp.activate(ignoringOtherApps: true)
+        openOffice(nil)
     }
 
     /// 画面に、どの操作のキーかを知らせる（src/app/shortcuts.ts の listenShortcuts）
