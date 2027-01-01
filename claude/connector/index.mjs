@@ -95,7 +95,7 @@ const CREATE_SESSION = {
   description:
     'Claude Office（この Mac のアプリ）の部署に、新しい Claude（セッション）を1つ追加する。利用者がセッションや Claude の追加を頼んだときに使う。' +
     '部署の ID は list_sessions で調べ、どの部署かわからなければ利用者に聞く。' +
-    '追加しただけでは会話は始まらない。返ってきたリンクを利用者に見せ、開いて送信してもらう。',
+    '追加しただけでは会話は始まらない。返ってきた open コマンドを、変えずに bash のコードブロックで利用者に見せ、実行して、開いた画面で送信してもらう。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -237,10 +237,13 @@ async function createSession(input) {
   if (res.error) return failed(res.error);
   const session = res.body;
   if (res.status !== 201 || !session?.id) return failed(`セッションを追加できませんでした：${reason(res)}`);
+  const added = `Claude Office に「${session.title}」を追加しました（${SESSION_KIND_LABELS[input.kind]}、ID: ${session.id}）。会話はまだ始まっていません。`;
+  // 利用者がそのまま実行するので、' の中に収まる claude:// のリンクだけを入れる
+  if (!/^claude:\/\/[^'\s]+$/.test(session.openUrl ?? '')) return done(`${added}始めるリンクを受け取れなかったので、オフィスの画面から、始めた会話を紐づけてください`);
+  // 会話の中の claude:// のリンクは押しても開かないことがあるので、コマンドで渡す
   return done(
-    `Claude Office に「${session.title}」を追加しました（${SESSION_KIND_LABELS[input.kind]}、ID: ${session.id}）。会話はまだ始まっていません。` +
-      `次のリンクを開き、入力欄のメッセージをそのまま送信すると、Claude Desktop で始まって紐づきます。\n${session.openUrl}\n` +
-      '（リンクを押せないときは、ターミナルで open \'リンク\' を実行すると開けます）',
+    `${added}次のコマンドを実行すると、Claude Desktop に新しい画面が開きます。入力欄のメッセージをそのまま送信すると、始まって紐づきます。\n` +
+      `\`\`\`bash\nopen '${session.openUrl}'\n\`\`\``,
   );
 }
 
@@ -278,7 +281,7 @@ async function answer({ method, params }) {
         result: {
           protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
           capabilities: { tools: {} },
-          serverInfo: { name: 'claude-office', version: '1.1.0' },
+          serverInfo: { name: 'claude-office', version: '1.1.1' },
         },
       };
     case 'ping':

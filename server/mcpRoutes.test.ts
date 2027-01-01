@@ -44,6 +44,12 @@ test('セッションの追加と削除を、開いている画面に知らせ�
   // 目印は、作った人にだけ返す
   assert.deepEqual(events.splice(0), [{ type: 'session-added', session }]);
 
+  // 名前に ' があっても、リンクは open '…' の中で途切れない
+  const quoted = await call(createSession, { body: { departmentId: 'd1', title: "It's", kind: 'chat' } });
+  assert.match((quoted.body as { openUrl: string }).openUrl, /^claude:\/\/[^'\s]+$/);
+  await repo.deleteSession((quoted.body as { id: string }).id);
+  events.length = 0;
+
   assert.equal((await call(deleteSession, { id: session.id })).status, 204);
   assert.deepEqual(events.splice(0), [{ type: 'session-removed', sessionId: session.id }]);
   assert.equal((await call(deleteSession, { id: session.id })).status, 404);

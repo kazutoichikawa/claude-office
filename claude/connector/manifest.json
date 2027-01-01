@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "claude-office",
   "display_name": "Claude Office",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Claude との会話から、この Mac の Claude Office にタスクを作り・ステータスを変え、セッションを追加・削除する",
   "author": { "name": "claude-company" },
   "server": {

@@ -193,15 +193,25 @@ test('list_sessions：部署の空席と、セッションの ID・状態を返�
   ]);
 });
 
-test('create_session：部署に追加し、始めるリンクを返す', async () => {
+test('create_session：部署に追加し、そのまま実行できる open コマンドを返す', async () => {
   const openUrl = 'claude://code/new?q=x';
   const api = await fakeApi((res, body) => json(res, 201, { id: 's9', status: 'idle', linkToken: 'abcd1234', openUrl, ...body }));
   const args = { departmentId: 'd1', title: '新人', kind: 'code' };
   const got = await connect(api.port).call('create_session', args);
   assert.equal(got.isError, false);
   assert.match(got.text, /「新人」/);
-  assert.ok(got.text.includes(openUrl));
+  assert.ok(got.text.includes(`\`\`\`bash\nopen '${openUrl}'\n\`\`\``), got.text);
   assert.deepEqual(api.requests, [{ method: 'POST', url: '/api/sessions', body: args }]);
+});
+
+test('create_session：リンクがコマンドに入れられない形なら、コマンドを返さない', async () => {
+  for (const openUrl of ["claude://code/new?q='; rm x; '", 'https://example.com', undefined]) {
+    const api = await fakeApi((res) => json(res, 201, { id: 's9', title: '新人', openUrl }));
+    const got = await connect(api.port).call('create_session', { departmentId: 'd1', title: '新人', kind: 'code' });
+    assert.equal(got.isError, false);
+    assert.doesNotMatch(got.text, /open '/);
+    assert.match(got.text, /追加しました/);
+  }
 });
 
 test('create_session：満席などの理由はそのまま返し、受け付けない項目は送らない', async () => {
