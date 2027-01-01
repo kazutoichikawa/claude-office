@@ -1,6 +1,6 @@
 import type { StartKind } from '@/domain/types';
 import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
-import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe, TicketSubtask } from '@/domain/ticket';
+import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe, TicketSubtask, TokenSource } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, ShelfItem, ShelfItemInput, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
@@ -89,10 +89,13 @@ export interface CompanyDataSource {
   /** id があれば置き換え、無ければ足す */
   saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string): Promise<TicketConnectionState>;
   deleteTicketConnection(id: string): Promise<void>;
+  /** Jira の API トークンを Keychain に登録する・消す */
+  saveTicketToken(token: string): Promise<Pick<TicketConnectionState, 'tokenSource' | 'tokenError'>>;
+  deleteTicketToken(): Promise<void>;
 }
 
-/** Jira の接続設定。tokenSet は .env に API トークンがあるか */
-export interface TicketConnectionState { connections: TicketConnection[]; tokenSet: boolean }
+/** Jira の接続設定。tokenSource は API トークンのある場所（無いか読めなければ null）、tokenError は Keychain を読めなかったわけ */
+export interface TicketConnectionState { connections: TicketConnection[]; tokenSource: TokenSource | null; tokenError: string | null }
 
 /** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く。openUrl は、Claude Desktop で始めるリンク */
 export type CreatedSession = Session & { linkToken?: string; openUrl?: string };
@@ -193,6 +196,8 @@ export class MockDataSource implements CompanyDataSource {
   async testTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async saveTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async deleteTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
+  async saveTicketToken(): Promise<never> { throw new Error(TASK_OFFLINE); }
+  async deleteTicketToken(): Promise<never> { throw new Error(TASK_OFFLINE); }
 
   /** モックは保存しない（再読み込みで元に戻る） */
   async renameSession(sessionId: string, title: string): Promise<Session> {
@@ -405,6 +410,8 @@ export class HttpDataSource implements CompanyDataSource {
     return id ? this.send<TicketConnectionState>('PUT', `/ticket-connections/${encodeURIComponent(id)}`, input) : this.send<TicketConnectionState>('POST', '/ticket-connections', input);
   }
   deleteTicketConnection(id: string) { return this.remove(`/ticket-connections/${encodeURIComponent(id)}`); }
+  saveTicketToken(token: string) { return this.send<Pick<TicketConnectionState, 'tokenSource' | 'tokenError'>>('PUT', '/ticket-token', { token }); }
+  deleteTicketToken() { return this.remove('/ticket-token'); }
 }
 
 export interface LoadedData {

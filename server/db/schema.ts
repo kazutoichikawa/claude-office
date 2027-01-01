@@ -224,7 +224,7 @@ export const taskFiles = sqliteTable(
   ],
 );
 
-/** 外部のチケット（Jira）の接続設定。1スペースに1行。API トークンは入れない（.env の JIRA_API_TOKEN） */
+/** 外部のチケット（Jira）の接続設定。1スペースに1行。API トークンは入れない（Keychain） */
 export const ticketConnections = sqliteTable(
   'ticket_connections',
   {

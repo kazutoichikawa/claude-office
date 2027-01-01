@@ -73,6 +73,9 @@ export interface Actions {
   /** id があれば置き換え、無ければ足す */
   saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string): Promise<Result>;
   deleteTicketConnection(id: string): Promise<Result>;
+  /** Jira の API トークンを Keychain に登録する・消す */
+  saveTicketToken(token: string): Promise<Result>;
+  deleteTicketToken(): Promise<Result>;
   // 共通
   openUrl(url: string): void;
   /** 紐づいたセッションを Claude Desktop で開く。開けるものが無ければ false */
@@ -633,6 +636,24 @@ export function makeActions(
         return { ok: true };
       } catch (e) {
         return failure(e, '連携を外せませんでした');
+      }
+    },
+    saveTicketToken: async (token) => {
+      try {
+        await source.saveTicketToken(token);
+        toast('API トークンを Keychain に保存しました');
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'API トークンを保存できませんでした');
+      }
+    },
+    deleteTicketToken: async () => {
+      try {
+        await source.deleteTicketToken();
+        toast('API トークンを Keychain から削除しました');
+        return { ok: true };
+      } catch (e) {
+        return failure(e, 'API トークンを削除できませんでした');
       }
     },
 

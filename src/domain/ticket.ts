@@ -276,6 +276,18 @@ export function validateTicketPatch(raw: unknown): Check<TicketPatch> {
   return { ok: true, value: out };
 }
 
+/** API トークンのある場所。env は .env か環境変数の JIRA_API_TOKEN */
+export type TokenSource = 'keychain' | 'env';
+export const TOKEN_MAX = 1000;
+
+/** 登録する API トークン。貼り付けで付いた前後の空白と改行は除く */
+export function validateToken(raw: unknown): Check<string> {
+  const token = typeof raw === 'string' ? raw.trim() : '';
+  if (!token) return { ok: false, error: 'API トークンを入れてください' };
+  if (token.length > TOKEN_MAX || !/^[\x21-\x7e]+$/.test(token)) return { ok: false, error: 'API トークンの形が正しくありません。Atlassian のページでコピーしたものを、そのまま貼ってください' };
+  return { ok: true, value: token };
+}
+
 /** 設定の入力。サイトは https://<サイト>.atlassian.net だけ（ほかの場所には問い合わせない） */
 export function validateConnectionInput(raw: unknown): Check<TicketConnectionInput> {
   const bad = (error: string) => ({ ok: false as const, error });

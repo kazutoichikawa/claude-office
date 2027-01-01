@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
-import { spaceStatuses, type JiraIssue, type JiraTransition, type TicketConnection, type TicketConnectionInput, type TicketProbe } from '@/domain/ticket';
+import { KeychainError, readToken } from '@server/lib/keychain';
+import { spaceStatuses, type JiraIssue, type JiraTransition, type TicketConnection, type TicketConnectionInput, type TicketProbe, type TokenSource } from '@/domain/ticket';
 
 /**
  * Jira Cloud の REST API（v3）。スコープ付きの API トークンを使うので、サイトではなく api.atlassian.com に送る。
- * トークンは .env の JIRA_API_TOKEN だけに置き、DB・画面・ログには出さない
+ * トークンは Keychain（無ければ .env の JIRA_API_TOKEN）に置き、DB・API の返事・ログには出さない
  */
 const GATEWAY = 'https://api.atlassian.com/ex/jira';
 const TIMEOUT_MS = 20_000;
@@ -19,11 +20,21 @@ export class JiraError extends Error {
   }
 }
 
-/** .env を毎回読む（書き換えたあと、サーバーを起動し直さなくてよいように） */
-export async function jiraToken(): Promise<string | null> {
+/**
+ * トークンと、そのある場所。Keychain に無いときだけ .env を見る（読めないときは、古い .env のものを使わずにエラーにする）。
+ * どちらも毎回読む（変えたあと、サーバーを起動し直さなくてよいように）
+ */
+export async function findToken(): Promise<{ token: string | null; source: TokenSource | null }> {
+  const saved = await readToken().catch((e: unknown) => {
+    throw e instanceof KeychainError ? new JiraError(e.message, e.status, 0) : e;
+  });
+  if (saved) return { token: saved, source: 'keychain' };
   const file = await readFile('.env', 'utf8').then(parseEnv).catch(() => ({}) as NodeJS.Dict<string>);
-  return (file.JIRA_API_TOKEN ?? process.env.JIRA_API_TOKEN ?? '').trim() || null;
+  const token = (file.JIRA_API_TOKEN ?? process.env.JIRA_API_TOKEN ?? '').trim() || null;
+  return { token, source: token ? 'env' : null };
 }
+
+export const jiraToken = async (): Promise<string | null> => (await findToken()).token;
 
 type Auth = Pick<TicketConnection, 'cloudId' | 'accountEmail'>;
 
@@ -41,7 +52,7 @@ function errorOf(status: number, body: { errorMessages?: string[]; errors?: Reco
   const fields = Object.keys(body?.errors ?? {});
   const detail = [...(body?.errorMessages ?? []), ...Object.values(body?.errors ?? {})].join(' / ').slice(0, 300);
   const more = detail ? `：${detail}` : '';
-  if (status === 401) return new JiraError('Jira にログインできませんでした。メールアドレスと、.env の JIRA_API_TOKEN（期限切れ・権限）を確かめてください', 502, status);
+  if (status === 401) return new JiraError('Jira にログインできませんでした。メールアドレスと、設定ページの API トークン（期限切れ・権限）を確かめてください', 502, status);
   if (status === 403) return new JiraError(`Jira の権限がありません（${what}）${more}`, 502, status);
   if (status === 404) return new JiraError(`Jira で見つかりませんでした（${what}）`, 404, status);
   if (status === 413) return new JiraError(`Jira に添付できる大きさか数を超えています（${what}）${more}`, 409, status);
@@ -52,7 +63,7 @@ function errorOf(status: number, body: { errorMessages?: string[]; errors?: Reco
 
 async function call<T>(auth: Auth, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, what: string, body?: unknown): Promise<T> {
   const token = await jiraToken();
-  if (!token) throw new JiraError('.env に JIRA_API_TOKEN がありません', 409, 0);
+  if (!token) throw new JiraError('Jira の API トークンがありません。設定ページで登録してください', 409, 0);
   const form = body instanceof FormData;
   const res = await send(
     `${GATEWAY}/${encodeURIComponent(auth.cloudId)}/rest/api/3${path}`,
