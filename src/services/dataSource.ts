@@ -93,8 +93,8 @@ export interface CompanyDataSource {
 /** Jira の接続設定。tokenSet は .env に API トークンがあるか */
 export interface TicketConnectionState { connections: TicketConnection[]; tokenSet: boolean }
 
-/** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く */
-export type CreatedSession = Session & { linkToken?: string };
+/** 作成したセッション。Code なら、送信されたセッションと結びつける目印の token が付く。openUrl は、Claude Desktop で始めるリンク */
+export type CreatedSession = Session & { linkToken?: string; openUrl?: string };
 
 const PRODUCT_OFFLINE = 'API に接続できないため、プロダクトを保存できません';
 const SHELF_OFFLINE = 'API に接続できないため、資料を保存できません';

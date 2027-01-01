@@ -248,14 +248,14 @@ export function makeActions(
     // ---------- Claude（セッション） ----------
     addSession: async (zoneId, name, kind) => {
       try {
-        const { linkToken, ...created } = await source.createSession(zoneId, name, kind);
+        const { linkToken, openUrl: startUrl, ...created } = await source.createSession(zoneId, name, kind);
         dispatch({ type: 'sessions/upsert', session: created });
         const dept = getState().departments.find((d) => d.id === zoneId)?.name ?? '';
         toast(fallback ? 'DB未接続のため、この追加は保存されません' : `${dept}に「${created.title}」が着席しました`);
         return {
           ok: true,
           agentId: agentIdOf(created.id),
-          openUrl: newSessionOpenUrl(kind ?? 'code', { department: dept, name: created.title, token: linkToken }),
+          openUrl: startUrl ?? newSessionOpenUrl(kind ?? 'code', { department: dept, name: created.title, token: linkToken }),
         };
       } catch (e) {
         return failure(e, '追加に失敗しました');
@@ -651,17 +651,17 @@ export function makeEventHandlers(getState: () => AppState, dispatch: (a: Action
       dispatch({ type: 'sessions/upsert', session });
       toast(`「${session.title}」が Claude Desktop のセッションに紐づきました`);
     },
-    /** Claude Desktop で始めた Code のセッションが、未配属として足された */
+    /** セッションが足された。Claude Desktop で始めたもの（未配属）なら知らせる */
     sessionAdded(session: Session): void {
       const known = getState().sessions.some((s) => s.id === session.id);
       dispatch({ type: 'sessions/upsert', session });
-      if (!known) toast(`Claude Desktop の「${session.title}」がやってきました`);
+      if (!known && session.departmentId === null) toast(`Claude Desktop の「${session.title}」がやってきました`);
     },
     /** 名前・部署が変わった */
     sessionUpdated(session: Session): void {
       if (getState().sessions.some((s) => s.id === session.id)) dispatch({ type: 'sessions/upsert', session });
     },
-    /** 部署の Claude に連携されて未配属から外れた、または Claude Desktop で消えた（title がある） */
+    /** 部署の Claude に連携されて未配属から外れた、削除された、または Claude Desktop で消えた（title がある） */
     sessionRemoved(sessionId: string, title?: string): void {
       dispatch({ type: 'sessions/remove', id: sessionId });
       if (title) toast(`「${title}」は Claude Desktop で消えたので、オフィスから外しました`);

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeActions, makeEventHandlers } from '@/app/actions';
+import { agentIdOf } from '@/app/ids';
 import { reducer, initialState, type Action, type AppState } from '@/app/store';
 import { ApiError, type CompanyDataSource } from '@/services/dataSource';
 import type { Department, Product, Session, Task } from '@/domain/types';
@@ -83,6 +84,30 @@ test('未配属のセッションは、届いたら足され、部署に入れ�
   assert.equal(state.sessions.length, 1);
   h.sessionRemoved('u');
   assert.equal(state.sessions.length, 0);
+});
+
+test('addSession は、通知が先に届いても1人だけ足し、目印とリンクは覚えない', async () => {
+  const created = sess('n', 'd1', '新人');
+  const { actions, get } = setup({
+    createSession: async () => {
+      makeEventHandlers(get, (a) => { Object.assign(get(), reducer(get(), a)); }).sessionAdded(created);
+      return { ...created, linkToken: 'abcd1234', openUrl: 'claude://code/new?q=x' };
+    },
+  });
+  assert.deepEqual(await actions.addSession('d1', '新人', 'code'), { ok: true, agentId: agentIdOf('n'), openUrl: 'claude://code/new?q=x' });
+  assert.deepEqual(get().sessions.filter((s) => s.id === 'n'), [created]);
+  assert.equal(get().toast?.text, '開発に「新人」が着席しました');
+});
+
+test('sessionAdded は、未配属で来たときだけ「やってきました」と知らせる', () => {
+  let state: AppState = initialState({ departments: [dept('d1', '開発')], sessions: [], products: [], shelfItems: [] });
+  const h = makeEventHandlers(() => state, (a) => { state = reducer(state, a); });
+  const told = () => state.toast?.text ?? '';
+  h.sessionAdded(sess('a', 'd1', '着席'));
+  assert.equal(state.sessions.length, 1);
+  assert.equal(told(), '');
+  h.sessionAdded({ ...sess('u', 'd1', '散歩'), departmentId: null });
+  assert.match(told(), /「散歩」がやってきました/);
 });
 
 test('updateTask は、先に画面を変え、保存できなければ変えた項目だけを元に戻す', async () => {

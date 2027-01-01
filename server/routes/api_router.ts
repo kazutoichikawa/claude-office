@@ -32,7 +32,7 @@ import { linkTaskSession } from '@server/api/tasks/linkTaskSession';
 import { linkTicketSession } from '@server/api/tickets/linkTicketSession';
 import { startTask } from '@server/api/tasks/startTask';
 import { addTaskFile, deleteTaskFile, getTaskFile } from '@server/api/tasks/taskFileRoutes';
-import { createTask, deleteTask, listTasks, updateTask } from '@server/api/tasks/taskRoutes';
+import { createTask, deleteTask, listTasks, setTaskStatus, updateTask } from '@server/api/tasks/taskRoutes';
 
 /** 画面（フロントエンド）向けの API */
 export const apiRouter = new Router();
@@ -56,6 +56,7 @@ apiRouter
   .post('/tasks', createTask)
   .patch('/tasks/:id', updateTask)
   .delete('/tasks/:id', deleteTask)
+  .put('/tasks/:id/status', setTaskStatus)
   .post('/tasks/:id/start', startTask)
   .put('/tasks/:id/claude-session', linkTaskSession)
   .put('/tickets/:id/claude-session', linkTicketSession)

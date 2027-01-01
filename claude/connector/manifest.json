@@ -2,14 +2,21 @@
   "manifest_version": "0.2",
   "name": "claude-office",
   "display_name": "Claude Office",
-  "version": "1.0.0",
-  "description": "Claude との会話から、この Mac の Claude Office にタスクを作る",
+  "version": "1.1.0",
+  "description": "Claude との会話から、この Mac の Claude Office にタスクを作り・ステータスを変え、セッションを追加・削除する",
   "author": { "name": "claude-company" },
   "server": {
     "type": "binary",
     "entry_point": "run.sh",
     "mcp_config": { "command": "/bin/bash", "args": ["${__dirname}/run.sh"], "env": {} }
   },
-  "tools": [{ "name": "create_task", "description": "Claude Office にタスクを1つ追加する" }],
+  "tools": [
+    { "name": "create_task", "description": "Claude Office にタスクを1つ追加する" },
+    { "name": "list_tasks", "description": "Claude Office のタスクの一覧を見る" },
+    { "name": "update_task_status", "description": "Claude Office のタスクのステータスを変える" },
+    { "name": "list_sessions", "description": "Claude Office の部署とセッションの一覧を見る" },
+    { "name": "create_session", "description": "Claude Office の部署に、新しいセッションを1つ追加する" },
+    { "name": "delete_session", "description": "Claude Office から、セッションを1つ削除する（Claude Desktop の会話は残る）" }
+  ],
   "compatibility": { "platforms": ["darwin"] }
 }

@@ -2,16 +2,17 @@ import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { watchOpened } from '@server/lib/autoLink';
 import { readJsonBody, sendError, sendJson } from '@server/lib/http';
+import { publish } from '@server/lib/liveEvents';
 import type { NewSessionKind, SessionStatus } from '@/domain/types';
 import { CLAUDE_COLORS, parseClaudeUrl, randomClaudeColor, SEATS_PER_DEPARTMENT, validateClaudeName } from '@/domain/rules';
-import { createLinkToken } from '@/domain/sessionState';
+import { createLinkToken, newSessionOpenUrl } from '@/domain/sessionState';
 
 const STATUSES: SessionStatus[] = ['idle', 'processing', 'awaiting_approval', 'awaiting_input'];
 const KINDS: NewSessionKind[] = ['code', 'chat', 'cowork'];
 const isStatus = (v: unknown): v is SessionStatus => STATUSES.includes(v as SessionStatus);
 const isKind = (v: unknown): v is NewSessionKind => KINDS.includes(v as NewSessionKind);
 
-/** POST /api/sessions — セッション作成 { departmentId, title, kind?, status?, url? }。種類があれば紐づけの目印 linkToken も返す。部署が満席なら 409 */
+/** POST /api/sessions — セッション作成 { departmentId, title, kind?, status?, url? }。種類があれば、紐づけの目印 linkToken と、始めるリンク openUrl も返す。部署が満席なら 409 */
 export async function createSession(ctx: RouterContext): Promise<void> {
   const body = readJsonBody(ctx);
   const departmentId = body?.departmentId;
@@ -32,7 +33,8 @@ export async function createSession(ctx: RouterContext): Promise<void> {
   }
   const kind = body.kind;
   if (kind !== undefined && !isKind(kind)) return sendError(ctx, 400, `kind は ${KINDS.join(' / ')} のいずれか`);
-  if (!(await repo.departmentExists(departmentId))) return sendError(ctx, 404, '部署が見つかりません');
+  const department = (await repo.listDepartments()).find((d) => d.id === departmentId);
+  if (!department) return sendError(ctx, 404, '部署が見つかりません');
   if ((await repo.countSessions(departmentId)) >= SEATS_PER_DEPARTMENT) {
     return sendError(ctx, 409, `この部署は満席です（${SEATS_PER_DEPARTMENT}席）`);
   }
@@ -41,5 +43,9 @@ export async function createSession(ctx: RouterContext): Promise<void> {
   // 受け取った項目のうち、使うものだけを渡す（id など任意の項目を DB に入れない）
   const session = await repo.createSession({ title: name.name, color, departmentId, status, url, kind, linkToken });
   if (kind && linkToken) watchOpened(linkToken, kind);
-  sendJson(ctx, 201, linkToken ? { ...session, linkToken } : session);
+  // 外（Claude の MCP）から足されたものも、開いている画面にすぐ出す
+  publish({ type: 'session-added', session });
+  if (!kind || !linkToken) return sendJson(ctx, 201, session);
+  const openUrl = newSessionOpenUrl(kind, { department: department.name, name: session.title, token: linkToken });
+  sendJson(ctx, 201, { ...session, linkToken, openUrl });
 }

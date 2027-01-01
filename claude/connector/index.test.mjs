@@ -15,14 +15,14 @@ after(() => {
   for (const close of closers) close();
 });
 
-/** 偽の API。受け取った本文を requests にためる */
+/** 偽の API。受け取った本文（無ければ undefined）を requests にためる */
 async function fakeApi(handler) {
   const requests = [];
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    requests.push({ method: req.method, url: req.url, body: JSON.parse(raw) });
-    handler(res, requests.at(-1).body);
+    requests.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined });
+    handler(res, requests.at(-1).body, requests.at(-1));
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   closers.push(() => {
@@ -45,14 +45,14 @@ function connect(port, env = {}) {
     assert.equal(reply.id, id);
     return reply;
   };
-  const create = async (args) => {
-    const { result } = await request('tools/call', { name: 'create_task', arguments: args });
+  const call = async (name, args) => {
+    const { result } = await request('tools/call', { name, arguments: args });
     return { isError: result.isError, text: result.content[0].text };
   };
-  return { request, create, write: (line) => child.stdin.write(`${line}\n`) };
+  return { request, call, create: (args) => call('create_task', args), write: (line) => child.stdin.write(`${line}\n`) };
 }
 
-test('つなぐと、create_task だけを知らせる。通知と壊れた行には返事をしない', async () => {
+test('つなぐと、6つのツールを知らせる。通知と壊れた行には返事をしない', async () => {
   const mcp = connect(9);
   const init = await mcp.request('initialize', { protocolVersion: '2025-03-26', capabilities: {} });
   assert.equal(init.result.protocolVersion, '2025-03-26');
@@ -61,8 +61,9 @@ test('つなぐと、create_task だけを知らせる。通知と壊れた行�
   mcp.write('{');
   mcp.write('null');
   const { tools } = (await mcp.request('tools/list')).result;
-  assert.deepEqual(tools.map((t) => t.name), ['create_task']);
-  assert.deepEqual(tools[0].inputSchema.required, ['title', 'kind']);
+  assert.deepEqual(tools.map((t) => t.name), ['create_task', 'list_tasks', 'update_task_status', 'list_sessions', 'create_session', 'delete_session']);
+  assert.deepEqual(tools.map((t) => t.inputSchema.required ?? []), [['title', 'kind'], [], ['taskId', 'title', 'status'], [], ['departmentId', 'title', 'kind'], ['sessionId', 'title']]);
+  assert.deepEqual(tools.map((t) => [t.annotations.readOnlyHint, t.annotations.destructiveHint]), [[false, false], [true, false], [false, false], [true, false], [false, false], [false, true]]);
   assert.equal((await mcp.request('nope')).error.code, -32601);
   assert.equal((await mcp.request('tools/call', { name: 'delete_task' })).error.code, -32602);
 });
@@ -116,6 +117,145 @@ test('別のアプリが答えたら、作ったと言わない', async () => {
   const api = await fakeApi((res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<html></html>'));
   const got = await connect(api.port).create({ title: 'a', kind: 'work' });
   assert.equal(got.isError, true);
+});
+
+const TASKS = [
+  { id: 't1', title: '競合を調べる', kind: 'research', status: 'todo', startDate: '2027-01-04', endDate: '2027-01-05', steps: '秘密の手順', refUrl: 'https://example.com', sessionId: 's1' },
+  { id: 't2', title: '直す', kind: 'build', status: 'done', startDate: null, endDate: null, steps: '', refUrl: '', sessionId: null },
+];
+/** タスクのある、偽の API */
+const taskApi = (onPut = (res, body) => json(res, 200, { ...TASKS[0], ...body })) =>
+  fakeApi((res, body, { method }) => (method === 'PUT' ? onPut(res, body) : json(res, 200, TASKS)));
+
+test('list_tasks：終わっていないタスクを返す。includeDone なら完了も返す。手順と URL は返さない', async () => {
+  const mcp = connect((await taskApi()).port);
+  const t1 = { id: 't1', title: '競合を調べる', kind: 'research', status: 'todo', startDate: '2027-01-04', endDate: '2027-01-05' };
+  const t2 = { id: 't2', title: '直す', kind: 'build', status: 'done', startDate: null, endDate: null };
+  const got = await mcp.call('list_tasks');
+  assert.equal(got.isError, false);
+  assert.deepEqual(JSON.parse(got.text), { tasks: [t1] });
+  assert.deepEqual(JSON.parse((await mcp.call('list_tasks', { includeDone: true })).text), { tasks: [t1, t2] });
+});
+
+test('update_task_status：ID と名前が合うタスクのステータスだけを変える', async () => {
+  const api = await taskApi();
+  const mcp = connect(api.port);
+  for (const args of [
+    { taskId: 't1', title: '直す', status: 'doing' }, { taskId: 'nai', title: '直す', status: 'doing' },
+    { taskId: 't1', title: '競合を調べる', status: 'nai' }, { taskId: 't1', title: '競合を調べる' }, { taskId: 't1', title: '競合を調べる', status: 'doing', steps: 'x' },
+  ]) assert.equal((await mcp.call('update_task_status', args)).isError, true, JSON.stringify(args));
+  const puts = () => api.requests.filter((r) => r.method === 'PUT');
+  assert.deepEqual(puts(), []);
+  const got = await mcp.call('update_task_status', { taskId: 't1', title: '競合を調べる', status: 'doing' });
+  assert.equal(got.isError, false);
+  assert.match(got.text, /「競合を調べる」.*TODO.*進行中/);
+  assert.deepEqual(puts(), [{ method: 'PUT', url: '/api/tasks/t1/status', body: { status: 'doing' } }]);
+  // もうそのステータスなら、送らない
+  const same = await mcp.call('update_task_status', { taskId: 't2', title: '直す', status: 'done' });
+  assert.equal(same.isError, false);
+  assert.match(same.text, /すでに完了/);
+  assert.equal(puts().length, 1);
+});
+
+test('update_task_status：変えられなければ、変えたと言わない', async () => {
+  const args = { taskId: 't1', title: '競合を調べる', status: 'done' };
+  const refused = await taskApi((res) => json(res, 404, { error: 'タスクが見つかりません' }));
+  const bad = await connect(refused.port).call('update_task_status', args);
+  assert.equal(bad.isError, true);
+  assert.match(bad.text, /タスクが見つかりません/);
+  const silent = await taskApi(() => {});
+  const late = await connect(silent.port, { CLAUDE_OFFICE_TIMEOUT_MS: '300' }).call('update_task_status', args);
+  assert.equal(late.isError, true);
+  assert.match(late.text, /変わっている可能性/);
+});
+
+const DEPARTMENTS = [{ id: 'd1', name: '開発部' }, { id: 'd2', name: '営業部' }];
+const SESSIONS = [
+  { id: 's1', title: 'Claude', departmentId: 'd1', status: 'idle', kind: 'code' },
+  { id: 's2', title: '散歩中', departmentId: null, status: 'processing', claudeCodeConnected: true, claudeCodeCwd: '/Users/me/secret', url: 'https://claude.ai/chat/abc' },
+];
+/** 部署とセッションのある、偽のオフィス */
+const office = (onDelete = (res) => res.writeHead(204).end()) =>
+  fakeApi((res, _, { method, url }) => {
+    if (method === 'DELETE') return onDelete(res);
+    json(res, 200, url === '/api/departments' ? DEPARTMENTS : SESSIONS);
+  });
+
+test('list_sessions：部署の空席と、セッションの ID・状態を返す。URL と作業フォルダは返さない', async () => {
+  const api = await office();
+  const got = await connect(api.port).call('list_sessions');
+  assert.equal(got.isError, false);
+  const list = JSON.parse(got.text);
+  assert.deepEqual(list.departments, [{ id: 'd1', name: '開発部', freeSeats: 9 }, { id: 'd2', name: '営業部', freeSeats: 10 }]);
+  assert.deepEqual(list.sessions, [
+    { id: 's1', title: 'Claude', department: '開発部', kind: 'code', state: '未紐づけ' },
+    { id: 's2', title: '散歩中', department: '未配属', kind: null, state: '処理中' },
+  ]);
+});
+
+test('create_session：部署に追加し、始めるリンクを返す', async () => {
+  const openUrl = 'claude://code/new?q=x';
+  const api = await fakeApi((res, body) => json(res, 201, { id: 's9', status: 'idle', linkToken: 'abcd1234', openUrl, ...body }));
+  const args = { departmentId: 'd1', title: '新人', kind: 'code' };
+  const got = await connect(api.port).call('create_session', args);
+  assert.equal(got.isError, false);
+  assert.match(got.text, /「新人」/);
+  assert.ok(got.text.includes(openUrl));
+  assert.deepEqual(api.requests, [{ method: 'POST', url: '/api/sessions', body: args }]);
+});
+
+test('create_session：満席などの理由はそのまま返し、受け付けない項目は送らない', async () => {
+  const api = await fakeApi((res) => json(res, 409, { error: 'この部署は満席です（10席）' }));
+  const mcp = connect(api.port);
+  const full = await mcp.call('create_session', { departmentId: 'd1', title: 'a', kind: 'chat' });
+  assert.equal(full.isError, true);
+  assert.match(full.text, /満席/);
+  const extra = await mcp.call('create_session', { departmentId: 'd1', title: 'a', kind: 'chat', url: 'https://claude.ai/chat/x' });
+  assert.equal(extra.isError, true);
+  assert.match(extra.text, /url/);
+  assert.equal(api.requests.length, 1);
+});
+
+test('create_session：種類が無ければ、送らずに断る（始めるリンクを返せないため）', async () => {
+  const api = await fakeApi((res) => json(res, 201, { id: 's9', title: 'a' }));
+  const got = await connect(api.port).call('create_session', { departmentId: 'd1', title: 'a' });
+  assert.equal(got.isError, true);
+  assert.match(got.text, /kind/);
+  assert.equal(api.requests.length, 0);
+});
+
+test('delete_session：ID と名前が合うものだけを消す', async () => {
+  const api = await office();
+  const mcp = connect(api.port);
+  for (const args of [{ sessionId: 's1', title: '散歩中' }, { sessionId: 'nai', title: 'Claude' }, { sessionId: 's1' }]) {
+    assert.equal((await mcp.call('delete_session', args)).isError, true);
+  }
+  assert.equal(api.requests.some((r) => r.method === 'DELETE'), false);
+  const got = await mcp.call('delete_session', { sessionId: 's1', title: 'Claude' });
+  assert.equal(got.isError, false);
+  assert.match(got.text, /「Claude」.*開発部/);
+  assert.deepEqual(api.requests.filter((r) => r.method === 'DELETE').map((r) => r.url), ['/api/sessions/s1']);
+});
+
+test('delete_session：消せなければ、消したと言わない', async () => {
+  const refused = await office((res) => json(res, 404, { error: 'not found' }));
+  const bad = await connect(refused.port).call('delete_session', { sessionId: 's1', title: 'Claude' });
+  assert.equal(bad.isError, true);
+  const silent = await office(() => {});
+  const late = await connect(silent.port, { CLAUDE_OFFICE_TIMEOUT_MS: '300' }).call('delete_session', { sessionId: 's1', title: 'Claude' });
+  assert.equal(late.isError, true);
+  assert.match(late.text, /削除されている可能性/);
+});
+
+test('ほかのツールも、アプリが止まっていれば起動を促し、別のアプリの応答は失敗にする', async () => {
+  const html = await fakeApi((res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<html></html>'));
+  const calls = [['list_tasks', {}], ['update_task_status', { taskId: 't1', title: 'a', status: 'done' }], ['list_sessions', {}], ['create_session', { departmentId: 'd1', title: 'a', kind: 'chat' }], ['delete_session', { sessionId: 's1', title: 'Claude' }]];
+  const wrong = connect(html.port);
+  for (const [name, args] of calls) assert.equal((await wrong.call(name, args)).isError, true, name);
+  html.server.closeAllConnections();
+  html.server.close();
+  await once(html.server, 'close');
+  for (const [name, args] of calls) assert.match((await wrong.call(name, args)).text, /起動/, name);
 });
 
 test('サンドボックス：自分のコードと指定のポート以外には、手を出せない', async () => {

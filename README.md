@@ -84,7 +84,7 @@ sqlite3 ~/Library/Application\ Support/Claude\ Office/claude-office.db ".backup 
 この Mac の中からだけ使える。画面・Mac アプリ・Claude の拡張機能（MCP）は `localhost`、Claude Code のフックは Unix ソケットで届き、同じ Wi-Fi のほかの端末からは届かない。
 
 - API は `127.0.0.1` と `::1` だけで待ち受ける（`server/index.ts`）。さらに、接続元か Host がこの Mac でないとき、Origin が Host と違うときは 403 で断る（`src/domain/localAccess.ts`）。ブラウザで開いたよそのサイトや、この Mac の別のポートのページからの呼び出しも、これで断る。
-- API には鍵が要る（`requireKey`）。鍵はサーバーが `~/Library/Application Support/claude-company/api-key`（自分だけが読める）に作り、画面のサーバー（Vite）が中継するときに付ける。鍵なしで使えるのは、`GET /api/health`・`POST /api/tasks`（MCP のタスクの追加）だけ（`isOpenRoute`）。
+- API には鍵が要る（`requireKey`）。鍵はサーバーが `~/Library/Application Support/claude-company/api-key`（自分だけが読める）に作り、画面のサーバー（Vite）が中継するときに付ける。鍵なしで使えるのは、`GET /api/health` と、MCP が使う `GET /api/tasks`・`POST /api/tasks`・`PUT /api/tasks/:id/status`・`GET /api/departments`・`GET /api/sessions`・`POST /api/sessions`・`DELETE /api/sessions/:id` だけ（`isOpenRoute`）。この Mac のほかのプログラムからも、これらは鍵なしで使える。
 - フックは、同じフォルダの Unix ソケット（`hooks.sock`、自分だけが開ける）だけで受ける。会話やツールの中身が入るので、ポートを先に使ったほかのプログラムに渡らないようにしている。
 - 画面のサーバー（5173・5273）は、この Mac の中のどのアプリからでも使える。そこを通せば、フック以外の API は使えてしまう。
 - 画面と API は、よそのサイトの枠の中に出せない（`frame-ancestors 'none'`）。
@@ -142,17 +142,30 @@ Jira の Planyway のようなタイムライン。1行に1タスクで、左に
 - 受け持ったタスクがすべて完了した未配属の Claude は、「オフィス」のタブのフロアと一覧からもいなくなる（セッションは消さない。完了をやめると戻る）。部署の Claude は部署に残る。
 - タスクを消してもセッションは残る。ただし、発行してまだ送信していないセッションは一緒に消す。担当の Claude を消しても、タスクは担当なしで残る。
 
-### Claude の会話からタスクを作る（MCP）
+### Claude の会話から、タスクとセッションを操作する（MCP）
 
-Claude に「これを Claude Office のタスクにして」と頼むと、この Mac の中で動く MCP サーバー（`claude/connector/index.mjs`、ツールは `create_task` の1つ）が `POST /api/tasks` を呼んで追加する。
+Claude に「これを Claude Office のタスクにして」と頼むと、この Mac の中で動く MCP サーバー（`claude/connector/index.mjs`）が API を呼んで追加する。「競合調査のタスクを完了にして」「開発部に Claude を増やして」「このセッションをオフィスから消して」とも頼める。
+
+| ツール | すること |
+| --- | --- |
+| `create_task` | タスクを1つ追加する |
+| `list_tasks` | タスクの一覧（完了は、頼んだときだけ）。手順と参照URL は返さない |
+| `update_task_status` | タスク1つのステータスを変える（TODO・進行中・レビュー中・完了）。ID と名前の両方が合うときだけ |
+| `list_sessions` | 部署（空席の数つき）とセッションの一覧。セッションの URL と作業フォルダは返さない |
+| `create_session` | 部署に新しい Claude を1つ追加する（部署・名前・種類） |
+| `delete_session` | セッションを1つ削除する。ID と名前の両方が合うときだけ |
 
 - Claude Desktop：`npm run mcp:pack` で作った `claude/dist/claude-office.mcpb` をダブルクリックして入れる。直したときは、作り直して入れ直す。「すべてのデータへのアクセス権」の警告は、この Mac の中で動く拡張機能すべてに出るもので、下のように絞っていても消えない。
 - Claude Code（ターミナル）：このフォルダで `claude mcp add --scope user claude-office -- /bin/bash "$PWD/claude/connector/run.sh"`。
-- 種別は Claude が内容から選ぶ。手順・期間・参照URL・会議・目安時間も入れられる。期間を言わなければ日程なし。
-- TODO・担当なしで入り、開いている画面にもすぐ出る（SSE の `task-changed`）。作業は始まらない。
+- タスクの種別は Claude が内容から選ぶ。手順・期間・参照URL・会議・目安時間も入れられる。期間を言わなければ日程なし。
+- タスクは TODO・担当なしで入り、開いている画面にもすぐ出る（SSE の `task-changed`）。作業は始まらない。
 - アプリ（API）が動いている Mac だけで使える。接続先を変えるときは、環境変数 `CLAUDE_OFFICE_PORT`（既定は 8787）。つなげるのは、この Mac の中だけ。
 - 権限は、macOS のサンドボックスで必要な分に絞る（`run.sh` → `sandbox.sb`。書いていないことはすべて禁止）。できるのは、Node.js と自分のコードを読むことと、API のポートへの通信だけ。利用者のファイルの読み書き・ほかのプログラムの起動・インターネットへの通信はできず、環境変数も渡さない。絞れているかは `index.test.mjs` で確かめている。`index.mjs` を直接 `node` で動かすと、絞られない。
-- 一覧の取得・編集・削除、Jira への直接作成、参照資料の添付はできない。
+- ステータスの変更は、一覧の丸で選び直すのと同じ。変えるだけで、担当の Claude に作業は頼まない。Jira のチケットは変えられない。
+- セッションは、追加しただけでは始まらない（MCP は Claude Desktop を開けない）。会話に返ってくるリンクを開いて送信すると始まり、紐づく。チャットと Cowork が自動で紐づくのは、追加から30分以内に始めたときだけ（過ぎたら URL を貼る）。
+- セッションの削除は、オフィスの記録だけ。画面からの削除と同じで、Claude Desktop の会話は残り、自動では入り直さない。Claude には、対象を示して了承を得てから消すように伝えてある。
+- 追加・削除は、開いている画面にもすぐ出る（SSE の `session-added`・`session-removed`）。
+- タスクのステータスのほかの編集と削除、Jira のチケットの操作、参照資料の添付、セッションの名前の変更・部署の移動はできない。
 
 ### 参照資料
 
@@ -273,7 +286,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | PUT | `/api/departments/order` | 部署の並び替え `{ ids }`（今ある部署の ID をすべて、新しい順に）。部署一覧を返す |
 | PATCH | `/api/departments/:id` | 部署名の変更 `{ name }`（前後の空白を除いて1〜20文字） |
 | GET | `/api/sessions` | セッション一覧 |
-| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。kind は `code` / `chat` / `cowork`。種類があれば紐づけの目印 `linkToken` を返す。部署が満席=10件なら 409 |
+| POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。kind は `code` / `chat` / `cowork`。種類があれば、紐づけの目印 `linkToken` と、Claude Desktop で始めるリンク `openUrl` を返す。部署が満席=10件なら 409 |
 | PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
 | PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
@@ -287,6 +300,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET | `/api/tasks` | タスク一覧（作った順） |
 | POST | `/api/tasks` | タスクの作成 `{ title, kind, status?, startDate?, endDate?, refUrl?, meeting?, minutes?, steps?, sessionId? }`。日付は `YYYY-MM-DD` で、開始日と終了日をそろえて送る（日程なしなら両方 null） |
 | PATCH | `/api/tasks/:id` | タスクの編集（送った項目だけ更新） |
+| PUT | `/api/tasks/:id/status` | ステータスだけを変える `{ status }`（`todo` / `doing` / `review` / `done`）。MCP が鍵なしで使う |
 | DELETE | `/api/tasks/:id` | タスクの削除（参照資料も消える） |
 | POST | `/api/tasks/:id/files?name=…` | 参照資料を1つ足す。本文はファイルそのもの（`application/octet-stream`）。大きすぎれば 413、10個を超えれば 409 |
 | GET | `/api/tasks/:id/files/:fileId` | 参照資料を開く |
@@ -544,7 +558,7 @@ src/
       ├─ OfficeDialog.tsx     部署・Claude の名前の変更・紐づけ・削除などのモーダル（画面は office/）
       └─ ProductDialog.tsx    プロダクトの詳細・作成・編集・削除、費用・売上実績の内訳のモーダル（画面は product/）
 claude/
-├─ connector/                 タスクを作る MCP サーバー（index.mjs）、権限を絞る起動役（run.sh・sandbox.sb）、Claude Desktop の拡張機能の定義（manifest.json）
+├─ connector/                 タスクとセッションを操作する MCP サーバー（index.mjs）、権限を絞る起動役（run.sh・sandbox.sb）、Claude Desktop の拡張機能の定義（manifest.json）
 └─ pack.sh                    拡張機能（.mcpb）を claude/dist に作る（npm run mcp:pack）
 ```
 

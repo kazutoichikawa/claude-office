@@ -3,8 +3,8 @@ import * as repo from '@server/repository';
 import { readJsonBody, sendError, sendJson } from '@server/lib/http';
 import { publish } from '@server/lib/liveEvents';
 import { removeTaskFolder } from '@server/lib/taskFiles';
-import type { TaskInput } from '@/domain/types';
-import { validateTaskInput } from '@/domain/taskPlan';
+import type { TaskInput, TaskStatus } from '@/domain/types';
+import { TASK_STATUSES, validateTaskInput } from '@/domain/taskPlan';
 import { isUnsent, stepsPasted } from '@/domain/taskWork';
 
 const NO_PARENT = '担当の Claude が見つかりません。画面を読み込み直してください';
@@ -38,6 +38,16 @@ export async function updateTask(ctx: RouterContext): Promise<void> {
   const ready = before && session && stepsPasted(before, check.value, session) ? await repo.finishSteps(res.id, res.steps) : null;
   publish(ready ? { type: 'task-updated', task: ready } : { type: 'task-changed', task: res });
   ctx.body = ready ?? res;
+}
+
+/** PUT /api/tasks/:id/status — ステータスだけを変える { status }。鍵なしで使える（Claude の MCP）ので、ほかの項目は受け取らない */
+export async function setTaskStatus(ctx: RouterContext): Promise<void> {
+  const status = readJsonBody(ctx)?.status;
+  if (!TASK_STATUSES.includes(status as TaskStatus)) return sendError(ctx, 400, `status は ${TASK_STATUSES.join(' / ')} のいずれか`);
+  const task = await repo.updateTask(ctx.params.id, { status: status as TaskStatus });
+  if (!task || task === 'no-parent') return sendError(ctx, 404, 'タスクが見つかりません');
+  publish({ type: 'task-changed', task });
+  ctx.body = task;
 }
 
 /** DELETE /api/tasks/:id — タスクの削除。参照資料と、このタスクのために発行して、まだ送信していないセッションも一緒に消す */
