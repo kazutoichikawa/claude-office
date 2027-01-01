@@ -75,11 +75,29 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
       const r = stage.getBoundingClientRect();
       const at = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
       const target = scene.dropAt(at.x, at.y);
-      if (e.button !== 0 || scene.world.stations || !target || target === EXIT_ID || scene.occupied(at.x, at.y)) return;
+      if (e.button !== 0 || scene.world.stations || !target || target === EXIT_ID || scene.agentAt(at.x, at.y)) return;
       dispatch({ type: 'menu/open', menu: { kind: 'newSession', zoneId: target === LOBBY_ID ? null : target, at, x: e.clientX, y: e.clientY } });
     };
     stage.addEventListener('dblclick', onDoubleClick);
     return () => stage.removeEventListener('dblclick', onDoubleClick);
+  }, [scene, dispatch]);
+
+  // オフィスの Claude（と、その吹き出し）の右クリックで、一覧と同じメニューを出す。工場では出さない
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const stage = stageRef.current;
+    if (!scene || !wrap || !stage) return;
+    const onContextMenu = (e: MouseEvent) => {
+      if (scene.world.stations || !(e.target instanceof Element)) return;
+      const r = stage.getBoundingClientRect();
+      const at = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      const agentId = stage.contains(e.target) ? scene.agentAt(at.x, at.y)?.id : e.target.closest<HTMLElement>('.em')?.dataset.agentId;
+      if (!agentId) return;
+      e.preventDefault();
+      dispatch({ type: 'menu/open', menu: { kind: 'agent', agentId, x: e.clientX, y: e.clientY } });
+    };
+    wrap.addEventListener('contextmenu', onContextMenu);
+    return () => wrap.removeEventListener('contextmenu', onContextMenu);
   }, [scene, dispatch]);
 
   // 工場の持ち場の空いているところのクリックで、そのステータスのタスクを作る画面を開く。Claude を押した・ドラッグしたときは開かない
@@ -89,7 +107,7 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     const statusOf = (e: MouseEvent) => {
       const r = stage.getBoundingClientRect();
       const { x, y } = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-      return scene.world.stations && !scene.occupied(x, y) ? stationAt(scene.world.stations, x, y) : null;
+      return scene.world.stations && !scene.agentAt(x, y) ? stationAt(scene.world.stations, x, y) : null;
     };
     let pressed: TaskStatus | null = null;
     const onDown = (e: PointerEvent) => {

@@ -96,7 +96,7 @@ export class OfficeScene extends Phaser.Scene {
     // ドラッグ中は、つまんでいる Claude の下にいる人を止めない
     const active = isOver && !p.wasTouch && !agents.some((a) => a.held);
     const at = this.toWorld(p.x / this.scale.width, p.y / this.scale.height);
-    const hit = active ? agents.filter((a) => a.covers(at.x, at.y)).sort((a, b) => b.y - a.y)[0] : undefined;
+    const hit = active ? this.agentAt(at.x, at.y) : undefined;
     if (hit) this.ensureBotTextures(hit.color, hit.outfit, true);
     for (const a of agents) a.point(a === hit);
   }
@@ -229,9 +229,9 @@ export class OfficeScene extends Phaser.Scene {
     return this.world.zones.find((z) => x >= z.ox && x < z.ox + z.width && y >= z.oy && y < z.oy + z.height)?.dept.id;
   }
 
-  /** その位置に Claude がいるか */
-  occupied(x: number, y: number): boolean {
-    return [...this.agents.values()].some((a) => a.covers(x, y));
+  /** その位置にいる Claude（重なっていれば手前） */
+  agentAt(x: number, y: number): Agent | undefined {
+    return [...this.agents.values()].filter((a) => a.covers(x, y)).sort((a, b) => b.y - a.y)[0];
   }
 
   /** その位置に Claude を落とす先。オフィスなら部署の ID（部屋の外なら LOBBY_ID、右下の出口なら EXIT_ID）、工場ならタスクのステータス。無ければ null */

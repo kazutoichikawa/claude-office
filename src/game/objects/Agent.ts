@@ -204,7 +204,8 @@ export class Agent {
     this.body.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
       const e = p.event;
       const at = 'touches' in e ? e.touches[0] : e;
-      if (p.button === 0 && at) fn(this, at.clientX, at.clientY);
+      // control + クリックは右クリック
+      if (p.button === 0 && !e.ctrlKey && at) fn(this, at.clientX, at.clientY);
     });
   }
 

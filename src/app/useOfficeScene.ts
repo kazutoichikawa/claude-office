@@ -61,7 +61,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       emote: (a, e, variant) => emoteTarget.current?.emote(a, e, variant),
     });
     setDirector(d);
-    // 工場の Claude をクリック → そのタスク。部署の Claude は、つまんで移すだけ（メニューは一覧の右クリックで開く）
+    // 工場の Claude をクリック → そのタスク。部署の Claude は、つまんで移すだけ（メニューは右クリックで開く）
     const off = bus.on('agent:click', ({ agentId }) => {
       if (!scene.world.stations) return;
       const parent = latest.current.family.parents.find((p) => parentIdOf(p) === agentId);
