@@ -3,7 +3,7 @@ import { Agent, type AgentOptions } from '@/game/objects/Agent';
 import { Chats } from '@/game/scenes/Chats';
 import { crewSpots, entranceOf, exitOf, FACTORY_ID, statusAt, type CrewPlace } from '@/game/world/factoryLayout';
 import { Floor, type FamilyLink } from '@/game/world/Floor';
-import { doorOf, LOBBY_ID, movedPoint, roomWalk, sameShape, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
+import { doorOf, EXIT_ID, LOBBY_ID, movedPoint, officeExit, roomWalk, sameShape, within, type WorldLayout, type ZoneLayout } from '@/game/world/officeLayout';
 import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W, type Mark, type Outfit } from '@/game/world/sprites';
 import { hallCells, hallRoute, nearestHall, nearestIn, type Point } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
@@ -234,10 +234,11 @@ export class OfficeScene extends Phaser.Scene {
     return [...this.agents.values()].some((a) => a.covers(x, y));
   }
 
-  /** その位置に Claude を落とす先。オフィスなら部署の ID（部屋の外なら LOBBY_ID）、工場ならタスクのステータス。無ければ null */
+  /** その位置に Claude を落とす先。オフィスなら部署の ID（部屋の外なら LOBBY_ID、右下の出口なら EXIT_ID）、工場ならタスクのステータス。無ければ null */
   dropAt(x: number, y: number): string | null {
     const { stations } = this.world;
-    return stations ? statusAt(stations, x, y) : (this.zoneAt(x, y) ?? LOBBY_ID);
+    if (stations) return statusAt(stations, x, y);
+    return within(officeExit(this.world), x, y) ? EXIT_ID : (this.zoneAt(x, y) ?? LOBBY_ID);
   }
 
   /** Claude がいまいるところ（dropAt と同じ形） */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BELT, commandAt, computeFactory, crewSpots, exitArea, exitOf, laneFloor, laneShapes, LOCAL_TIER, statusAt, WALL, type CrewPlace, type JobKind, type Lane } from '@/game/world/factoryLayout';
+import { BELT, commandAt, computeFactory, crewSpots, exitArea, exitOf, laneFloor, laneShapes, LOCAL_TIER, stationAt, statusAt, WALL, type CrewPlace, type JobKind, type Lane } from '@/game/world/factoryLayout';
 
 type Box = Omit<Lane, 'key'>;
 const epic = (key: string): CrewPlace => ({ kind: 'lounge', tier: 0, lane: key, key, above: null });
@@ -53,6 +53,7 @@ test('statusAt は、落とした持ち場のステータスを返し、出荷�
     for (const s of stations) assert.equal(statusAt(stations, s.x + 20, s.y + s.height / 2), s.kind);
     const exit = exitOf(stations);
     assert.equal(statusAt(stations, exit.x, exit.y), 'done');
+    assert.equal(stationAt(stations, exit.x, exit.y), 'review'); // クリックで作るときは、完了にしない
     assert.equal(statusAt(stations, exit.x, exit.y + 40), 'review');
     assert.equal(statusAt(stations, width + 5, 50), null);
     // レビュー中で立っている Claude の足元は、出荷口の付近に入らない

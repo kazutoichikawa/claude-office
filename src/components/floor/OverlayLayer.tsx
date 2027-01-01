@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import type { Agent } from '@/game/objects/Agent';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import { furnitureRect } from '@/game/world/officeLayout';
+import { furnitureRect, officeExit } from '@/game/world/officeLayout';
 import { useApp, useFactoryTasks, useFloorWorld } from '@/app/AppContext';
 import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
 import { useAgentsVersion, type EmoteTarget } from '@/app/useOfficeScene';
@@ -41,6 +41,7 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
 
   const uiRef = useRef<HTMLDivElement>(null);
   const selRef = useRef<HTMLDivElement>(null);
+  const exitRef = useRef<HTMLDivElement>(null);
   const sbarV = useRef<HTMLDivElement>(null);
   const sbarVThumb = useRef<HTMLElement>(null);
   const sbarH = useRef<HTMLDivElement>(null);
@@ -133,6 +134,13 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       el.style.visibility = s || exit ? '' : 'hidden';
       if (s) Object.assign(el.style, pct(s.x + 4, s.y + 2));
       else if (exit) Object.assign(el.style, pct(exit.x + exit.width - 2, exit.y + exit.height + 2));
+    }
+    // オフィスの出口の看板も、つまんでいるあいだだけ、出口のすぐ上に出す
+    const out = exitRef.current;
+    if (out) {
+      const b = officeExit(scene.world);
+      out.style.visibility = [...scene.agents.values()].some((a) => a.held) ? '' : 'hidden';
+      Object.assign(out.style, pct(b.x + b.width, b.y - 2));
     }
     // まだ scene に無い部署（組み直しの前）の看板・本棚は隠しておく
     for (const [id, el] of labelEls) {
@@ -315,6 +323,11 @@ export function OverlayLayer({ scene, ref }: { scene: OfficeScene | null; ref?: 
       {scene && stations ? (
         <div className="zlabel station exit" style={{ '--zc': TASK_STATUS_LOOK.done.color } as CSSProperties} ref={setIn(stationEls, 'station', 'done')}>
           {TASK_STATUS_LOOK.done.label}
+        </div>
+      ) : null}
+      {scene && !stations ? (
+        <div className="zlabel station exit up" style={{ '--zc': '#ff5a5a' } as CSSProperties} ref={exitRef}>
+          出口（削除）
         </div>
       ) : null}
       <div className="selbox" ref={selRef} hidden />

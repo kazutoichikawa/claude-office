@@ -19,6 +19,8 @@ const HALL_TOP = 18;
 const GAP_TOP = 24;
 /** 未配属の Claude の zoneId（部署の ID とは重ならない） */
 export const LOBBY_ID = '__lobby__';
+/** オフィスの出口（ここに Claude を落とすと、確認のうえ削除する） */
+export const EXIT_ID = '__exit__';
 
 export type Rect = [number, number, number, number];
 
@@ -75,6 +77,12 @@ export interface Box {
   width: number;
   height: number;
 }
+
+/** その位置が範囲の中か */
+export const within = (b: Box, x: number, y: number): boolean => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+
+/** オフィスの出口の付近。いちばん下の通路の右端と、その外壁（通路はこれより低くならないので、部屋にはかからない） */
+export const officeExit = (w: Pick<WorldLayout, 'width' | 'height'>): Box => ({ x: w.width - M - 34, y: w.height - M - HALL_H, width: 34 + M, height: HALL_H });
 
 /** 部署の部屋の中で Claude の足元が動ける範囲。奥の家具と、左右・手前の壁ぎわの家具にかからないようにする */
 export const roomWalk = (z: ZoneLayout): Box => ({ x: z.ox + 33, y: z.oy + 56, width: z.width - 66, height: z.height - 56 - 28 });

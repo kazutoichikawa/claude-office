@@ -2,7 +2,7 @@ import { floorColumns, splitHeights } from '@/domain/floorPlan';
 import type { TicketList, TicketSync } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
-import type { Department, LedgerKind, LedgerRow, Product, Session, ShelfItem, StartKind, Task } from '@/domain/types';
+import type { Department, LedgerKind, LedgerRow, Product, Session, ShelfItem, StartKind, Task, TaskStatus } from '@/domain/types';
 
 /** 開いているモーダルの画面 */
 export type DialogState =
@@ -29,7 +29,7 @@ export type DialogState =
   // タスク
   /** taskId なし：作成 */
   /** error は、開いたときに出しておくエラー */
-  | { kind: 'taskForm'; taskId?: string; error?: string }
+  | { kind: 'taskForm'; taskId?: string; /** 追加するときの、はじめのステータス */ status?: TaskStatus; error?: string }
   | { kind: 'deleteTask'; taskId: string }
   /** 担当に、すでにあるセッションの URL を貼って登録する */
   | { kind: 'taskUrl'; taskId: string }

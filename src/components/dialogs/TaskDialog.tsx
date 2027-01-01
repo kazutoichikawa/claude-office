@@ -9,7 +9,7 @@ import { DeleteTicket, TaskToTicket, TicketForm, TicketMoves } from '@/component
 import { newTaskDefaults, TASK_KIND_LOOK, TASK_KINDS, TASK_MEETING_MAX, TASK_MINUTES_MAX, TASK_STATUS_LOOK, TASK_STATUSES, TASK_STEPS_MAX, TASK_TITLE_MAX, TASK_URL_MAX, validateTaskInput } from '@/domain/taskPlan';
 import { checkTaskFile, TASK_FILES_MAX } from '@/domain/taskFiles';
 import { canLinkUrl, isUnsent, otherAction, type TaskAction, taskAction } from '@/domain/taskWork';
-import type { Task, TaskInput } from '@/domain/types';
+import type { Task, TaskInput, TaskStatus } from '@/domain/types';
 
 const TITLE_ID = 'tkdlg-title';
 const KINDS = ['taskForm', 'deleteTask', 'taskUrl', 'moveTicket', 'taskToTicket'] as const;
@@ -34,7 +34,7 @@ export function TaskDialog() {
     <Modal open={open} labelledBy={TITLE_ID} className="dlg pdlg" onClose={nav.close} returnFocus={returnFocus}>
       {/* 開いているあいだに Claude が手順を書き終えたら、入力欄も新しくする */}
       {open && dialog.kind === 'taskForm' && task?.ticket ? <TicketForm key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
-      {open && dialog.kind === 'taskForm' && !task?.ticket ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} firstError={dialog.error} /> : null}
+      {open && dialog.kind === 'taskForm' && !task?.ticket ? <TaskForm key={task ? `${task.id}:${task.status}:${task.steps}` : 'new'} nav={nav} task={task} firstStatus={dialog.status} firstError={dialog.error} /> : null}
       {open && dialog.kind === 'deleteTask' && task?.ticket ? <DeleteTicket key={task.id} nav={nav} task={task} titleId={TITLE_ID} /> : null}
       {open && dialog.kind === 'deleteTask' && task && !task.ticket ? <DeleteTask nav={nav} task={task} /> : null}
       {open && dialog.kind === 'taskUrl' && task ? <TaskUrl nav={nav} task={task} /> : null}
@@ -47,12 +47,12 @@ export function TaskDialog() {
 /** 入力中の値。担当のセッションは、ボタンを押したときに決まるので扱わない */
 type Draft = Omit<TaskInput, 'sessionId'>;
 
-function TaskForm({ nav, task, firstError }: { nav: Nav; task?: Task; firstError?: string }) {
+function TaskForm({ nav, task, firstStatus, firstError }: { nav: Nav; task?: Task; firstStatus?: TaskStatus; firstError?: string }) {
   const { state, actions } = useApp();
   const untilClosed = useUntilClosed();
   const { inputRef, error, setError, busy, setBusy, fail } = useFieldForm();
   const [v, setV] = useState<Draft>(() => {
-    if (!task) return newTaskDefaults(new Date());
+    if (!task) return { ...newTaskDefaults(new Date()), ...(firstStatus ? { status: firstStatus } : {}) };
     const { id: _id, sessionId: _sessionId, files: _files, ...input } = task;
     return input;
   });

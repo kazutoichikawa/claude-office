@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Department } from '@/domain/types';
-import { computeWorld, doorOf, hallFloor, movedPoint, sameShape } from '@/game/world/officeLayout';
+import { computeWorld, doorOf, hallFloor, movedPoint, officeExit, sameShape } from '@/game/world/officeLayout';
 
 const depts = ['a', 'b', 'c', 'd'].map((id) => ({ id }) as Department);
 const people = [1, 8, 9, 2];
@@ -65,4 +65,14 @@ test('doorOf の入口は、どの部屋でも、すぐ下の通路に面して�
       assert.ok(hall && door.x > hall.x && door.x < hall.x + hall.width);
     }
   }
+});
+
+test('officeExit は、オフィスの右下にあり、部屋にかからない', () => {
+  for (const ratio of [0, 0.5, 1, 2])
+    for (const waiting of [0, 14]) {
+      const w = computeWorld(depts, 6, people, waiting, ratio);
+      const exit = officeExit(w);
+      assert.ok(exit.x > w.width / 2 && exit.x + exit.width <= w.width && exit.y + exit.height <= w.height);
+      for (const z of w.zones) assert.ok(exit.y >= z.oy + z.height);
+    }
 });

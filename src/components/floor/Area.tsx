@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createGame } from '@/game/createGame';
 import type { OfficeScene } from '@/game/scenes/OfficeScene';
-import { LOBBY_ID } from '@/game/world/officeLayout';
+import { stationAt } from '@/game/world/factoryLayout';
+import { EXIT_ID, LOBBY_ID } from '@/game/world/officeLayout';
 import type { Scenario, TaskStatus } from '@/domain/types';
 import { useApp, useFloorWorld } from '@/app/AppContext';
 import { useOfficeScene, type EmoteTarget } from '@/app/useOfficeScene';
@@ -52,15 +53,19 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
     return attachScrollControls(wrapRef.current, scene);
   }, [scene]);
 
-  // Claude のクリックと、部署・通路・工場の持ち場へのドラッグ
+  // Claude のクリックと、部署・通路・出口・工場の持ち場へのドラッグ
   useEffect(() => {
     if (!scene || !wrapRef.current) return;
     return attachAgentDrag(wrapRef.current, scene, async (agentId, target) => {
+      if (target === EXIT_ID) {
+        dispatch({ type: 'dialog/open', dialog: { kind: 'deleteSession', agentId }, returnTo: { agentId } });
+        return false; // 確認するあいだに、元の場所へ帰る
+      }
       const res = await (scene.world.stations ? actions.moveOnFactory(agentId, target as TaskStatus) : actions.assignDepartment(agentId, target === LOBBY_ID ? null : target));
       if (!res.ok) actions.toast(res.error);
       return res.ok;
     });
-  }, [scene, actions]);
+  }, [scene, actions, dispatch]);
 
   // 何もないところのダブルクリックで、そこに作るセッションの種類を選ぶメニューを出す。部屋の中ならその部署、外なら部署に属さない。工場では出さない
   useEffect(() => {
@@ -70,11 +75,37 @@ export function Area({ scenarios }: { scenarios: Scenario[] }) {
       const r = stage.getBoundingClientRect();
       const at = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
       const target = scene.dropAt(at.x, at.y);
-      if (e.button !== 0 || scene.world.stations || !target || scene.occupied(at.x, at.y)) return;
+      if (e.button !== 0 || scene.world.stations || !target || target === EXIT_ID || scene.occupied(at.x, at.y)) return;
       dispatch({ type: 'menu/open', menu: { kind: 'newSession', zoneId: target === LOBBY_ID ? null : target, at, x: e.clientX, y: e.clientY } });
     };
     stage.addEventListener('dblclick', onDoubleClick);
     return () => stage.removeEventListener('dblclick', onDoubleClick);
+  }, [scene, dispatch]);
+
+  // 工場の持ち場の空いているところのクリックで、そのステータスのタスクを作る画面を開く。Claude を押した・ドラッグしたときは開かない
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!scene || !stage) return;
+    const statusOf = (e: MouseEvent) => {
+      const r = stage.getBoundingClientRect();
+      const { x, y } = scene.toWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      return scene.world.stations && !scene.occupied(x, y) ? stationAt(scene.world.stations, x, y) : null;
+    };
+    let pressed: TaskStatus | null = null;
+    const onDown = (e: PointerEvent) => {
+      pressed = e.button === 0 ? statusOf(e) : null;
+    };
+    const onClick = (e: MouseEvent) => {
+      const status = statusOf(e);
+      if (status && status === pressed) dispatch({ type: 'dialog/open', dialog: { kind: 'taskForm', status } });
+      pressed = null;
+    };
+    stage.addEventListener('pointerdown', onDown, { capture: true });
+    stage.addEventListener('click', onClick);
+    return () => {
+      stage.removeEventListener('pointerdown', onDown, { capture: true });
+      stage.removeEventListener('click', onClick);
+    };
   }, [scene, dispatch]);
 
   // 枠の幅から部屋を並べるカラムの数を、画面の高さの残りからフロアと一覧の高さを決める（下に余白を残さない。splitHeights）

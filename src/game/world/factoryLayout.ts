@@ -1,4 +1,4 @@
-import { M, type Box, type WorldLayout } from '@/game/world/officeLayout';
+import { M, within, type Box, type WorldLayout } from '@/game/world/officeLayout';
 import type { Point } from '@/domain/hallWalk';
 import type { TaskStatus } from '@/domain/types';
 
@@ -248,10 +248,11 @@ export const exitArea = (stations: Station[]): Box => {
   const s = stations[stations.length - 1];
   return { x: s.x + s.width - 46, y: s.y, width: 46, height: WALL + 18 };
 };
-const within = (b: Box, x: number, y: number) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+/** その位置にある持ち場のステータス。持ち場の外（エピックの監督室など）なら null */
+export const stationAt = (stations: Station[], x: number, y: number): JobKind | null => stations.find((s) => within(s, x, y))?.kind ?? null;
 /** その位置に Claude を落としたときのステータス。工場の外なら null */
 export const statusAt = (stations: Station[], x: number, y: number): TaskStatus | null =>
-  within(exitArea(stations), x, y) ? 'done' : (stations.find((s) => within(s, x, y))?.kind ?? null);
+  within(exitArea(stations), x, y) ? 'done' : stationAt(stations, x, y);
 /** 新しく来た Claude が入ってくるところ（最初の持ち場の左端） */
 export const entranceOf = (stations: Station[]): Point => ({ x: stations[0].x + 6, y: stations[0].y + stations[0].height - BELT - 6 });
 
