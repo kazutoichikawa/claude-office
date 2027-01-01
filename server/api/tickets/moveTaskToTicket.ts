@@ -2,6 +2,7 @@ import { openAsBlob } from 'node:fs';
 import type { RouterContext } from '@koa/router';
 import * as repo from '@server/repository';
 import { tryMove } from '@server/api/tickets/startTicket';
+import { placeFields } from '@server/api/tickets/ticketParents';
 import { readJsonBody, sendError } from '@server/lib/http';
 import { addAttachment, createIssue, deleteIssue, JiraError } from '@server/lib/jiraClient';
 import { connection, ticketOf } from '@server/lib/ticketAccess';
@@ -12,11 +13,11 @@ import { taskDescription, type TicketConnection } from '@/domain/ticket';
 import type { Task } from '@/domain/types';
 import { errorForLog } from '@/domain/secrets';
 
-/** チケットを作る。作成画面に日付の項目が無いスペースでは、日付を付けずに作る（期間は説明文にも書いてある） */
-async function create(c: TicketConnection, task: Task): Promise<{ id: string; key: string; dated: boolean }> {
+/** チケットを作る。place は種類と親。作成画面に日付の項目が無いスペースでは、日付を付けずに作る（期間は説明文にも書いてある） */
+async function create(c: TicketConnection, task: Task, place: Record<string, unknown>): Promise<{ id: string; key: string; dated: boolean }> {
   const base = {
     project: { id: c.spaceId },
-    issuetype: { id: c.issueTypeId },
+    ...place,
     summary: task.title,
     description: taskDescription(task),
     assignee: { accountId: c.accountId },
@@ -58,19 +59,20 @@ async function cancel(c: TicketConnection, issue: { id: string; key: string }, w
 }
 
 /**
- * POST /api/tasks/:id/move-to-ticket — タスクを Jira に移す { connectionId（スペースが1つなら省ける） } → { ticket, key, dated }。
+ * POST /api/tasks/:id/move-to-ticket — タスクを Jira に移す { connectionId（スペースが1つなら省ける）, issueTypeId（省くと設定の種類）, parentId（サブタスクなら要る） } → { ticket, key, dated }。
  * チケットを作り、参照資料をすべて添付できたら、タスクは紐付けに置き換わる（この Mac の資料の写しも消す）
  */
 export async function moveTaskToTicket(ctx: RouterContext): Promise<void> {
-  const connectionId = readJsonBody(ctx)?.connectionId;
+  const { connectionId, issueTypeId, parentId } = readJsonBody(ctx) ?? {};
   // 順番に行うので、続けて押されても2つめは「見つかりません」になる
   await inTurn(async () => {
     const c = await connection(typeof connectionId === 'string' ? connectionId : undefined);
     const task = await repo.getTask(ctx.params.id);
     if (!task) return sendError(ctx, 404, 'タスクが見つかりません');
     if (task.status === 'done') return sendError(ctx, 409, '完了したタスクは移せません');
+    const place = await placeFields(c, issueTypeId, parentId);
     const files = await openFiles(task);
-    const { dated, ...issue } = await create(c, task);
+    const { dated, ...issue } = await create(c, task, place);
     try {
       for (const f of files) await addAttachment(c, issue.id, f.name, f.data);
     } catch (e) {

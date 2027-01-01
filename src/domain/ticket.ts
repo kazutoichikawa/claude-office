@@ -79,7 +79,20 @@ export interface TicketMove { id: string; name: string; to: TaskStatus; toName: 
 export interface TicketSubtask { id: string; key: string; title: string; statusName: string }
 
 /** チケットの種類。hierarchyLevel は、エピックが 1（その上もありうる）、ふつうのチケットが 0、サブタスクが -1 */
-interface JiraIssueType { hierarchyLevel?: number; subtask?: boolean }
+interface JiraIssueType { id?: string; hierarchyLevel?: number; subtask?: boolean }
+
+/** スペースで作れるチケットの種類（Jira の返事） */
+export interface JiraTypeMeta extends JiraIssueType { id: string; name: string }
+
+/** タスクを移すときに選ぶ種類 */
+export interface TicketType { id: string; name: string; level: TicketLevel }
+/** firstId は、はじめに選んでおく種類（設定で選んだもの） */
+export interface TicketTypes { types: TicketType[]; firstId: string }
+/** 移すときの種類と親。parentId はチケットの ID */
+export interface TicketPlace { issueTypeId: string; parentId?: string }
+
+/** タスクを移すときに選ぶ親（担当は問わない） */
+export interface TicketParentOption { id: string; key: string; title: string; statusName: string }
 
 interface JiraStatus { id?: string; name?: string; statusCategory?: { key?: string } }
 
@@ -154,6 +167,27 @@ export const ticketUrl = (siteUrl: string, key: string): string => `${siteUrl}/b
 export function levelOf(type: JiraIssueType | undefined): TicketLevel {
   const level = type?.hierarchyLevel ?? 0;
   return level > 0 ? 'epic' : level < 0 || type?.subtask ? 'subtask' : 'task';
+}
+
+// ---------- 移すときの親 ----------
+
+/** その階層のチケットの親にできる種類：タスクならすぐ上のエピック、サブタスクならふつうのチケット。エピックは親なしで作る */
+export function parentTypeIds(types: JiraTypeMeta[], level: TicketLevel): string[] {
+  if (level === 'epic') return [];
+  return types.filter((t) => (level === 'task' ? t.hierarchyLevel === 1 : levelOf(t) === 'task')).map((t) => t.id);
+}
+
+/** 親の候補（担当は問わない）。text の語をすべて件名に含むもの。語の途中までと、「*」の効かない日本語の両方で当てる */
+export function parentJql(spaceId: string, typeIds: string[], text: string): string {
+  const words = text.split(/[\s"'\\+\-&|!(){}[\]^~*?:/]+/).filter(Boolean);
+  const match = words.map((w) => ` AND (summary ~ ${q(w)} OR summary ~ ${q(`${w}*`)})`).join('');
+  return `project = ${q(spaceId)} AND issuetype in (${typeIds.map(q).join(', ')}) AND statusCategory != Done${match} ORDER BY updated DESC`;
+}
+
+/** 「12」か「ABC-12」→ そのスペースのチケット番号。番号でなければ null */
+export function keyInSpace(spaceKey: string, text: string): string | null {
+  const [, prefix, number] = /^(?:([a-z][a-z0-9_]*)-)?(\d+)$/i.exec(text.trim()) ?? [];
+  return number && (!prefix || prefix.toUpperCase() === spaceKey) ? `${spaceKey}-${number}` : null;
 }
 
 // ---------- エピックの進み具合 ----------

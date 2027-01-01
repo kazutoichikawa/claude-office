@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adfText, attachmentText, childrenJql, epicKeys, epicProgress, inScope, levelOf, mergeSync, onlyMove, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
+import { adfText, attachmentText, childrenJql, epicKeys, epicProgress, inScope, levelOf, keyInSpace, mergeSync, onlyMove, parentJql, parentTypeIds, spaceStatuses, stageOf, taskDescription, ticketFields, ticketJql, toMove, toTicketTask, validateConnectionInput, validateMapping, validateTicketPatch, type JiraIssue, type StatusMap } from '@/domain/ticket';
 import { otherAction, taskAction, taskPrompt } from '@/domain/taskWork';
 import type { Task } from '@/domain/types';
 
@@ -179,4 +179,39 @@ test('epicProgress は、エピックの下のタスクとサブタスクを、�
   assert.equal(toTicketTask(link, { ...issue(), key: 'E-1' }, conn, found).ticket?.epic?.subtasks.done, 2);
   assert.equal(childrenJql(['E-1', 'E"2'], true), 'key in ("E-1", "E\\"2") OR parent in ("E-1", "E\\"2") ORDER BY created ASC');
   assert.equal(childrenJql(['T-1'], false), 'parent in ("T-1") ORDER BY created ASC');
+});
+
+// ---------- 移すときの親 ----------
+
+const types = [
+  { id: '1', name: 'エピック', hierarchyLevel: 1 },
+  { id: '2', name: 'タスク', hierarchyLevel: 0 },
+  { id: '3', name: 'バグ' },
+  { id: '4', name: 'サブタスク', subtask: true },
+  { id: '5', name: 'イニシアチブ', hierarchyLevel: 2 },
+];
+
+test('親にできる種類は、タスクならすぐ上のエピック、サブタスクならふつうのチケット。エピックには無い', () => {
+  assert.deepEqual(parentTypeIds(types, 'task'), ['1']);
+  assert.deepEqual(parentTypeIds(types, 'subtask'), ['2', '3']);
+  assert.deepEqual(parentTypeIds(types, 'epic'), []);
+});
+
+test('親の検索は、担当で絞らず、完了を除き、新しく変わった順に並べる', () => {
+  assert.equal(parentJql('10001', ['2', '3'], ' '), 'project = "10001" AND issuetype in ("2", "3") AND statusCategory != Done ORDER BY updated DESC');
+});
+
+test('親の検索の言葉は、語ごとに件名と照らし、検索の記号と引用符を効かせない', () => {
+  const jql = parentJql('1', ['1'], '請求書 "a" OR (b*)');
+  assert.ok(jql.includes('(summary ~ "請求書" OR summary ~ "請求書*") AND (summary ~ "a" OR summary ~ "a*")'));
+  assert.ok(jql.includes('(summary ~ "b" OR summary ~ "b*")'));
+  // 記号だけなら、絞らない
+  assert.equal(parentJql('1', ['1'], '"*"'), parentJql('1', ['1'], ''));
+});
+
+test('番号で探すときは、数字だけでもよく、ほかのスペースの番号は使わない', () => {
+  assert.equal(keyInSpace('ABC', '12'), 'ABC-12');
+  assert.equal(keyInSpace('ABC', ' abc-12 '), 'ABC-12');
+  assert.equal(keyInSpace('ABC', 'XYZ-12'), null);
+  assert.equal(keyInSpace('ABC', '請求書 12'), null);
 });

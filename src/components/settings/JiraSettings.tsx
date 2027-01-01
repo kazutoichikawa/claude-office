@@ -264,7 +264,7 @@ function MappingFields({ probe, value, busy, onChange }: { probe: TicketProbe; v
         </select>
       </label>
       <label className="dfield">
-        <span className="dfieldname">タスクを Jira に移すときのチケットの種類</span>
+        <span className="dfieldname">タスクを Jira に移すとき、はじめに選んでおくチケットの種類</span>
         <select className="dinput" value={value.issueTypeId} disabled={busy} onChange={(e) => onChange({ ...value, issueTypeId: e.target.value })}>
           {probe.issueTypes.map((t) => (
             <option key={t.id} value={t.id}>

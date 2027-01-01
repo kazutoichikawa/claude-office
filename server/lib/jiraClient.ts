@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
-import { spaceStatuses, type JiraIssue, type JiraTransition, type TicketConnection, type TicketConnectionInput, type TicketProbe } from '@/domain/ticket';
+import { spaceStatuses, type JiraIssue, type JiraTransition, type JiraTypeMeta, type TicketConnection, type TicketConnectionInput, type TicketProbe } from '@/domain/ticket';
 
 /**
  * Jira Cloud の REST API（v3）。スコープ付きの API トークンを使うので、サイトではなく api.atlassian.com に送る。
@@ -104,6 +104,14 @@ export async function searchIssues(c: TicketConnection, jql: string, fields: str
   }
 }
 
+/** 条件に合うチケットを、はじめの limit 件だけ */
+export const searchFirst = async (c: TicketConnection, jql: string, fields: string[], limit: number): Promise<JiraIssue[]> =>
+  (await call<{ issues?: JiraIssue[] }>(c, 'POST', '/search/jql', 'チケットの検索', { jql, fields, maxResults: limit })).issues ?? [];
+
+/** スペースで作れるチケットの種類 */
+export const createTypes = async (auth: Auth, spaceKey: string): Promise<JiraTypeMeta[]> =>
+  (await call<{ issueTypes?: JiraTypeMeta[] }>(auth, 'GET', `/issue/createmeta/${encodeURIComponent(spaceKey)}/issuetypes?maxResults=200`, 'チケットの種類')).issueTypes ?? [];
+
 export const getIssue = (c: TicketConnection, id: string, fields: string[]) =>
   call<JiraIssue>(c, 'GET', `${issuePath(id)}?fields=${encodeURIComponent(fields.join(','))}`, 'チケットの取得');
 
@@ -141,7 +149,7 @@ export async function probe(input: TicketConnectionInput): Promise<TicketProbe> 
   const key = encodeURIComponent(input.spaceKey);
   const [space, types, fields, statuses] = await Promise.all([
     call<{ id: string; key: string; name: string }>(auth, 'GET', `/project/${key}`, `スペース ${input.spaceKey}`),
-    call<{ issueTypes?: { id: string; name: string; subtask?: boolean }[] }>(auth, 'GET', `/issue/createmeta/${key}/issuetypes?maxResults=200`, 'チケットの種類'),
+    createTypes(auth, input.spaceKey),
     call<{ id: string; name: string; untranslatedName?: string; schema?: { type?: string } }[]>(auth, 'GET', '/field', '項目の一覧'),
     call<Parameters<typeof spaceStatuses>[0]>(auth, 'GET', `/project/${key}/statuses`, 'ステータスの一覧'),
   ]);
@@ -155,7 +163,7 @@ export async function probe(input: TicketConnectionInput): Promise<TicketProbe> 
     spaceId: space.id,
     spaceKey: space.key,
     spaceName: space.name,
-    issueTypes: (types.issueTypes ?? []).filter((t) => !t.subtask).map(({ id, name }) => ({ id, name })),
+    issueTypes: types.filter((t) => !t.subtask).map(({ id, name }) => ({ id, name })),
     startDateFieldId: start?.id ?? null,
     dateFields: dates.map(({ id, name }) => ({ id, name })),
     statuses: spaceStatuses(statuses),

@@ -190,7 +190,7 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 4. 設定したあとは、同じところの一覧の「設定」で、スペースごとに Jira との対応を変えられる（はじめてのときは「接続を確認」のあと。接続先は「接続先」を押すと出る。`validateMapping`。サイトやスペースが違っても、ここで合わせる）。
    - ステータスと持ち場：Jira のステータスごとに、TODO・進行中・レビュー中を選ぶ。はじめは Jira の分類（未着手・進行中）で決まり、変えたものだけを `ticket_connections.status_map` に残す（`stageOf`）。Jira で「完了」に分類されるものは変えられない。
    - 開始日に使う項目：サイトにある日付の項目から選ぶ。はじめは「Start date」か「開始日」。使わなければ、期限だけの1日のバーになる。
-   - タスクを Jira に移すときのチケットの種類。
+   - タスクを Jira に移すとき、はじめに選んでおくチケットの種類（移すときに変えられる）。
    - 別のサイト・スペース・アカウントに変えると、対応ははじめの状態に戻る。
 5. 「外す…」で、そのスペースの連携だけを外す（紐付けは消える。Jira のチケットは変わらない）。
 
@@ -212,7 +212,7 @@ Claude に「これを Claude Office のタスクにして」と頼むと、こ�
 - 丸を押すと、いま選べる Jira のステータスが出る（解決状況などの入力が要るものは、Jira で変える）。工場で Claude を動かしたときも、ここで選ぶ。工場の持ち場は、設定の「ステータスと持ち場」で決まる（はじめは、Jira の「進行中」に分類されるものは、名前がレビュー中でも進行中に置く）。
 - 「作業開始」で、説明文を Jira から取って指示に入れ、種別に合うセッションを1つ発行して紐づけ、Jira を進行中にする。行き先が1つに決まらないときは、画面で選ぶ。そのあとのステータスは自動では動かさない。「手順を作成」は無い（手順の保存先が無いため）。エピックには「作業開始」も出さない（始まったセッションがあれば「作業確認」は出る）。
 - 削除は、確認のうえ Jira からも消す（元に戻せない）。サブタスクがあれば、確認の画面に一覧を出し（ほかの人の担当や完了したものも含む）、親ごと消す。確認したあとにサブタスクが変わっていたら、何も消さずに知らせる（`deleteTicket`）。
-- タスクの編集画面の「Jira に移す…」で、タスクを自分が担当のチケットにする（スペースがいくつもあれば、移す先を選ぶ）。手順・参照URL・会議・目安時間・期間は説明文に入り、参照資料はチケットに添付する。すべて添付できたらタスクと、この Mac の資料の写しを消し、種別と担当の Claude を紐付けに引き継ぐ。途中で失敗したら、作りかけのチケットを消して、タスクを残す。移せたら、工場の Claude は試着室のカーテンの中で、その場で Jira の青い服に着替える（セッションがまだ無ければ、体の色も青になる。ほかの画面にも SSE の `task-moved` で伝わる）。
+- タスクの編集画面の「Jira に移す…」で、タスクを自分が担当のチケットにする。スペースと種類（はじめは、設定で選んだもの）を選ぶ。エピックはそのまま作り、タスクは親のエピックを選べ（選ばなくてもよい）、サブタスクは親のタスクを必ず選ぶ。親は、同じスペースのものを件名の言葉か番号で探す（`ticketParents.ts`。自分の担当でなくてもよい。新しく変わった順に50件までで、完了したものは番号を入れたときだけ出る）。手順・参照URL・会議・目安時間・期間は説明文に入り、参照資料はチケットに添付する。すべて添付できたらタスクと、この Mac の資料の写しを消し、種別と担当の Claude を紐付けに引き継ぐ。途中で失敗したら、作りかけのチケットを消して、タスクを残す。移せたら、工場の Claude は試着室のカーテンの中で、その場で Jira の青い服に着替える（セッションがまだ無ければ、体の色も青になる。ほかの画面にも SSE の `task-moved` で伝わる）。
 
 ## 未配属（Claude Desktop からの自動の同期）
 
@@ -277,9 +277,11 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET / POST | `/api/tickets/:id/transitions` | 選べるステータス / ステータスを変える `{ moveId }` |
 | PUT | `/api/tickets/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`/api/tasks/:id/claude-session` と同じ。Jira は変えない） |
 | GET / POST | `/api/tickets/:id/prompt`・`/api/tickets/:id/start` | 貼り付ける指示 / Claude に頼む |
-| POST | `/api/tasks/:id/move-to-ticket` | タスクを Jira に移す `{ connectionId }`（スペースが1つなら省ける） |
+| POST | `/api/tasks/:id/move-to-ticket` | タスクを Jira に移す `{ connectionId, issueTypeId, parentId }`（スペースが1つなら `connectionId` を、設定の種類でよければ `issueTypeId` を省ける。`parentId` はサブタスクなら要る） |
 | GET / POST | `/api/ticket-connections` | Jira のスペースの接続設定の一覧 / 追加 |
 | PUT / DELETE | `/api/ticket-connections/:id` | 接続設定を変える / 連携を外す |
+| GET | `/api/ticket-connections/:id/issue-types` | 作れるチケットの種類と、設定の種類 `{ types, firstId }` |
+| GET | `/api/ticket-connections/:id/parents?issueTypeId=&q=` | その種類の親にできるチケット（担当は問わない） |
 | POST | `/api/ticket-connections/test` | 保存せずに確かめる |
 | GET | `/api/departments` | 部署一覧（紐づく Claude プロジェクトの URL `claudeProjectUrl` 付き） |
 | PUT | `/api/departments/:id/claude-project` | Claude（chat/cowork）のプロジェクトを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の部署に紐づいていれば 409 |

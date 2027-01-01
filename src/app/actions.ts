@@ -1,7 +1,7 @@
 import type { CompanyDataSource, TicketConnectionState } from '@/services/dataSource';
 import { isNotFound } from '@/services/dataSource';
 import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, ShelfItemInput, StartKind, Task, TaskInput, TaskStatus } from '@/domain/types';
-import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketProbe, TicketSubtask } from '@/domain/ticket';
+import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketParentOption, TicketPlace, TicketProbe, TicketSubtask, TicketTypes } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
 import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
@@ -67,7 +67,9 @@ export interface Actions {
   getTicketMoves(ticketId: string): Promise<TicketMove[]>;
   getTicketSubtasks(ticketId: string): Promise<TicketSubtask[]>;
   moveTicket(ticketId: string, move: TicketMove): Promise<Result>;
-  moveTaskToTicket(taskId: string, connectionId: string): Promise<Result>;
+  getTicketTypes(connectionId: string): Promise<TicketTypes>;
+  getTicketParents(connectionId: string, issueTypeId: string, text: string): Promise<TicketParentOption[]>;
+  moveTaskToTicket(taskId: string, connectionId: string, place: TicketPlace): Promise<Result>;
   getTicketConnections(): Promise<TicketConnectionState>;
   testTicketConnection(input: TicketConnectionInput): Promise<{ ok: true; probe: TicketProbe } | { ok: false; error: string }>;
   /** id があれば置き換え、無ければ足す */
@@ -595,9 +597,11 @@ export function makeActions(
         return failure(e, 'ステータスを変えられませんでした');
       }
     },
-    moveTaskToTicket: async (taskId, connectionId) => {
+    getTicketTypes: (connectionId) => source.getTicketTypes(connectionId),
+    getTicketParents: (connectionId, issueTypeId, text) => source.getTicketParents(connectionId, issueTypeId, text),
+    moveTaskToTicket: async (taskId, connectionId, place) => {
       try {
-        const { ticket, key, dated } = await source.moveTaskToTicket(taskId, connectionId);
+        const { ticket, key, dated } = await source.moveTaskToTicket(taskId, connectionId, place);
         if (ticket) {
           dispatch({ type: 'tasks/moved', from: taskId, to: ticket.id });
           dispatch({ type: 'tasks/upsert', task: ticket });

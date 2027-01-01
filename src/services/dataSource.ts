@@ -1,6 +1,6 @@
 import type { StartKind } from '@/domain/types';
 import type { TaskJob, TaskLink, TaskStart } from '@/domain/taskWork';
-import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketPatch, TicketProbe, TicketSubtask } from '@/domain/ticket';
+import type { TicketConnection, TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketParentOption, TicketPatch, TicketPlace, TicketProbe, TicketSubtask, TicketTypes } from '@/domain/ticket';
 import type { Department, LedgerKind, LedgerRow, Product, ProductInput, Scenario, Session, ShelfItem, ShelfItemInput, Task, TaskFile, TaskInput } from '@/domain/types';
 import { parseClaudeUrl, randomClaudeColor } from '@/domain/rules';
 import { SCENARIOS } from '@/domain/scenarios';
@@ -83,7 +83,11 @@ export interface CompanyDataSource {
   /** すでにあるセッションに貼り付ける指示 */
   getTicketPrompt(id: string): Promise<{ prompt: string }>;
   /** dated=false は、日付の項目に入れられなかった */
-  moveTaskToTicket(taskId: string, connectionId: string): Promise<{ ticket: Task | null; key: string; dated: boolean }>;
+  moveTaskToTicket(taskId: string, connectionId: string, place: TicketPlace): Promise<{ ticket: Task | null; key: string; dated: boolean }>;
+  /** そのスペースで作れるチケットの種類 */
+  getTicketTypes(connectionId: string): Promise<TicketTypes>;
+  /** その種類の親にできるチケット（担当は問わない）。text は件名の言葉か番号 */
+  getTicketParents(connectionId: string, issueTypeId: string, text: string): Promise<TicketParentOption[]>;
   getTicketConnections(): Promise<TicketConnectionState>;
   testTicketConnection(input: TicketConnectionInput): Promise<TicketProbe>;
   /** id があれば置き換え、無ければ足す */
@@ -189,6 +193,8 @@ export class MockDataSource implements CompanyDataSource {
   async startTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async getTicketPrompt(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async moveTaskToTicket(): Promise<never> { throw new Error(TASK_OFFLINE); }
+  async getTicketTypes(): Promise<never> { throw new Error(TASK_OFFLINE); }
+  async getTicketParents(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async getTicketConnections(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async testTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
   async saveTicketConnection(): Promise<never> { throw new Error(TASK_OFFLINE); }
@@ -398,7 +404,9 @@ export class HttpDataSource implements CompanyDataSource {
   moveTicket(id: string, moveId: string) { return this.send<{ ticket: Task | null }>('POST', this.ticketPath(id, '/transitions'), { moveId }); }
   startTicket(id: string) { return this.send<TaskStart & { moved: boolean }>('POST', this.ticketPath(id, '/start'), {}); }
   getTicketPrompt(id: string) { return this.get<{ prompt: string }>(this.ticketPath(id, '/prompt')); }
-  moveTaskToTicket(taskId: string, connectionId: string) { return this.send<{ ticket: Task | null; key: string; dated: boolean }>('POST', `/tasks/${encodeURIComponent(taskId)}/move-to-ticket`, { connectionId }); }
+  getTicketTypes(connectionId: string) { return this.get<TicketTypes>(`/ticket-connections/${encodeURIComponent(connectionId)}/issue-types`); }
+  getTicketParents(connectionId: string, issueTypeId: string, text: string) { return this.get<TicketParentOption[]>(`/ticket-connections/${encodeURIComponent(connectionId)}/parents?${new URLSearchParams({ issueTypeId, q: text })}`); }
+  moveTaskToTicket(taskId: string, connectionId: string, place: TicketPlace) { return this.send<{ ticket: Task | null; key: string; dated: boolean }>('POST', `/tasks/${encodeURIComponent(taskId)}/move-to-ticket`, { connectionId, ...place }); }
   getTicketConnections() { return this.get<TicketConnectionState>('/ticket-connections'); }
   testTicketConnection(input: TicketConnectionInput) { return this.send<TicketProbe>('POST', '/ticket-connections/test', input); }
   saveTicketConnection(input: TicketConnectionInput & TicketMapping, id?: string) {

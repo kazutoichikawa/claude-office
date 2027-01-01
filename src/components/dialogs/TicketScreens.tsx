@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { useApp } from '@/app/AppContext';
 import type { Result } from '@/app/actions';
 import { useUntilClosed } from '@/components/dialogs/Modal';
-import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, useFocusOnMount, type Nav } from '@/components/dialogs/parts';
+import { ConfirmFooter, DialogHeader, ErrorLine, useFieldForm, type Nav } from '@/components/dialogs/parts';
 import { TASK_KIND_LOOK, TASK_KINDS, TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { canLinkUrl, isUnsent, taskAction } from '@/domain/taskWork';
 import { TICKET_TITLE_MAX, validateTicketPatch, type TicketMove, type TicketPatch, type TicketSubtask } from '@/domain/ticket';
@@ -218,57 +218,6 @@ export function TicketMoves({ nav, task, titleId }: Props) {
         ))}
       </div>
       <ErrorLine error={error} />
-    </>
-  );
-}
-
-/** タスクを Jira に移す前の確認 */
-export function TaskToTicket({ nav, task, titleId }: Props) {
-  const { state, actions } = useApp();
-  const spaces = state.ticketSync?.spaces ?? [];
-  const [picked, setPicked] = useState('');
-  /** 移す先。選ぶ前と、選んだものが外されたときは、はじめのスペース */
-  const space = spaces.find((s) => s.id === picked) ?? spaces[0];
-  const untilClosed = useUntilClosed();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const backRef = useFocusOnMount<HTMLButtonElement>();
-  const move = async () => {
-    if (!space) return setError('Jira との連携がまだ設定されていません');
-    setBusy(true);
-    setError('');
-    const res = await untilClosed(actions.moveTaskToTicket(task.id, space.id));
-    if (!res) return;
-    if (res.ok) return nav.close();
-    setBusy(false);
-    setError(res.error);
-  };
-  return (
-    <>
-      <DialogHeader title="Jira に移す" onClose={nav.close} titleId={titleId} />
-      <p className="dlead">「{task.title}」を、自分が担当の Jira のチケットにします。スペースのほかの人にも見えるようになります。</p>
-      <p className="dnote">手順・参照URL・会議・目安時間・期間は、チケットの説明文に入ります。{task.files.length ? `参照資料${task.files.length}件は、チケットに添付します（この Mac の写しは消えます）。` : ''}このアプリのタスクは消え、紐付けと担当の Claude だけが残ります。</p>
-      {spaces.length > 1 ? (
-        <label className="dfield">
-          <span className="dfieldname">移す先のスペース</span>
-          <select className="dinput" value={space?.id} disabled={busy} onChange={(e) => setPicked(e.target.value)}>
-            {spaces.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.key}（{new URL(s.siteUrl).hostname}）
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <ErrorLine error={error} />
-      <div className="dfoot">
-        <button ref={backRef} type="button" className="dbtn" disabled={busy} onClick={() => nav.go({ kind: 'taskForm', taskId: task.id })}>
-          ← 戻る
-        </button>
-        <button type="button" className="dbtn primary" disabled={busy} onClick={() => void move()}>
-          {busy ? '移しています…' : space ? `Jira の ${space.key} に移す` : 'Jira に移す'}
-        </button>
-      </div>
     </>
   );
 }

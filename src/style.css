@@ -334,6 +334,15 @@ a.tkkey:hover{text-decoration:underline}
 .tkmoves .dbtn{display:flex;align-items:center;gap:8px;text-align:left}
 .tkmoves .tkdot{flex:none}
 .tkmoves small{color:var(--sub)}
+.tkchoose{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;border:0;min-width:0}
+.tkoptions{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow-y:auto}
+.tkoptions .dbtn,.tkchosen{display:flex;align-items:baseline;gap:8px;text-align:left;overflow-wrap:anywhere}
+.tkoptions .dbtn{flex:none}
+.tkoptions b,.tkoptions small,.tkchosen b,.tkchosen small{flex:none}
+.tkoptname{flex:1;min-width:0}
+.tkoptions small,.tkchosen small{color:var(--sub)}
+.tkchosen{align-items:center;font-size:13px}
+.tkchosen .dbtn{flex:none}
 .tksubs{margin:6px 0 0;padding-left:18px;max-height:180px;overflow-y:auto;overflow-wrap:anywhere}
 .tkgroup{display:flex;border-bottom:2px solid var(--line)}
 .tkrows{flex:1;min-width:0;display:flex;flex-direction:column}
