@@ -24,12 +24,12 @@ export function petItems(sessions: Session[], unread: UnreadMap, linkOptional: R
   const actions = ORDER.flatMap((state) =>
     sessions
       .filter((s) => agentStateOf(s) === state && !(state === 'unlinked' && linkOptional.has(s.id)))
-      .map((s): PetItem => ({ sessionId: s.id, title: s.title, kind: 'action', emoji: STATE_LOOK[state].emoji, label: STATE_LOOK[state].label, url: sessionOpenUrl(s, runs[s.id]) })),
+      .map((s): PetItem => ({ sessionId: s.id, title: s.title, kind: 'action', emoji: STATE_LOOK[state].emoji, label: STATE_LOOK[state].label, url: sessionOpenUrl(s, runs[s.id]?.url) })),
   );
   const shown = new Set(actions.map((a) => a.sessionId));
   const updates = newestUnread(unread).flatMap((id): PetItem[] => {
     const s = sessions.find((x) => x.id === id);
-    const url = s && !shown.has(id) && sessionOpenUrl(s, runs[id] ?? unread[id].url);
+    const url = s && !shown.has(id) && sessionOpenUrl(s, runs[id]?.url ?? unread[id].url);
     return s && url ? [{ sessionId: id, title: s.title, kind: 'unread', emoji: null, label: '未読の返答', url }] : [];
   });
   return [...actions, ...updates];

@@ -127,7 +127,7 @@ export function makeActions(
   const nameOf = (session: Session) => (getState().view === 'tasks' && crewOf(getState().tasks).get(session.id)?.title) || session.title;
   const openSession = (session: Session, behind = false) => {
     const { [session.id]: unread, ...rest } = getState().unread;
-    const url = sessionOpenUrl(session, getState().latestRuns[session.id] ?? unread?.url);
+    const url = sessionOpenUrl(session, getState().latestRuns[session.id]?.url ?? unread?.url);
     if (!url) return false;
     dispatch({ type: 'unread/set', unread: rest });
     void source.markRead(session.id).catch(() => {}); // 届かなくても、Desktop で読めば消える

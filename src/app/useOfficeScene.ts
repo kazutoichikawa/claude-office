@@ -37,7 +37,7 @@ const NOT_MINE = '#9aa3b8';
  */
 export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[], emoteTarget: RefObject<EmoteTarget | null>): void {
   const { state, dispatch } = useApp();
-  const { departments, sessions, tasks, movedTasks } = state;
+  const { departments, sessions, tasks, movedTasks, latestRuns } = state;
   const world = useFloorWorld();
   const today = useToday();
   const { shown, family } = useFactoryTasks();
@@ -149,8 +149,8 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const ticket = task?.ticket ?? parent;
       const was = p.here.get(id)?.session;
       const worn = botTexKey(a.color, a.outfit);
-      // Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュール=ロボット。セッションがまだ無ければ、種別で始まるはずの種類
-      scene.setAgentKind(a, session ? sessionKindOf(session) : task ? targetKind(task, undefined) : 'none', !!ticket, ticket && MARK[ticket.level]);
+      // Claude Code=サングラス＋ヘッドホン、Cowork=メガネ、スケジュール=ロボット（Cowork で動くならメガネも）。セッションがまだ無ければ、種別で始まるはずの種類
+      scene.setAgentKind(a, session ? sessionKindOf(session) : task ? targetKind(task, undefined) : 'none', !!ticket, ticket && MARK[ticket.level], session && latestRuns[session.id]?.kind);
       // Jira に移したか、別の種類のセッションに付け替えたら、着替える
       const switched = !placed && !!was && was.url !== session?.url && worn !== botTexKey(a.color, a.outfit);
       const old = (task && clothes.get(task.id)) ?? (switched ? worn : undefined);
@@ -190,7 +190,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
     if (drop?.agentId && here.get(drop.agentId)?.zoneId !== p.here.get(drop.agentId)?.zoneId) scene.dropped = null;
 
     prev.current = { departments, here };
-  }, [scene, director, departments, sessions, tasks, movedTasks, shown, family, world, today, dispatch]);
+  }, [scene, director, departments, sessions, tasks, movedTasks, latestRuns, shown, family, world, today, dispatch]);
 }
 
 /** Claude の着席・退席（bus の agent:added / agent:removed）で増える番号。座席の並びを読み直すきっかけ */

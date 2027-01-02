@@ -7,7 +7,7 @@ import * as repo from '@server/repository';
 import { readDesktopQueries } from '@server/lib/desktopCache';
 import { listCodeUpdates } from '@server/lib/desktopSession';
 import { publish } from '@server/lib/liveEvents';
-import { findRuns, latestRunsOf, type KnownRuns, type LatestRuns } from '@/domain/latestRun';
+import { findRuns, latestRunsOf, runKinds, type KnownRuns, type LatestRuns } from '@/domain/latestRun';
 import { unreadOf, updatesFromCache, type UnreadMap } from '@/domain/unread';
 import { errorForLog } from '@/domain/secrets';
 
@@ -30,6 +30,7 @@ interface Saved {
 let saved: Saved | null = null;
 let current: UnreadMap = {};
 let runs: LatestRuns = {};
+let kinds: ReturnType<typeof runKinds> = {};
 
 async function load(): Promise<Saved> {
   if (saved) return saved;
@@ -45,7 +46,7 @@ async function save(): Promise<void> {
 }
 
 export const getUnread = (): UnreadMap => current;
-/** スケジュールのタスクの最新の回（開く先に使う） */
+/** スケジュールのタスクの動く種類と最新の回（見た目と開く先に使う） */
 export const getLatestRuns = (): LatestRuns => runs;
 
 /** 読んだことにする（このアプリから開いたとき） */
@@ -90,7 +91,8 @@ async function check(): Promise<void> {
     state.runs = found;
     await save();
   }
-  setRuns(latestRunsOf(sessions, found));
+  if (queries) kinds = runKinds(queries);
+  setRuns(latestRunsOf(sessions, found, kinds));
   const fresh = code.filter((u) => u.at > since);
   const updates = [...fresh, ...(queries ? updatesFromCache(queries) : [])];
   let next = unreadOf(sessions, updates, reads);

@@ -1,7 +1,10 @@
 import { listOf, taskRunOf, time, type CachedQuery } from '@/domain/desktopSync';
 
-/** セッション ID → スケジュールのタスクが最後に動かした回の URL */
-export type LatestRuns = Record<string, string>;
+/** スケジュールのタスクが、チャットと Cowork のどちらで動くか */
+export type RunKind = 'chat' | 'cowork';
+
+/** セッション ID → スケジュールのタスクが動く種類と、最後に動かした回の URL（見つからなければ無し） */
+export type LatestRuns = Record<string, { kind?: RunKind; url?: string }>;
 
 /** タスクの ID（trig_…）→ 見つけた中でいちばん新しい回（at は始まった時刻） */
 export type KnownRuns = Record<string, { at: number; url: string }>;
@@ -57,12 +60,28 @@ export function findRuns(queries: CachedQuery[], known: KnownRuns = {}): KnownRu
   return out;
 }
 
-/** スケジュールのタスクに紐づいたセッションごとの、最新の回の URL */
-export function latestRunsOf(sessions: { id: string; url?: string }[], runs: KnownRuns): LatestRuns {
+/** タスクの ID → 動く種類。Claude Desktop の一覧に付いた印から読む（まだ動いていないタスクでもわかる）。hub-lineage の付いたタスクは、チャットで動く */
+export function runKinds(queries: CachedQuery[]): Record<string, RunKind> {
+  const out: Record<string, RunKind> = {};
+  for (const q of named(queries, 'saved-scheduled-tasks')) {
+    for (const x of listOf(q.state?.data)) {
+      if (typeof x.id !== 'string' || !Array.isArray(x.tags)) continue;
+      if (x.tags.includes('config:hub-lineage')) out[x.id] = 'chat';
+      else if (x.tags.includes('cowork-scheduled')) out[x.id] = 'cowork';
+    }
+  }
+  return out;
+}
+
+/** スケジュールのタスクに紐づいたセッションごとの、動く種類と最新の回。種類は、実際に動いた回があればそちらに合わせる */
+export function latestRunsOf(sessions: { id: string; url?: string }[], runs: KnownRuns, kinds: Record<string, RunKind> = {}): LatestRuns {
   const out: LatestRuns = {};
   for (const s of sessions) {
     const taskId = /\/scheduled-task\/(trig_[A-Za-z0-9]+)/.exec(s.url ?? '')?.[1];
-    if (taskId && runs[taskId]) out[s.id] = runs[taskId].url;
+    if (!taskId) continue;
+    const url = runs[taskId]?.url;
+    const kind = url ? (url.includes('/chat/') ? 'chat' : 'cowork') : kinds[taskId];
+    if (kind) out[s.id] = { kind, ...(url ? { url } : {}) };
   }
   return out;
 }

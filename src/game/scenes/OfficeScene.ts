@@ -8,6 +8,7 @@ import { botPalette, botRows, botTexKey, flushed, paintRows, smileRows, SPRITE_W
 import { hallCells, hallRoute, nearestHall, nearestIn, type Point } from '@/domain/hallWalk';
 import { SEATS_PER_DEPARTMENT } from '@/domain/rules';
 import type { Due } from '@/domain/taskPlan';
+import type { RunKind } from '@/domain/latestRun';
 import type { SessionKind } from '@/domain/sessionState';
 import { bus } from '@/core/EventBus';
 
@@ -428,9 +429,10 @@ export class OfficeScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュールのタスク=Claude 型のロボット。jira なら、その上に Jira の青い服と、階層のしるし（mark：王冠か、小さい体） */
-  setAgentKind(agent: Agent, kind: SessionKind, jira = false, mark?: Mark): void {
-    const base = kind === 'code' ? 'code' : kind === 'cowork' ? 'work' : kind === 'scheduler' ? 'robot' : 'plain';
+  /** セッションの種類に合わせて見た目を変える：Claude Code=サングラス＋ヘッドホン、Cowork=メガネ、スケジュールのタスク=Claude 型のロボット（runner が cowork なら、ロボットもメガネをかける）。jira なら、その上に Jira の青い服と、階層のしるし（mark：王冠か、小さい体） */
+  setAgentKind(agent: Agent, kind: SessionKind, jira = false, mark?: Mark, runner?: RunKind): void {
+    const robot = runner === 'cowork' ? 'robot-glasses' : 'robot';
+    const base = kind === 'code' ? 'code' : kind === 'cowork' ? 'glasses' : kind === 'scheduler' ? robot : 'plain';
     const clothes = jira ? (`jira-${base}` as const) : base;
     const outfit: Outfit = mark ? `${clothes}+${mark}` : clothes;
     this.ensureBotTextures(agent.color, outfit);

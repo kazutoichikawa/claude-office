@@ -399,7 +399,8 @@ Claude Desktop に新しいセッションを開き、最初のメッセージ�
 | --- | --- | --- |
 | Claude Code | `url` が `https://claude.ai/code/…`・`claude://code/…`・`claude://resume…`、またはフックのイベントを受け取ったことがある（`last_hook_at` あり） | サングラス＋ヘッドホン |
 | Claude（チャット） | `url` が上記以外の claude.ai の URL（`/chat/…` など） | 装飾なし |
-| Cowork | `url` が `https://claude.ai/cowork/…` | 作業着（紺に黄色の反射ライン） |
+| Cowork | `url` が `https://claude.ai/cowork/…` | メガネ |
+| スケジュール | `url` が `https://claude.ai/scheduled-task/…`（Claude Code と連携していても優先） | Claude 型のロボット。Cowork で動くものはメガネもかけ、チャットで動くものはかけない。どちらで動くかは、見つけた最新の回の URL、無ければ Claude Desktop の一覧に付いた印から決める（`src/domain/latestRun.ts`） |
 | 未紐づけ | `url` なし | 作成時に選んだ種類（`sessions.kind`）の見た目。種類が無ければ装飾なし |
 
 Claude Code と URL の両方に当てはまるときは Claude Code を優先する。体の色は Claude ごとにランダム。

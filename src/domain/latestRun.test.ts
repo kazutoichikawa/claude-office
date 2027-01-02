@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findRuns, latestRunsOf } from '@/domain/latestRun';
+import { findRuns, latestRunsOf, runKinds } from '@/domain/latestRun';
 
 const q = (name: string, data: unknown) => ({ queryKey: [name], state: { data } });
 const run = (sessionId: string, scheduledTaskId: string | undefined, createdAt: number, more = {}) => ({ sessionId, scheduledTaskId, createdAt, lastActivityAt: createdAt, ...more });
@@ -24,7 +24,7 @@ test('latestRunsOf は、スケジュールのタスクごとに、最後に始�
     q('cowork-remote-sessions', { pages: [{ data: [run('cse_01B1', 'trig_01B', 50)] }, { data: [run('cse_01Mid', 'trig_01A', 200)] }] }),
     q('sessions_api_list_sessions', [run('cse_01Z', 'trig_01A', 999)]),
   ]));
-  assert.deepEqual(runs, { a: 'https://claude.ai/cowork/cse_01New', b: 'https://claude.ai/cowork/cse_01B1' });
+  assert.deepEqual(runs, { a: { kind: 'cowork', url: 'https://claude.ai/cowork/cse_01New' }, b: { kind: 'cowork', url: 'https://claude.ai/cowork/cse_01B1' } });
 });
 
 test('latestRunsOf は、名前の頭が同じだけの別のタスクを混ぜない', () => {
@@ -57,4 +57,14 @@ test('findRuns は、見つけた回を覚えておき、次に動いたら古�
   assert.deepEqual(findRuns([next, chat(U1, T0), chat(U2, T0 + 86_400_000)], known).trig_01A.url, `https://claude.ai/chat/${U2}`);
   // Cowork の一覧の更新が遅れているときも、前の回へは飛ばない
   assert.deepEqual(findRuns([next, q('cowork-remote-sessions', [run('cse_01Old', 'trig_01A', T0)])]), {});
+});
+
+test('スケジュールが動く種類は、動いた回に合わせ、まだ無ければ一覧の印から決める', () => {
+  const tag = (id: string, ...tags: string[]) => ({ id, tags });
+  const kinds = runKinds([q('saved-scheduled-tasks', [tag('trig_01A', 'cowork-scheduled', 'config:hub-lineage'), tag('trig_01B', 'cowork-scheduled'), tag('trig_01N')])]);
+  const at = (id: string) => ({ id, url: `https://claude.ai/scheduled-task/trig_01${id}` });
+  const sessions = [at('A'), at('B'), at('N')];
+  assert.deepEqual(latestRunsOf(sessions, {}, kinds), { A: { kind: 'chat' }, B: { kind: 'cowork' } });
+  const url = `https://claude.ai/chat/${U1}`;
+  assert.deepEqual(latestRunsOf(sessions, { trig_01B: { at: 1, url } }, kinds).B, { kind: 'chat', url });
 });
