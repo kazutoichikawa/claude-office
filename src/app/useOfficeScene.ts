@@ -24,8 +24,6 @@ type Placed = Partial<CrewTask> & { parent?: TicketParent; zoneId: string };
 
 /** Jira の階層のしるし：エピック=王冠、サブタスク=小さい体。タスクには付けない */
 const MARK: Partial<Record<TicketLevel, Mark>> = { epic: 'crown', subtask: 'mini' };
-/** 自分の担当でない親の体の色 */
-const NOT_MINE = '#9aa3b8';
 
 /**
  * ストアの変化を Phaser のフロアへ送る（差分だけ）。
@@ -137,7 +135,7 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       const name = session?.title ?? task?.title ?? parent?.title ?? '';
       if (placed) {
         if (before) scene.removeAgent(id); // 通路や別の部署から移る
-        const added = scene.addAgent({ id, name, color: session?.color ?? (parent ? NOT_MINE : task && !task.ticket ? claudeColorOf(task.id) : JIRA_BLUE), zoneId, sessionId: session?.id }, !first); // 部署には、入口から歩いて入る（ドラッグなら、落とした場所に現れる）
+        const added = scene.addAgent({ id, name, color: session?.color ?? (task && !task.ticket ? claudeColorOf(task.id) : JIRA_BLUE), zoneId, sessionId: session?.id, ghost: !!parent }, !first); // 部署には、入口から歩いて入る（ドラッグなら、落とした場所に現れる）
         if (!added) dispatch({ type: 'toast/show', text: `「${name}」は満席のため部署に入れませんでした` });
         const from = added && task && handover.get(task.id);
         if (from) Object.assign(added, from);

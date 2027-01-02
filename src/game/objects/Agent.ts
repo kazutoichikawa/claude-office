@@ -33,6 +33,11 @@ export type Speech = 'talk' | 'listen' | 'laugh';
 /** 足の色 */
 const FOOT = 0x141824;
 
+/** ゴースト：透け具合と、すその色（Jira の青い服の続き）、浮く高さ */
+const GHOST_ALPHA = 0.5;
+const GHOST_HEM = 0x0b57d0;
+const GHOST_FLOAT = 4;
+
 /** いまの位置から次に歩く道順（通る点の並び。最後が行き先） */
 export type Route = (from: Point) => Point[];
 
@@ -83,6 +88,8 @@ export interface AgentOptions {
   room?: { x: number; y: number; width: number };
   /** ドラッグで落とした場所から始める */
   landed?: boolean;
+  /** 半透明のゴーストにする */
+  ghost?: boolean;
 }
 
 /**
@@ -147,7 +154,9 @@ export class Agent {
 
   private body: Phaser.GameObjects.Image;
   outfit: Outfit = 'plain';
-  /** 腰と、左右の足 */
+  /** 半透明のゴースト（自分の担当でないチケット）。足が無く、宙に浮く */
+  private readonly ghost: boolean;
+  /** 腰と、左右の足（ゴーストでは、ゆれるすそ） */
   private feet: Phaser.GameObjects.Rectangle[];
 
   constructor(private readonly scene: Phaser.Scene, opts: AgentOptions) {
@@ -165,7 +174,10 @@ export class Agent {
 
     this.body = scene.add.image(0, 0, botTexKey(this.color)).setOrigin(0, 0);
     this.body.setInteractive({ cursor: 'grab' }); // 部屋の Claude は、つまんで移すだけ（工場では押せるので assign で変える）
-    this.feet = [6, 2, 2].map((w) => scene.add.rectangle(0, 0, w, 1, FOOT).setOrigin(0, 0));
+    this.ghost = !!opts.ghost;
+    const foot = this.ghost ? GHOST_HEM : FOOT;
+    this.feet = [6, 2, 2].map((w) => scene.add.rectangle(0, 0, w, 1, foot).setOrigin(0, 0));
+    if (this.ghost) for (const o of this.parts()) o.setAlpha(GHOST_ALPHA);
   }
 
   /** 胴体の下端から頭のてっぺんまでの高さ（ロボットはアンテナの分だけ高い） */
@@ -574,13 +586,20 @@ export class Agent {
     this.dress(now);
 
     const x0 = Math.round(this.x);
-    const y0 = Math.round(this.y) - lift;
+    // ゴーストは足踏みも跳ねもせず、ゆっくり上下に漂う
+    const y0 = Math.round(this.y) - (this.ghost ? GHOST_FLOAT + Math.round(Math.sin(now / 520 + this.seat) * 1.5) : lift);
     this.body.setPosition(x0 - 6, y0 - this.body.height);
     const [hip, footL, footR] = this.feet;
     hip.setPosition(x0 - 3, y0);
-    // 歩いているあいだは片足ずつ上げる
-    footL.setSize(2, 1).setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
-    footR.setSize(2, 1).setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
+    if (this.ghost) {
+      const sway = Math.floor(now / 380 + this.seat) % 2;
+      footL.setSize(2, 1).setPosition(x0 - 3 + sway, y0 + 1);
+      footR.setSize(2, 1).setPosition(x0 + sway, y0 + 1);
+    } else {
+      // 歩いているあいだは片足ずつ上げる
+      footL.setSize(2, 1).setPosition(x0 - 3, y0 + (step === 0 ? 0 : 1));
+      footR.setSize(2, 1).setPosition(x0 + 1, y0 + (step === 1 ? 0 : 1));
+    }
     this.grow(SIZE * this.pop(now), x0, y0);
     for (const o of this.parts()) o.setDepth(100 + this.y);
     if (this.meet) this.drawSpeech(now, x0, y0);

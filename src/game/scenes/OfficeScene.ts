@@ -27,6 +27,8 @@ export interface SeatRequest {
   color: string;
   zoneId: string;
   sessionId?: string;
+  /** 半透明のゴーストにする */
+  ghost?: boolean;
 }
 
 /** 工場にいる Claude と、その持ち場 */
