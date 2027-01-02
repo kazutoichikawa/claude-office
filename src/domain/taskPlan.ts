@@ -142,9 +142,9 @@ export function validateTaskInput(raw: unknown, partial: boolean): Check<Partial
 export type BoardRow = { depth: number } & ({ task: Task; parent?: undefined } | { parent: TicketParent; task?: undefined });
 
 /**
- * 一覧に並べる順。チケット（Jira）を上に、このアプリのタスクは下に、それぞれ始まりの早い順（日程なしは最後）。
+ * 一覧に並べる順。チケット（Jira）を上に、このアプリのタスクは下に、それぞれ締め切りの近い順（同じなら始まりの早い順。日程なしは最後）。
  * チケットは親子にする：エピック → タスク → サブタスク。親が shown に無ければ、見出しだけを出す（all は、隠している親のさらに親を知るため）。
- * 日程の無い親は、子のいちばん早い始まりで並べる
+ * 親は、自分と子のうち、いちばん近い締め切りで並べる（急ぐ子が、先の長いエピックの下に埋もれないように）
  */
 export function boardRows(shown: Task[], all: Task[] = shown): BoardRow[] {
   type Node = { row: { task: Task } | { parent: TicketParent }; up: TicketParent | null; children: Node[] };
@@ -167,20 +167,21 @@ export function boardRows(shown: Task[], all: Task[] = shown): BoardRow[] {
   }
 
   const NEVER = Number.MAX_SAFE_INTEGER;
-  const startOf = (t: Task) => spanOf(t)?.start ?? NEVER;
+  const none: Span = { start: NEVER, end: NEVER };
+  const sooner = (a: Span, b: Span) => a.end - b.end || a.start - b.start;
   const rows: BoardRow[] = [];
   const seen = new Set<Node>();
-  /** 枝を、始まりと行の並びにする。親子が輪になっていても、同じものは2度出さない */
-  const branch = (node: Node, depth: number): { start: number; rows: BoardRow[] } => {
+  /** 枝を、締め切りと行の並びにする。親子が輪になっていても、同じものは2度出さない */
+  const branch = (node: Node, depth: number): { key: Span; rows: BoardRow[] } => {
     seen.add(node);
-    const under = node.children.filter((n) => !seen.has(n)).map((n) => branch(n, depth + 1)).sort((a, b) => a.start - b.start);
-    const own = 'task' in node.row ? startOf(node.row.task) : NEVER;
-    return { start: own === NEVER ? (under[0]?.start ?? NEVER) : own, rows: [{ ...node.row, depth }, ...under.flatMap((b) => b.rows)] };
+    const under = node.children.filter((n) => !seen.has(n)).map((n) => branch(n, depth + 1)).sort((a, b) => sooner(a.key, b.key));
+    const own = 'task' in node.row ? (spanOf(node.row.task) ?? none) : none;
+    return { key: under[0] && sooner(under[0].key, own) < 0 ? under[0].key : own, rows: [{ ...node.row, depth }, ...under.flatMap((b) => b.rows)] };
   };
   const branches = roots.map((n) => branch(n, 0));
   for (const n of nodes.values()) if (!seen.has(n)) branches.push(branch(n, 0));
-  for (const b of branches.sort((a, b) => a.start - b.start)) rows.push(...b.rows);
-  const local = shown.filter((t) => !t.ticket).sort((a, b) => startOf(a) - startOf(b));
+  for (const b of branches.sort((a, b) => sooner(a.key, b.key))) rows.push(...b.rows);
+  const local = shown.filter((t) => !t.ticket).sort((a, b) => sooner(spanOf(a) ?? none, spanOf(b) ?? none));
   return [...rows, ...local.map((task) => ({ task, depth: 0 }))];
 }
 

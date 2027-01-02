@@ -78,18 +78,27 @@ const planned = (id: string, startDate: string | null, ticket?: { up?: string; l
   }) as Task;
 const outline = (rows: ReturnType<typeof boardRows>) => rows.map((r) => `${'>'.repeat(r.depth)}${r.task ? r.task.id : `(${r.parent.key})`}`);
 
-test('boardRows は、チケットを上にまとめ、それぞれ始まりの早い順・日程なしは下にする', () => {
+test('boardRows は、チケットを上にまとめ、それぞれ締め切りの近い順・日程なしは下にする', () => {
   const list = [planned('t-none', null), planned('t-late', '2027-01-05'), planned('j-none', null, {}), planned('t-early', '2027-01-01'), planned('j-late', '2027-02-01', {}), planned('j-early', '2027-01-10', {})];
   assert.deepEqual(outline(boardRows(list)), ['j-early', 'j-late', 'j-none', 't-early', 't-late', 't-none']);
   assert.equal(list[0].id, 't-none');
 });
 
-test('boardRows は、エピック → タスク → サブタスクの順に入れ子にし、日程の無い親は子の始まりで並べる', () => {
+test('boardRows は、エピック → タスク → サブタスクの順に入れ子にし、日程の無い親は子の締め切りで並べる', () => {
   const list = [
     planned('sub', '2027-01-03', { up: 'child-b' }), planned('other', '2027-01-04', {}), planned('child-a', '2027-01-09', { up: 'epic' }),
     planned('child-b', null, { up: 'epic' }), planned('epic', null, { level: 'epic' }), planned('local', '2026-12-01'),
   ];
   assert.deepEqual(outline(boardRows(list)), ['epic', '>child-b', '>>sub', '>child-a', 'other', 'local']);
+});
+
+test('boardRows は、始まりではなく締め切りで並べ、急ぐ子のいるエピックを先にする', () => {
+  const until = (t: Task, endDate: string) => ({ ...t, endDate });
+  const list = [
+    until(planned('long', '2027-01-01'), '2027-01-20'), until(planned('short', '2027-01-05'), '2027-01-06'), until(planned('same-late', '2027-01-06'), '2027-01-06'),
+    until(planned('calm', '2027-01-01', {}), '2027-01-10'), until(planned('epic', '2027-01-01', { level: 'epic' }), '2027-03-31'), until(planned('urgent', '2027-01-02', { up: 'epic' }), '2027-01-03'),
+  ];
+  assert.deepEqual(outline(boardRows(list)), ['epic', '>urgent', 'calm', 'short', 'same-late', 'long']);
 });
 
 test('boardRows は、一覧に無い親を見出しにし、隠している親のさらに親もたどる', () => {
