@@ -69,6 +69,8 @@ export interface Session {
   claudeCodeSessionId?: string;
   /** Claude Desktop 側の Code セッション ID（local_…）。あれば Desktop のそのセッションを直接開ける */
   claudeDesktopSessionId?: string;
+  /** 一覧での並び（部署ごとに、小さい順）。並び替えていなければ無い */
+  sortOrder?: number;
 }
 
 /** プロダクトの費用・売上実績の1行 */

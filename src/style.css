@@ -34,6 +34,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans
 .slitem:hover{background:var(--panel2)}
 .slitem:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .slitem[aria-current]{background:var(--panel2);border-color:#ffd84d}
+.slitem[data-drag=from]{opacity:.4}
+.slitem[data-drag=before]{box-shadow:0 -2px 0 #ffd84d}
+.slitem[data-drag=after]{box-shadow:0 2px 0 #ffd84d}
 .slcolor{flex:none;width:9px;height:9px;margin:0 3px;border-radius:3px}
 .slkind{flex:none;width:calc(15px*var(--t,1));height:calc(15px*var(--t,1));fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .slname{flex:1;min-width:0;font-size:calc(13px*var(--t,1));line-height:calc(20px*var(--t,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

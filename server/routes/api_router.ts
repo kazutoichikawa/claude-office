@@ -11,6 +11,7 @@ import { createDepartment } from '@server/api/departments/createDepartment';
 import { renameDepartment } from '@server/api/departments/renameDepartment';
 import { deleteDepartment } from '@server/api/departments/deleteDepartment';
 import { linkDepartmentClaudeProject } from '@server/api/departments/linkDepartmentClaudeProject';
+import { reorderSessions } from '@server/api/sessions/reorderSessions';
 import { listSessions } from '@server/api/sessions/listSessions';
 import { assignSessionDepartment } from '@server/api/sessions/assignSessionDepartment';
 import { createSession } from '@server/api/sessions/createSession';
@@ -76,6 +77,7 @@ apiRouter
   .get('/sessions', listSessions)
   .post('/sessions', createSession)
   .post('/sessions/sync', syncSessions)
+  .put('/sessions/order', reorderSessions)
   .post('/sessions/:id/read', markSessionRead)
   .patch('/sessions/:id', renameSession)
   .delete('/sessions/:id', deleteSession)

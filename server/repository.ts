@@ -88,6 +88,7 @@ const toSession = (r: typeof sessions.$inferSelect): Session => ({
   ...(r.claudeDesktopSessionId ? { claudeDesktopSessionId: r.claudeDesktopSessionId } : {}),
   ...(r.kind ? { kind: r.kind } : {}),
   ...(r.claudeCodeCwd ? { claudeCodeCwd: r.claudeCodeCwd } : {}),
+  ...(r.sortOrder !== null ? { sortOrder: r.sortOrder } : {}),
 });
 
 /** Claude Code のセッションの作業フォルダ（フックの cwd）を記録する */
@@ -241,9 +242,14 @@ export async function syncAutoTitle(id: string, title: string): Promise<Session 
   return row ? toSession(row) : null;
 }
 
-/** セッションを部署に入れる（別の部署にいれば移す）。departmentId が null なら、部署から外して未配属にする。無いなら null */
+/** 一覧での並び順を、ids の順にする。変えたセッションを返す */
+export async function reorderSessions(ids: string[]): Promise<Session[]> {
+  return transact((tx) => ids.flatMap((id, i) => tx.update(sessions).set({ sortOrder: i }).where(eq(sessions.id, id)).returning().all())).map(toSession);
+}
+
+/** セッションを部署に入れる（別の部署にいれば移す）。一覧では最後に並ぶ。departmentId が null なら、部署から外して未配属にする。無いなら null */
 export async function assignDepartment(id: string, departmentId: string | null): Promise<Session | null> {
-  const [row] = await db.update(sessions).set({ departmentId }).where(eq(sessions.id, id)).returning();
+  const [row] = await db.update(sessions).set({ departmentId, sortOrder: null }).where(eq(sessions.id, id)).returning();
   return row ? toSession(row) : null;
 }
 

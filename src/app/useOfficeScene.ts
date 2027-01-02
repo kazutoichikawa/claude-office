@@ -14,6 +14,7 @@ import { agentIdOf, crewIdOf, parentIdOf } from '@/app/ids';
 import { crewPlace } from '@/domain/ticketFamily';
 import { botTexKey, JIRA_BLUE, type Mark } from '@/game/world/sprites';
 import { useToday } from '@/app/useToday';
+import { inSessionOrder } from '@/domain/sessionOrder';
 import { boardOrder, dueOf } from '@/domain/taskPlan';
 
 /** Director の吹き出しを書き込む先（OverlayLayer が ref で公開する） */
@@ -215,7 +216,7 @@ export interface SeatedAgent {
 }
 
 /**
- * 部署ごとの Claude を座席順に並べたもの（部署のモーダルの一覧用）と、稼働中の Claude の人数（セッションがまだ無いタスクの Claude は数えない）。
+ * 部署ごとの Claude を一覧の順に並べたもの（並び替えた順。並び替えていなければ座席の順）と、稼働中の Claude の人数（セッションがまだ無いタスクの Claude は数えない）。
  * 座席番号は scene が持つので、着席・退席のたびに読み直す。名前はセッションのものを使う。
  */
 export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeCount: number } {
@@ -226,6 +227,8 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
   return useMemo(() => {
     const byZone: Record<string, SeatedAgent[]> = {};
     if (!scene) return { byZone, activeCount: 0 };
+    const orders = new Map(sessions.map((s) => [s.id, s.sortOrder]));
+    const ordered = () => Object.fromEntries(Object.entries(byZone).map(([zoneId, list]) => [zoneId, inSessionOrder(list, (a) => orders.get(a.sessionId ?? ''))]));
     const activeCount = [...scene.agents.values()].filter((a) => a.sessionId && !a.leaving).length;
     // 工場にいるあいだは、部署の席が無い。一覧（control + ] / [）のために、足した順に並べる
     if (scene.world.stations) {
@@ -234,7 +237,7 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
         const zoneId = s.departmentId ?? LOBBY_ID;
         if (!taskOnly.has(s.id)) byZone[zoneId] = [...(byZone[zoneId] ?? []), { id: agentIdOf(s.id), name: s.title, sessionId: s.id }];
       }
-      return { byZone, activeCount };
+      return { byZone: ordered(), activeCount };
     }
     const titles = new Map(sessions.map((s) => [s.id, s.title]));
     const agents = [...scene.agents.values()].filter((a) => !a.leaving).sort((a, b) => a.seat - b.seat);
@@ -247,7 +250,7 @@ export function useSeatOrder(): { byZone: Record<string, SeatedAgent[]>; activeC
         ...(a.sessionId ? { sessionId: a.sessionId } : {}),
       });
     }
-    return { byZone, activeCount };
+    return { byZone: ordered(), activeCount };
     // version は scene.agents が変わったことの合図
   }, [scene, version, sessions, tasks]);
 }

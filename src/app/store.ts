@@ -103,6 +103,8 @@ export type Action =
   | { type: 'department/patch'; id: string; patch: Partial<Department> }
   | { type: 'department/remove'; id: string }
   | { type: 'sessions/upsert'; session: Session }
+  /** 一覧での並び。並び替えていないものは undefined */
+  | { type: 'sessions/order'; order: Map<string, number | undefined> }
   | { type: 'session/patch'; id: string; patch: Partial<Session> }
   | { type: 'sessions/remove'; id: string }
   | { type: 'products/upsert'; product: Product }
@@ -218,6 +220,8 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'sessions/upsert':
       return { ...state, sessions: upsertById(state.sessions, action.session) };
+    case 'sessions/order':
+      return { ...state, sessions: state.sessions.map((s) => (action.order.has(s.id) ? { ...s, sortOrder: action.order.get(s.id) } : s)) };
     case 'session/patch':
       return { ...state, sessions: state.sessions.map((x) => (x.id === action.id ? { ...x, ...action.patch } : x)) };
     case 'sessions/remove':

@@ -111,3 +111,11 @@ test('途中で失敗したら、全部取り消す', async () => {
   await assert.rejects(repo.replaceTaskWithLink(t.id, 'nai', { id: '2', key: 'X-1' }, []));
   assert.ok(await repo.getTask(t.id));
 });
+
+test('セッションの並び替え：ids の順に番号を付け、部署を移すと外れる', async () => {
+  await dept('order', 20);
+  for (const id of ['o1', 'o2', 'o3']) await claude(id, 'order');
+  assert.deepEqual((await repo.reorderSessions(['o3', 'o1'])).map((s) => [s.id, s.sortOrder]), [['o3', 0], ['o1', 1]]);
+  assert.equal((await repo.getSession('o2'))?.sortOrder, undefined);
+  assert.equal((await repo.assignDepartment('o3', null))?.sortOrder, undefined);
+});

@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `sort_order` integer;

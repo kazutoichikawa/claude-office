@@ -67,6 +67,8 @@ export const sessions = sqliteTable(
     linkToken: text('link_token'),
     /** Claude Code のセッションの作業フォルダ（フックの cwd） */
     claudeCodeCwd: text('claude_code_cwd'),
+    /** 一覧での並び（部署ごとに、小さい順）。並び替えていなければ null で、並び替えたもののあとに席の順で続く */
+    sortOrder: integer('sort_order'),
     createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => [

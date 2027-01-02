@@ -19,6 +19,8 @@ export interface Actions {
   // 部署
   renameDepartment(zoneId: string, name: string): Promise<{ ok: true; name: string } | { ok: false; error: string }>;
   reorderDepartments(ids: string[]): Promise<boolean>;
+  /** 一覧のセッションを並び替える（同じ部署のセッションの ID を、新しい順に） */
+  reorderSessions(ids: string[]): Promise<boolean>;
   createDepartment(name: string): Promise<Result>;
   deleteDepartment(zoneId: string): Promise<Result>;
   linkProject(zoneId: string, url: string): Promise<Result>;
@@ -212,6 +214,19 @@ export function makeActions(
         toast('部署を並び替えました');
         return true;
       } catch (e) {
+        toast(e instanceof Error ? e.message : '並び替えられませんでした');
+        return false;
+      }
+    },
+    reorderSessions: async (ids) => {
+      const before = new Map(getState().sessions.filter((s) => ids.includes(s.id)).map((s) => [s.id, s.sortOrder]));
+      // 保存を待たずに動かし、だめなら元の並びに戻す
+      dispatch({ type: 'sessions/order', order: new Map(ids.map((id, i) => [id, i])) });
+      try {
+        await source.reorderSessions(ids);
+        return true;
+      } catch (e) {
+        dispatch({ type: 'sessions/order', order: before });
         toast(e instanceof Error ? e.message : '並び替えられませんでした');
         return false;
       }

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { useApp, useWorld } from '@/app/AppContext';
 import { useSeatOrder } from '@/app/useOfficeScene';
 import { KindIcon, kindLabel } from '@/components/KindIcon';
+import { useRowDrag } from '@/components/useRowDrag';
 import { useSessionSwitch } from '@/components/useSessionSwitch';
 import { LOBBY_ID, type ZoneLayout } from '@/game/world/officeLayout';
 import { agentStateOf, sessionKindOf, sessionOpenUrl, STATE_LOOK } from '@/domain/sessionState';
+import { movedTo } from '@/domain/sessionOrder';
 import { toClaudeDesktopUrl } from '@/domain/rules';
 import type { Session } from '@/domain/types';
 
@@ -12,10 +14,10 @@ import type { Session } from '@/domain/types';
 const LONG = 8;
 
 /**
- * フロアの下の枠（ListPanel）の「オフィス」のタブ。セッションの一覧。部署ごとに（中は席の順）、最後に未配属を並べる。
+ * フロアの下の枠（ListPanel）の「オフィス」のタブ。セッションの一覧。部署ごとに（中は並び替えた順。並び替えていなければ席の順）、最後に未配属を並べる。
  * 新聞のように、上から下へ、列の終わりで次の列の上へ流す。キーで選ぶときに、行き先がいつも「1つ下」になるように。列の数は幅で決まる（.slcols）。
  * 行を押すとセッションを（未紐づけなら紐づける画面を）、部署名を押すと紐づいたプロジェクトを開く。右クリックで、それぞれのメニュー（FloatingMenu）を出す。
- * control + ] / [ でも選んで開ける（useSessionSwitch）
+ * 行をドラッグすると、同じ部署の中で並び替えられる（useRowDrag）。control + ] / [ でも選んで開ける（useSessionSwitch）
  */
 export function SessionList() {
   const { state, dispatch, actions } = useApp();
@@ -37,6 +39,14 @@ export function SessionList() {
     );
   }, [sessions, zones, byZone]);
 
+  const { drag, press } = useRowDrag(listRef, (agentId, over, after) => {
+    const moved = items.find((i) => i.agentId === agentId);
+    if (!moved) return;
+    const idOf = (id: string) => items.find((i) => i.agentId === id)?.session.id ?? '';
+    const ids = movedTo(items.filter((i) => i.dept.id === moved.dept.id).map((i) => i.session.id), moved.session.id, idOf(over), after);
+    if (ids) void actions.reorderSessions(ids);
+  });
+
   useSessionSwitch(items, state.view === 'sessions');
 
   // 選んでいる行が一覧からはみ出していたら見えるところへ
@@ -46,7 +56,7 @@ export function SessionList() {
 
   /** 1行に収めるため、状態の分かるものだけ出す。種類はアイコンで出す（カーソルを乗せると名前も出る） */
   const stateOf = (s: Session) => (agentStateOf(s) === 'unlinked' ? '未紐づけ' : s.claudeCodeConnected ? STATE_LOOK[agentStateOf(s)].label : '');
-  const hint = (s: Session) => agentStateOf(s) === 'unlinked' ? `「${s.title}」にセッションを紐づける。右クリックでメニュー` : `「${s.title}」を Claude Desktop で開く${kindLabel(sessionKindOf(s)) ? `（${kindLabel(sessionKindOf(s))}）` : ''}。右クリックでメニュー`;
+  const hint = (s: Session) => agentStateOf(s) === 'unlinked' ? `「${s.title}」にセッションを紐づける。ドラッグで並び替え、右クリックでメニュー` : `「${s.title}」を Claude Desktop で開く${kindLabel(sessionKindOf(s)) ? `（${kindLabel(sessionKindOf(s))}）` : ''}。ドラッグで並び替え、右クリックでメニュー`;
 
   const row = ({ agentId, session }: (typeof items)[number]) => (
     <li key={agentId}>
@@ -54,6 +64,8 @@ export function SessionList() {
         type="button"
         className="slitem"
         data-agent-id={agentId}
+        data-drag={drag?.agentId === agentId ? 'from' : drag?.over === agentId ? (drag.after ? 'after' : 'before') : undefined}
+        onPointerDown={(e) => press(e, agentId)}
         aria-current={selected === agentId ? 'true' : undefined}
         title={hint(session)}
         onClick={() => {

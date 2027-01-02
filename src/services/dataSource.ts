@@ -21,6 +21,8 @@ export interface CompanyDataSource {
   createDepartment(name: string): Promise<Department>;
   /** 部署を並び替える（今ある部署の ID をすべて、新しい順に）。並び替え後の部署一覧を返す */
   reorderDepartments(ids: string[]): Promise<Department[]>;
+  /** 一覧のセッションを並び替える（同じ部署のセッションの ID を、新しい順に） */
+  reorderSessions(ids: string[]): Promise<Session[]>;
   /** 部署を削除する（その部署のセッションも消える） */
   deleteDepartment(departmentId: string): Promise<void>;
   /** 部署名を変更して、変更後の部署を返す */
@@ -125,6 +127,10 @@ export class MockDataSource implements CompanyDataSource {
   /** モックでは並び替えられない（区画の置き直しに保存が必要なため） */
   async reorderDepartments(): Promise<Department[]> {
     throw new Error('API に接続できないため、部署を並び替えられません');
+  }
+
+  async reorderSessions(): Promise<Session[]> {
+    throw new Error('API に接続できないため、セッションを並び替えられません');
   }
 
   async createDepartment(): Promise<Department> {
@@ -272,6 +278,14 @@ export class HttpDataSource implements CompanyDataSource {
 
   reorderDepartments(ids: string[]) {
     return this.request<Department[]>('/departments/order', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+  }
+
+  reorderSessions(ids: string[]) {
+    return this.request<Session[]>('/sessions/order', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ids }),

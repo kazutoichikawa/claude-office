@@ -243,3 +243,13 @@ test('チケットは、タスクと混ぜて持ち、変更・削除は Jira �
   assert.deepEqual(await actions.deleteTask('k1', ['7', '8']), { ok: true });
   assert.equal(sent.at(-1), 'delete k1 7,8', '確認したサブタスクを添えて消す');
 });
+
+test('reorderSessions は、すぐに並びを変え、保存できなければ元に戻す', async () => {
+  const sent: string[][] = [];
+  const ok = setup({ reorderSessions: async (ids) => { sent.push(ids); return []; } });
+  assert.equal(await ok.actions.reorderSessions(['a']), true);
+  assert.deepEqual([sent, ok.get().sessions[0].sortOrder], [[['a']], 0]);
+  const ng = setup({ reorderSessions: async () => { throw new Error('だめ'); } });
+  assert.equal(await ng.actions.reorderSessions(['a']), false);
+  assert.deepEqual([ng.get().sessions[0].sortOrder, ng.get().toast?.text], [undefined, 'だめ']);
+});
