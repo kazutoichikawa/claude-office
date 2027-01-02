@@ -107,8 +107,8 @@ export const kindOfUrl = (url: string): TaskKind | null => {
   return TASK_KINDS.find((k) => TASK_KIND_LOOK[k].session === kind) ?? null;
 };
 
-/** セッションの URL をあとから登録できるか：完了していなくて、まだセッションが始まっていない・紐づいていない */
-export const canLinkUrl = (task: Task, session: Session | undefined): boolean => task.status !== 'done' && (!session || isUnsent(session));
+/** セッションの URL を登録・付け替えできるか：完了していなければできる */
+export const canLinkUrl = (task: Task): boolean => task.status !== 'done';
 
 /** 発行したが、まだ Claude Desktop で始まっていない・紐づいていない（開けるものが無い） */
 export const isUnsent = (s: Session): boolean => sessionOpenUrl(s) === null;

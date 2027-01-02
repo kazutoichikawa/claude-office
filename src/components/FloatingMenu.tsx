@@ -122,7 +122,7 @@ function Menu({ menu }: { menu: MenuState }) {
 
 const START_KINDS: StartKind[] = ['chat', 'cowork', 'scheduler', 'code'];
 
-/** メニューの中身。対象がいなければ null。紐づけは、まだ紐づいていないときだけ出す（紐づいたものは、一覧を押せば開く） */
+/** メニューの中身。対象がいなければ null。紐づいたものは、一覧を押せば開くので、付け替えだけを出す */
 function useMenuContent(menu: MenuState): { title: string; groups: Group[] } | null {
   const { state, actions, scene, dispatch } = useApp();
   const { zones } = useWorld();
@@ -133,10 +133,10 @@ function useMenuContent(menu: MenuState): { title: string; groups: Group[] } | n
     const session = state.sessions.find((s) => agentIdOf(s.id) === agentId);
     if (!session) return null;
     const items: Item[] = [
+      { icon: '🔗', label: agentStateOf(session) === 'unlinked' ? 'セッションを紐づける' : 'セッションを付け替える', dialog: { kind: 'linkUrl', agentId } },
       { icon: '✎', label: '名前を変更', dialog: { kind: 'renameAgent', agentId } },
       { icon: '🗑', label: 'セッションを削除', danger: true, dialog: { kind: 'deleteSession', agentId } },
     ];
-    if (agentStateOf(session) === 'unlinked') items.unshift({ icon: '🔗', label: 'セッションを紐づける', dialog: { kind: 'linkUrl', agentId } });
     return { title: session.title, groups: [{ items }] };
   }
 

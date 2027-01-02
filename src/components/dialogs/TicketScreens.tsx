@@ -99,9 +99,9 @@ export function TicketForm({ nav, task, titleId }: Props) {
             Jira で開く（説明文など）
           </a>
         </div>
-        {canLinkUrl(task, session) ? (
+        {canLinkUrl(task) ? (
           <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、URL を貼る画面に移ります" onClick={() => void submit((patch) => (Object.keys(patch).length ? actions.updateTask(task.id, patch) : Promise.resolve({ ok: true })), () => nav.go({ kind: 'taskUrl', taskId: task.id }))}>
-            🔗 セッションの URL を登録…
+            🔗 {session && !isUnsent(session) ? 'セッションを付け替える…' : 'セッションの URL を登録…'}
           </button>
         ) : null}
         <ErrorLine error={error} />

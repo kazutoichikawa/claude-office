@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/app/AppContext';
 import type { ZoneLayout } from '@/game/world/officeLayout';
 import { CLAUDE_NAME_MAX, validateClaudeName } from '@/domain/rules';
-import { agentStateOf } from '@/domain/sessionState';
+import { kindLabel } from '@/components/KindIcon';
+import { agentStateOf, sessionKindOf } from '@/domain/sessionState';
 import { crewOf } from '@/domain/taskWork';
 import { ConfirmFooter, DialogHeader, ErrorLine, RenameForm, UrlForm, type AgentInfo, type Nav } from '@/components/dialogs/parts';
 
@@ -50,22 +51,25 @@ export function DeleteSession({ nav, zone, agent }: AgentScreenProps) {
   );
 }
 
-/** すでにあるセッションの URL を貼って、未紐づけの Claude に登録する */
+/** すでにあるセッションの URL を貼って、Claude に登録する。もう紐づいていれば、そのセッションに付け替える */
 export function LinkUrl({ nav, zone, agent }: AgentScreenProps) {
   const { state, actions } = useApp();
   // タスクの担当なら、タスクの種別も合わせる
   const task = agent.session && crewOf(state.tasks).get(agent.session.id);
-  // 貼る前に自動で紐づいたら、上書きしないように閉じる
   const linked = !!agent.session && agentStateOf(agent.session) !== 'unlinked';
+  /** 開いたときから紐づいていた */
+  const [relink] = useState(linked);
+  // 貼る前に自動で紐づいたら、上書きしないように閉じる
   useEffect(() => {
-    if (linked) nav.close();
-  }, [linked, nav]);
+    if (linked && !relink) nav.close();
+  }, [linked, relink, nav]);
   return (
     <UrlForm
       nav={nav}
       zone={zone}
       title={titleOf(agent, zone)}
-      lead={`「${agent.name}」に紐づけるセッション（チャット・Cowork など）の URL を貼ってください。`}
+      lead={relink ? `「${agent.name}」のセッション（いまは${kindLabel(sessionKindOf(agent.session))}）を、貼った URL のセッションに付け替えます。見た目も、URL の種類（チャット・Cowork・スケジュール・Code）に合わせて変わります。前のセッションは Claude Desktop に残ります。` : `「${agent.name}」に紐づけるセッション（チャット・Cowork など）の URL を貼ってください。`}
+      okLabel={relink ? '付け替える' : undefined}
       fieldName="セッションの URL"
       onBack={nav.close}
       backLabel="キャンセル"

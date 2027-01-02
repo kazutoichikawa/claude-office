@@ -161,10 +161,25 @@ export async function completeCodeLink(
   return row ? toSession(row) : null;
 }
 
-/** セッションに Claude（chat/cowork）のセッション URL を紐づける（null で解除）。紐づいたら目印は消す。無ければ null */
-export async function linkSessionUrl(id: string, url: string | null): Promise<Session | null> {
-  const [row] = await db.update(sessions).set(url ? { url, linkToken: null } : { url }).where(eq(sessions.id, id)).returning();
-  return row ? toSession(row) : null;
+/**
+ * セッションに Claude（chat/cowork）のセッション URL を紐づける（null で解除）。紐づいたら目印は消す。無ければ null。
+ * 前のセッションの Claude Code との連携は外す（残すと、種類が Code のままになり、前のセッションを開いてしまう）。from があれば、その連携を引き継ぐ。
+ * 付け替えたら、前のセッションは同期で足し直さないよう覚える。この Mac の Code だけは、貼れる URL が無くて戻せなくなるので覚えない
+ */
+export async function linkSessionUrl(id: string, url: string | null, from?: Session | null): Promise<Session | null> {
+  const code = {
+    status: from?.status ?? ('idle' as const),
+    lastHookAt: from?.claudeCodeConnected ? new Date() : null,
+    claudeCodeSessionId: from?.claudeCodeSessionId ?? null,
+    claudeDesktopSessionId: from?.claudeDesktopSessionId ?? null,
+    claudeCodeCwd: from?.claudeCodeCwd ?? null,
+  };
+  return transact((tx) => {
+    const before = tx.select().from(sessions).where(eq(sessions.id, id)).get();
+    if (!before) return null;
+    if (url && before.url !== url && !before.claudeCodeSessionId && !before.claudeDesktopSessionId) dismiss(tx, [before]);
+    return toSession(tx.update(sessions).set(url ? { url, linkToken: null, ...code } : { url }).where(eq(sessions.id, id)).returning().get());
+  });
 }
 
 export async function findSessionByUrl(url: string): Promise<Session | null> {

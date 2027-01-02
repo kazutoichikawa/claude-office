@@ -4,7 +4,7 @@ import type { Department, LedgerKind, NewSessionKind, ProductInput, Session, She
 import type { TicketConnectionInput, TicketList, TicketMapping, TicketMove, TicketParentOption, TicketPlace, TicketProbe, TicketSubtask, TicketTypes } from '@/domain/ticket';
 import type { LatestRuns } from '@/domain/latestRun';
 import type { UnreadMap } from '@/domain/unread';
-import { desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
+import { agentStateOf, desktopOpenUrl, newSessionOpenUrl, sessionOpenUrl } from '@/domain/sessionState';
 import { shownTasks, TASK_STATUS_LOOK } from '@/domain/taskPlan';
 import { checkTaskFile } from '@/domain/taskFiles';
 import { crewOf, factoryCrew, isUnsent, targetKind, type TaskAction, taskAction, taskPrompt, type TaskStart, taskOnlyIds } from '@/domain/taskWork';
@@ -301,8 +301,10 @@ export function makeActions(
       if (!session) return noSession;
       try {
         const updated = await source.linkSessionUrl(session.id, url);
-        dispatch({ type: 'session/patch', id: session.id, patch: { url: updated.url } });
-        toast(fallback ? 'DB未接続のため、この紐づけは保存されません' : `「${session.title}」にセッションを紐づけました`);
+        // 付け替えると Claude Code との連携も変わるので、丸ごと入れ替える
+        dispatch({ type: 'sessions/upsert', session: updated });
+        const again = agentStateOf(session) !== 'unlinked';
+        toast(fallback ? 'DB未接続のため、この紐づけは保存されません' : `「${session.title}」${again ? 'のセッションを付け替えました' : 'にセッションを紐づけました'}`);
         if (open && updated.url) openUrl(desktopOpenUrl(updated.url));
         return { ok: true };
       } catch (e) {

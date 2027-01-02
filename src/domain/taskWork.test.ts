@@ -135,10 +135,8 @@ test('kindOfUrl は、セッションの URL に合う種別。合うものが�
   assert.equal(kindOfUrl('https://claude.ai/scheduled-task/1'), null);
 });
 
-test('canLinkUrl は、完了しておらず、セッションがまだ紐づいていないタスクだけ', () => {
-  const linked: Session = { ...session('a', null), url: 'https://claude.ai/chat/1' };
-  assert.equal(canLinkUrl(task(), undefined), true);
-  assert.equal(canLinkUrl(task({ status: 'doing' }), session('a', null)), true);
-  assert.equal(canLinkUrl(task(), linked), false);
-  assert.equal(canLinkUrl(task({ status: 'done' }), undefined), false);
+test('canLinkUrl は、完了していないタスクだけ', () => {
+  assert.equal(canLinkUrl(task()), true);
+  assert.equal(canLinkUrl(task({ status: 'doing' })), true);
+  assert.equal(canLinkUrl(task({ status: 'done' })), false);
 });

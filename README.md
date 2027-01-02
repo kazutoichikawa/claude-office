@@ -296,7 +296,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET | `/api/sessions` | セッション一覧 |
 | POST | `/api/sessions` | セッション（Claude）作成 `{ title, departmentId, kind?, status?, url? }`。title は Claude の名前（1〜20文字）、色はランダム。departmentId が `null` なら未配属。kind は `code` / `chat` / `cowork` / `scheduler`（紐づくまで種類なしで保存する）。種類があれば、紐づけの目印 `linkToken` と、Claude Desktop で始めるリンク `openUrl` を返す。部署が満席=10件なら 409 |
 | PATCH | `/api/sessions/:id` | Claude の名前の変更 `{ title }`（1〜20文字） |
-| PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
+| PUT | `/api/sessions/:id/claude-session` | Claude（chat/cowork）のセッションを紐づけ・付け替え `{ url }`（`https://claude.ai/` で始まる URL）。`{ url: null }` で解除。別の Claude に紐づいていれば 409 |
 | DELETE | `/api/sessions/:id` | セッション削除 |
 | POST | `/api/hooks` | Claude Code のフックの受け口（フックの JSON をそのまま送る。Unix ソケット `hooks.sock` だけで、ポートでは受けない）。状態を更新して画面に通知 |
 | POST | `/api/sessions/sync` | Claude Desktop の一覧と見比べて、いないセッションを未配属として足す。`{ added, listRead }` を返す。`{ opened: true }`（オフィスを開いたとき）なら、Desktop で消えたセッションも外す |
@@ -314,7 +314,7 @@ npm run app:install       # ~/Applications/Claude Office.app を作る（Xcode �
 | GET | `/api/tasks/:id/files/:fileId` | 参照資料を開く |
 | DELETE | `/api/tasks/:id/files/:fileId` | 参照資料を消す |
 | POST | `/api/tasks/:id/start` | 担当の Claude に頼む`{ job? }`（steps=手順の具体化。TODO か、セッションが紐づいていないタスク。TODO に戻る / work=作業。省略すると、TODO で手順がまだなら steps）。担当がいなければ、種別に合うセッションを発行する。開くリンク `openUrl` を返す。完了なら 409 |
-| PUT | `/api/tasks/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`https://claude.ai/` で始まる URL）。担当がいなければ作り、種別を URL の種類に合わせる。完了している・もう紐づいている・URL が別の Claude のものなら 409 |
+| PUT | `/api/tasks/:id/claude-session` | 担当に、すでにあるセッションを紐づける `{ url }`（`https://claude.ai/` で始まる URL）。担当がいなければ作り、種別を URL の種類に合わせる。もう紐づいていれば付け替える。完了している・URL が別の Claude のものなら 409 |
 | GET | `/api/shelf-items` | 全部署の本棚の資料 `{ id, departmentId, title, url }`（足した順） |
 | POST | `/api/shelf-items` | 部署の本棚に資料を足す `{ departmentId, title, url }`。名前は1〜80文字、URL は http(s) で2000文字以内 |
 | PUT | `/api/shelf-items/:id` | 資料の名前と URL を変える `{ title, url }` |
@@ -477,6 +477,7 @@ ticket_connections（Jira の接続設定。1スペースに1行。API トーク
   - クラウドの Code は、終わっただけでも一覧から消えるので対象にしない。
 - セッションの一覧の行か、オフィスの Claude を右クリックすると、その場所に Claude のメニューが浮かぶ（オフィスの Claude は、ふつうに押しても何も開かない）。「タスク」のタブの工場の Claude では出ない。紐づいたセッションは、行を押せば Claude Desktop で開く。
 - 未紐づけの Claude のメニュー → 「セッションを紐づける」（行か ❗ を押しても同じ）で、すでにあるセッションの URL（`https://claude.ai/…`）を貼って紐づける。部署のプロジェクトは要らず、未配属の Claude でも使える。この Mac の Code のセッションには claude.ai の URL が無いので、最初のメッセージの目印で紐づける。
+- もう紐づいている Claude のメニュー → 「セッションを付け替える」（タスクの担当なら、編集画面の「セッションを付け替える…」でも）で、別のセッションの URL に替えられる。一覧のアイコンとフロアの服は URL の種類（`/chat/`・`/cowork/`・`/scheduled-task/`・`/code/`）に合わせて変わり、フロアの Claude はその場で着替える。Claude Code との連携は外れ、名前・部署・タスクはそのまま。前のセッションは Claude Desktop に残るが、未配属の Claude としては戻ってこない（`dismissed_sessions` に覚える。URL を貼れば、また紐づけられる）。この Mac の Code だけは、貼れる URL が無いので未配属に戻ってくる。
 - 部署のメニューの「セッションを追加」で、部署の部屋に Claude が増える（1部署10席まで。満席なら押せなくなる）。
 - 部屋の何もないところをクリックすると、種類（チャット・Cowork・スケジュール・Code）を選ぶメニューが浮かび、選ぶとその部署にセッションが1つ作られて、押した場所に現れる。部屋の外の通路なら、部署に属さない（未配属の）ものになる。名前は「Claude」「Claude 2」…で、Claude Desktop が開くので、入力欄のメッセージを送信すると始まる。スケジュールは、作る画面を直接開くリンクが無いので Cowork に頼む形で開き、できたスケジュールが紐づく（頼んだ Cowork の会話は、同期で未配属に入る）。「タスク」のタブの工場では作らない。
 - 一覧の枠のいちばん下の「＋ 部署を追加」（「オフィス」のタブのときだけ出る）で部署（部屋）を増やせる。部屋は並び順に左上から右へ並ぶ。部屋の幅は人数で決まり（5人ごとに1カラム）、段の余りは混んでいる部屋を広げて埋める。カラムの数は、フロアの枠の幅に入る範囲で、余りが少なくなるように決まる（`src/domain/floorPlan.ts`）。連携セッションの一覧の枠も、同じ決め方で並べる。

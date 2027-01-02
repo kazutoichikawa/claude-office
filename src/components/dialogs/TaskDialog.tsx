@@ -218,9 +218,9 @@ function TaskForm({ nav, task, firstStatus, firstError }: { nav: Nav; task?: Tas
           {dateField('終了日', 'endDate')}
         </div>
         <ErrorLine error={error} />
-        {task && canLinkUrl(task, session) ? (
+        {task && canLinkUrl(task) ? (
           <button type="button" className="dbtn" disabled={busy} title="いまの内容を保存してから、URL を貼る画面に移ります" onClick={() => void submit((input) => actions.updateTask(task.id, input), () => nav.go({ kind: 'taskUrl', taskId: task.id }))}>
-            🔗 セッションの URL を登録…
+            🔗 {session && !isUnsent(session) ? 'セッションを付け替える…' : 'セッションの URL を登録…'}
           </button>
         ) : null}
         {task && state.ticketSync?.spaces.length && task.status !== 'done' ? (
@@ -244,8 +244,12 @@ function TaskForm({ nav, task, firstStatus, firstError }: { nav: Nav; task?: Tas
 /** すでにあるセッションの URL を貼って、担当として登録する（チケットも同じ） */
 function TaskUrl({ nav, task }: { nav: Nav; task: Task }) {
   const { state, actions } = useApp();
+  const session = state.sessions.find((s) => s.id === task.sessionId);
+  const linked = !!session && !isUnsent(session);
+  /** 開いたときから紐づいていた */
+  const [relink] = useState(linked);
   // 貼る前に自動で紐づいたら、上書きしないように閉じる
-  const open = canLinkUrl(task, state.sessions.find((s) => s.id === task.sessionId));
+  const open = canLinkUrl(task) && (relink || !linked);
   useEffect(() => {
     if (!open) nav.close();
   }, [open, nav]);
@@ -254,7 +258,8 @@ function TaskUrl({ nav, task }: { nav: Nav; task: Task }) {
       nav={nav}
       title={task.ticket?.key ?? task.title}
       titleId={TITLE_ID}
-      lead={`「${task.title}」を進めているセッションの URL を貼ってください。セッションの種類（チャット・Cowork・Code）は、URL に合わせて変わります。`}
+      lead={`「${task.title}」を進めているセッションの URL を貼ってください。セッションの種類（チャット・Cowork・Code）は、URL に合わせて変わります。${relink ? 'いまのセッションから付け替えます（前のセッションは Claude Desktop に残ります）。' : ''}`}
+      okLabel={relink ? '付け替える' : undefined}
       fieldName="セッションの URL"
       onBack={() => nav.go({ kind: 'taskForm', taskId: task.id })}
       clipboard

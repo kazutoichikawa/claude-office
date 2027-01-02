@@ -181,6 +181,8 @@ export interface UrlFormProps {
   onBack: () => void;
   /** 戻るボタンの文言（省略時は「← 戻る」） */
   backLabel?: string;
+  /** 保存するボタンの文言（省略時は「紐づける」） */
+  okLabel?: string;
   submit: (url: string) => Promise<Result>;
   /** 保存に成功したあと（省略時は閉じる） */
   done?: () => void;
@@ -260,7 +262,7 @@ export function UrlForm(o: UrlFormProps) {
             {o.backLabel ?? '← 戻る'}
           </button>
           <button type="submit" className="dbtn primary" disabled={busy}>
-            {busy ? '保存しています…' : '紐づける'}
+            {busy ? '保存しています…' : (o.okLabel ?? '紐づける')}
           </button>
         </div>
       </form>

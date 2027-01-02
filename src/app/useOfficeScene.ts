@@ -147,9 +147,13 @@ export function useOfficeScene(scene: OfficeScene | null, scenarios: Scenario[],
       if (!a) continue;
       a.name = name;
       const ticket = task?.ticket ?? parent;
+      const was = p.here.get(id)?.session;
+      const worn = botTexKey(a.color, a.outfit);
       // Claude Code=サングラス＋ヘッドホン、Cowork=作業着、スケジュール=ロボット。セッションがまだ無ければ、種別で始まるはずの種類
       scene.setAgentKind(a, session ? sessionKindOf(session) : task ? targetKind(task, undefined) : 'none', !!ticket, ticket && MARK[ticket.level]);
-      const old = task && clothes.get(task.id);
+      // Jira に移したか、別の種類のセッションに付け替えたら、着替える
+      const switched = !placed && !!was && was.url !== session?.url && worn !== botTexKey(a.color, a.outfit);
+      const old = (task && clothes.get(task.id)) ?? (switched ? worn : undefined);
       if (old) scene.changeClothes(a, old);
       // 自分の担当でない親は始められず、エピックはセッションが無くてもよいので、❗ で呼ばない
       const agentState = agentStateOf(session);

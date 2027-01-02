@@ -397,9 +397,10 @@ export class Agent {
     if (shut > 0) {
       const sway = inside ? Math.floor(now / 110) % 2 : 0;
       const length = Math.round(tall * shut);
+      const [light, dark] = this.outfit.startsWith('jira') ? ['#4c9aff', '#3a7bd5'] : ['#e0705a', '#c2543f'];
       for (let x = 0; x < wide; x += 3) {
         const fold = (x / 3 + sway) % 2;
-        fillRect(curtain, left + x, top, 3, length - fold, fold ? '#3a7bd5' : '#4c9aff');
+        fillRect(curtain, left + x, top, 3, length - fold, fold ? dark : light);
       }
       fillRect(curtain, left - 2, top - 2, wide + 4, 2, '#e8ecf8'); // カーテンレール
     } else {
