@@ -7,7 +7,7 @@ import * as repo from '@server/repository';
 import { readDesktopQueries } from '@server/lib/desktopCache';
 import { listCodeUpdates } from '@server/lib/desktopSession';
 import { publish } from '@server/lib/liveEvents';
-import { latestRunsOf, type LatestRuns } from '@/domain/latestRun';
+import { findRuns, latestRunsOf, type KnownRuns, type LatestRuns } from '@/domain/latestRun';
 import { unreadOf, updatesFromCache, type UnreadMap } from '@/domain/unread';
 import { errorForLog } from '@/domain/secrets';
 
@@ -23,6 +23,8 @@ interface Saved {
   since: number;
   /** セッション ID → 読んだ時刻 */
   reads: Record<string, number>;
+  /** 見つけた、スケジュールのタスクの最新の回（Desktop の記録は消えることがあるので覚えておく） */
+  runs: KnownRuns;
 }
 
 let saved: Saved | null = null;
@@ -32,7 +34,7 @@ let runs: LatestRuns = {};
 async function load(): Promise<Saved> {
   if (saved) return saved;
   const j = await readFile(FILE, 'utf8').then(JSON.parse).catch(() => null) as Partial<Saved> | null;
-  saved = { since: typeof j?.since === 'number' ? j.since : Date.now(), reads: j?.reads ?? {} };
+  saved = { since: typeof j?.since === 'number' ? j.since : Date.now(), reads: j?.reads ?? {}, runs: j?.runs ?? {} };
   if (!j) await save();
   return saved;
 }
@@ -79,9 +81,16 @@ async function desktopInFront(): Promise<boolean> {
 }
 
 async function check(): Promise<void> {
-  const { since, reads } = await load();
+  const state = await load();
+  const { since, reads } = state;
   const [queries, code, sessions] = await Promise.all([readDesktopQueries(), listCodeUpdates(), repo.listSessions()]);
-  if (queries) setRuns(latestRunsOf(sessions, queries)); // 読めなかったときは、前のまま
+  // 読めなかったときは、前のまま
+  const found = queries ? findRuns(queries, state.runs) : state.runs;
+  if (JSON.stringify(found) !== JSON.stringify(state.runs)) {
+    state.runs = found;
+    await save();
+  }
+  setRuns(latestRunsOf(sessions, found));
   const fresh = code.filter((u) => u.at > since);
   const updates = [...fresh, ...(queries ? updatesFromCache(queries) : [])];
   let next = unreadOf(sessions, updates, reads);
